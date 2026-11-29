@@ -189,6 +189,14 @@ test('the type argument form keeps taking any context', () => {
   });
 });
 
+test('an explicit router type still takes `router`', () => {
+  const client = createTRPCClient<AppRouter>({
+    router: routerType<AppRouter>(),
+    links: [traceLink, endLink],
+  });
+  expectTypeOf(client).toEqualTypeOf<TRPCClient<AppRouter>>();
+});
+
 test('a context no link reads still fits where any context is taken', () => {
   // procedures and handles typed by each are compared both ways, e.g. a
   // server-side proxy (`Record<string, unknown>`) against a client's

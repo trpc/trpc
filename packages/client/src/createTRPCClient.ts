@@ -246,7 +246,8 @@ export type CreateTRPCClientWithRouterOptions<
  */
 export function createTRPCClient<
   TRouter extends AnyRouter,
-  const TLinks extends readonly TRPCLink<TRouter, any>[],
+  // with an explicit router type, the links aren't inferred
+  const TLinks extends readonly TRPCLink<TRouter, any>[] = TRPCLink<TRouter>[],
 >(
   opts: CreateTRPCClientWithRouterOptions<TRouter, TLinks>,
 ): TRPCClient<TRouter, inferLinksContext<TLinks>>;
