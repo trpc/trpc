@@ -104,3 +104,20 @@ test('splitLink takes the context both branches read', () => {
     void split.flaky.query('a', { context: { traceId: 1 } });
   });
 });
+
+test('splitLink<AppRouter> takes a link or an array in each branch', () => {
+  const url = 'http://localhost';
+  const link = splitLink<AppRouter>({
+    condition: (op) => op.type === 'subscription',
+    true: [httpSubscriptionLink({ url })],
+    false: httpBatchLink({ url }),
+  });
+  const client = createTRPCClient({
+    router: routerType<AppRouter>(),
+    links: [link],
+  });
+  void (() => {
+    // the branches' types aren't inferred, so calls take any context
+    void client.flaky.query('a', { context: { anything: 1 } });
+  });
+});

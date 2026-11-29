@@ -54,8 +54,9 @@ interface SplitLinkOptions<
  */
 export function splitLink<
   TRouter extends AnyRouter = AnyRouter,
-  const TTrue extends SplitLinkBranch<TRouter> = TRPCLink<TRouter>,
-  const TFalse extends SplitLinkBranch<TRouter> = TRPCLink<TRouter>,
+  // with an explicit router type, a branch is still a link or an array
+  const TTrue extends SplitLinkBranch<TRouter> = SplitLinkBranch<TRouter>,
+  const TFalse extends SplitLinkBranch<TRouter> = SplitLinkBranch<TRouter>,
 >(
   opts: SplitLinkOptions<TRouter, TTrue, TFalse>,
 ): TRPCLink<
