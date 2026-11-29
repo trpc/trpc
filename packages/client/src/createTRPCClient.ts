@@ -222,7 +222,9 @@ export type CreateTRPCClientWithRouterOptions<
   /**
    * The links each call goes through, in order. The last one must send
    * the call, such as `httpBatchLink`. What they declare types each call's
-   * `context`, and which methods the client has.
+   * `context`, and which methods the client has. Pass them inline or
+   * `as const`: in an array declared without it, TypeScript can merge the
+   * links' types and drop what one declares.
    * @see https://trpc.io/docs/client/links
    */
   links: TLinks;
