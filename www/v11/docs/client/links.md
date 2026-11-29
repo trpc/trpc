@@ -128,7 +128,7 @@ The `links` array that you add to the tRPC client config should have at least on
 | Link | Use it for |
 | --- | --- |
 | [`httpBatchLink`](./links/httpBatchLink.md) | Queries and mutations. Calls made together, for example in a `Promise.all`, are sent as one HTTP request. |
-| [`httpLink`](./links/httpLink.md) | One HTTP request per call, for example to [skip batching](./links/splitLink.md#disable-batching-for-certain-requests) or to send [`FormData` and binary inputs](../server/non-json-content-types.md). |
+| [`httpLink`](./links/httpLink.md) | One HTTP request per call, for example to [skip batching](./links/splitLink.md#typed-context) or to send [`FormData` and binary inputs](../server/non-json-content-types.md). |
 | [`httpBatchStreamLink`](./links/httpBatchStreamLink.md) | Batching, but each response is streamed as soon as it's ready. Required for procedures that return async generators or promises nested in the output. |
 | [`httpSubscriptionLink`](./links/httpSubscriptionLink.md) | Subscriptions over Server-sent Events. |
 | [`wsLink`](./links/wsLink.md) | Any operation over a WebSocket. |
