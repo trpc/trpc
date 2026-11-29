@@ -10,6 +10,7 @@ import { createTRPCUntypedClient } from '../createTRPCUntypedClient';
 import { routerType } from '../routerType';
 import { TRPCClientError } from '../TRPCClientError';
 import { httpBatchLink } from './httpBatchLink';
+import type { RetryLinkContext } from './retryLink';
 import { retryLink } from './retryLink';
 
 describe.each([1, 3])('after %i retries', (failures) => {
@@ -292,4 +293,14 @@ test('a `context.retry` that isn’t a function is left to the link’s `retry`'
     client.flaky.query('a', { context: { retry: false } }),
   ).rejects.toMatchObject({ data: { code: 'INTERNAL_SERVER_ERROR' } });
   expect(flakyCalls).toHaveBeenCalledTimes(1);
+});
+
+test('a `retry` flag added to `OperationContext` keeps its type', () => {
+  // as `declare module '@trpc/client' { interface OperationContext { retry?: boolean } }` would add
+  type Context = RetryLinkContext<AppRouter, { retry?: boolean }>;
+  expectTypeOf<{ retry: false }>().toExtend<Context>();
+  expectTypeOf<{ retry: () => false }>().toExtend<Context>();
+  expectTypeOf<{ retry: 1 }>().not.toExtend<Context>();
+  // without it, `retry` is a function
+  expectTypeOf<{ retry: false }>().not.toExtend<RetryLinkContext<AppRouter>>();
 });

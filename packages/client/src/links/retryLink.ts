@@ -7,21 +7,30 @@ import { inputWithTrackedEventId } from '../internals/inputWithTrackedEventId';
 import type { TRPCClientError } from '../TRPCClientError';
 import type { AugmentedOperationContext, Operation, TRPCLink } from './types';
 
-/**
- * The `context` fields `retryLink` reads from each call.
- * @public
- */
-export interface RetryLinkContext<TInferrable extends InferrableClientTypes> {
-  /**
-   * Decides whether to retry this call, in place of the link's `retry`.
-   * @example client.post.upsert.mutate(input, { context: { retry: (opts) => opts.attempts <= 3 } })
-   */
-  retry?: RetryFn<TInferrable>;
-}
-
 type RetryFn<TInferrable extends InferrableClientTypes> = (
   opts: RetryFnOptions<TInferrable>,
 ) => boolean;
+
+/**
+ * The `context` calls can pass through `retryLink`: the fields added to
+ * `OperationContext` (`TAugmented`), which its callbacks may read, and
+ * `retry`.
+ * @public
+ */
+export type RetryLinkContext<
+  TInferrable extends InferrableClientTypes,
+  TAugmented extends object = AugmentedOperationContext,
+> = Omit<TAugmented, 'retry'> & {
+  /**
+   * Decides whether to retry this call, in place of the link's `retry`.
+   * Anything else, such as a flag added to `OperationContext` that the
+   * link's `retry` reads, is left to the link.
+   * @example client.post.byId.query(input, { context: { retry: (opts) => opts.attempts <= 3 } })
+   */
+  retry?:
+    | RetryFn<TInferrable>
+    | ('retry' extends keyof TAugmented ? TAugmented['retry'] : never);
+};
 
 interface RetryLinkOptions<TInferrable extends InferrableClientTypes> {
   /**
@@ -61,11 +70,7 @@ export interface RetryFnOptions<TInferrable extends InferrableClientTypes> {
  */
 export function retryLink<TInferrable extends InferrableClientTypes>(
   opts: RetryLinkOptions<TInferrable>,
-): TRPCLink<
-  TInferrable,
-  // its callbacks may read the fields added to `OperationContext`
-  { context: AugmentedOperationContext & RetryLinkContext<TInferrable> }
-> {
+): TRPCLink<TInferrable, { context: RetryLinkContext<TInferrable> }> {
   // initialized config
   return () => {
     // initialized in app
