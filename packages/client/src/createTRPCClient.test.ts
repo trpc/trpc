@@ -5,12 +5,23 @@ import type { TRPCClient } from './createTRPCClient';
 import { createTRPCClient } from './createTRPCClient';
 import type { TRPCProcedureOptions } from './internals/types';
 import { httpBatchLink } from './links/httpBatchLink';
+import { httpLink } from './links/httpLink';
+import { localLink } from './links/localLink';
+import { loggerLink } from './links/loggerLink';
+import { retryLink } from './links/retryLink';
 import type {
   NoLinkReadsContext,
   OperationContext,
   TRPCLink,
 } from './links/types';
 import { routerType } from './routerType';
+
+declare module './links/types' {
+  interface OperationContext {
+    token?: string;
+    skipLog?: boolean;
+  }
+}
 
 type ContextOf<TMethod> = TMethod extends (
   input: any,
@@ -121,6 +132,49 @@ test('no context when no link reads one', () => {
     void client.flaky.query('a', { context: {} });
     // @ts-expect-error -- no link reads `foo`
     void client.flaky.query('a', { context: { foo: 1 } });
+  });
+});
+
+test('a terminating link that reads no context takes none', () => {
+  const client = createTRPCClient({
+    router: routerType<AppRouter>(),
+    links: [
+      localLink({
+        router: factory().appRouter,
+        createContext: async () => ({}),
+      }),
+    ],
+  });
+  expectTypeOf<
+    ContextOf<typeof client.flaky.query>
+  >().toEqualTypeOf<NoLinkReadsContext>();
+});
+
+test('links that give the operation to a callback take the fields added to `OperationContext`', () => {
+  // `headers({ op })`, `eventSourceOptions({ op })`, `enabled(op)` and
+  // `retry({ op })` read what the app added to `OperationContext`
+  const client = createTRPCClient({
+    router: routerType<AppRouter>(),
+    links: [
+      loggerLink({
+        enabled: (opts) => opts.direction === 'down' || !opts.context.skipLog,
+      }),
+      retryLink({ retry: () => true }),
+      httpLink({
+        url: 'http://localhost',
+        headers: ({ op }) => ({ authorization: op.context.token ?? '' }),
+      }),
+    ],
+  });
+  expectTypeOf<keyof ContextOf<typeof client.flaky.query>>().toEqualTypeOf<
+    'token' | 'skipLog'
+  >();
+  void (() => {
+    void client.flaky.query('a', { context: { token: 't', skipLog: true } });
+    // @ts-expect-error -- nothing declares `nope`
+    void client.flaky.query('a', { context: { nope: 1 } });
+    // @ts-expect-error -- declared fields stay typed
+    void client.flaky.query('a', { context: { token: 1 } });
   });
 });
 

@@ -5,7 +5,7 @@ import { observable } from '@trpc/server/observable';
 import type { InferrableClientTypes } from '@trpc/server/unstable-core-do-not-import';
 import { inputWithTrackedEventId } from '../internals/inputWithTrackedEventId';
 import type { TRPCClientError } from '../TRPCClientError';
-import type { Operation, TRPCLink } from './types';
+import type { AugmentedOperationContext, Operation, TRPCLink } from './types';
 
 interface RetryLinkOptions<TInferrable extends InferrableClientTypes> {
   /**
@@ -41,7 +41,11 @@ interface RetryFnOptions<TInferrable extends InferrableClientTypes> {
  */
 export function retryLink<TInferrable extends InferrableClientTypes>(
   opts: RetryLinkOptions<TInferrable>,
-): TRPCLink<TInferrable> {
+): TRPCLink<
+  TInferrable,
+  // its callbacks may read the fields added to `OperationContext`
+  { context: AugmentedOperationContext }
+> {
   // initialized config
   return () => {
     // initialized in app
