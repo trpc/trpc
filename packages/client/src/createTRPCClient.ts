@@ -238,9 +238,12 @@ export type CreateTRPCClientWithRouterOptions<
  * ```ts
  * const client = createTRPCClient({
  *   router: routerType<AppRouter>(),
- *   links: [httpBatchLink({ url: 'http://localhost:3000/trpc' })],
+ *   links: [retryLink({ retry: () => false }), httpBatchLink({ url })],
  * });
- * const post = await client.post.byId.query({ id: '1' });
+ * const post = await client.post.byId.query(
+ *   { id: '1' },
+ *   { context: { retry: (opts) => opts.attempts <= 3 } },
+ * );
  * ```
  * @see https://trpc.io/docs/client/vanilla/setup#3-initialize-the-trpc-client
  */

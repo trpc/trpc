@@ -7,18 +7,38 @@ import { inputWithTrackedEventId } from '../internals/inputWithTrackedEventId';
 import type { TRPCClientError } from '../TRPCClientError';
 import type { AugmentedOperationContext, Operation, TRPCLink } from './types';
 
+/**
+ * The `context` fields `retryLink` reads from each call.
+ * @public
+ */
+export interface RetryLinkContext<TInferrable extends InferrableClientTypes> {
+  /**
+   * Decides whether to retry this call, in place of the link's `retry`.
+   * @example client.post.upsert.mutate(input, { context: { retry: (opts) => opts.attempts <= 3 } })
+   */
+  retry?: RetryFn<TInferrable>;
+}
+
+type RetryFn<TInferrable extends InferrableClientTypes> = (
+  opts: RetryFnOptions<TInferrable>,
+) => boolean;
+
 interface RetryLinkOptions<TInferrable extends InferrableClientTypes> {
   /**
-   * The retry function
+   * The retry function. A call's `context.retry` replaces it for that call.
    */
-  retry: (opts: RetryFnOptions<TInferrable>) => boolean;
+  retry: RetryFn<TInferrable>;
   /**
    * The delay between retries in ms (defaults to 0)
    */
   retryDelayMs?: (attempt: number) => number;
 }
 
-interface RetryFnOptions<TInferrable extends InferrableClientTypes> {
+/**
+ * What a `retry` function is given.
+ * @public
+ */
+export interface RetryFnOptions<TInferrable extends InferrableClientTypes> {
   /**
    * The operation that failed
    */
@@ -35,7 +55,7 @@ interface RetryFnOptions<TInferrable extends InferrableClientTypes> {
 
 /**
  * Retries failed operations. Subscriptions resume from the last tracked event
- * id.
+ * id. A call can pass its own `retry` in `context`.
  *
  * @see https://trpc.io/docs/client/links/retryLink
  */
@@ -44,7 +64,7 @@ export function retryLink<TInferrable extends InferrableClientTypes>(
 ): TRPCLink<
   TInferrable,
   // its callbacks may read the fields added to `OperationContext`
-  { context: AugmentedOperationContext }
+  { context: AugmentedOperationContext & RetryLinkContext<TInferrable> }
 > {
   // initialized config
   return () => {
@@ -83,7 +103,13 @@ export function retryLink<TInferrable extends InferrableClientTypes>(
 
           const subscription = callOpts.next(op).subscribe({
             error(error) {
-              const shouldRetry = opts.retry({
+              const callRetry = op.context['retry'];
+              // a `retry` that isn't a function is a flag for the link's own `retry`
+              const retry =
+                typeof callRetry === 'function'
+                  ? (callRetry as RetryFn<TInferrable>)
+                  : opts.retry;
+              const shouldRetry = retry({
                 op,
                 attempts,
                 error,
