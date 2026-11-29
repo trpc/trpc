@@ -1188,3 +1188,35 @@ test('calls onSettled once every streamed part under a head key has closed', asy
   await vi.waitFor(() => expect(settled).toEqual(['2', '0', '1']));
   end.resolve();
 });
+
+/** The consumer's `Map` of stream controllers, told by the values it holds */
+function isControllerMap(map: unknown) {
+  if (!(map instanceof Map)) {
+    return false;
+  }
+  const first = [...map.values()][0] as { enqueue?: unknown } | undefined;
+  return typeof first?.enqueue === 'function';
+}
+
+test('closing many controllers does not rescan the controller map', async () => {
+  const count = 50;
+  const data = Object.fromEntries(
+    Array.from({ length: count }, (_, i) => [i, Promise.resolve(i)]),
+  );
+  const lines = await collectLines(jsonlStreamProducer({ data }));
+
+  const valuesSpy = vi.spyOn(Map.prototype, 'values');
+  const abortController = new AbortController();
+  await jsonlStreamConsumer({
+    from: streamFromLines(lines),
+    abortController,
+  });
+  await vi.waitFor(() => expect(abortController.signal.aborted).toBe(true));
+  // recorded before `mockRestore()` clears them
+  const maps = [...valuesSpy.mock.contexts];
+  valuesSpy.mockRestore();
+
+  // `closeAll()` walks the map once, `isEmpty()` used to walk it again per close
+  const scans = maps.filter(isControllerMap).length;
+  expect(scans).toBeLessThanOrEqual(1);
+});
