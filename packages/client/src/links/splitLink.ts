@@ -59,6 +59,15 @@ interface SplitLinkOptions<
   false: TFalse;
 }
 
+// the types the branches' links read the defaults' fields as, so a
+// default that a branch would read as another type is an error
+type fitBranchContext<TContext, TTrue, TFalse> =
+  inferLinksDeclaredContext<
+    [...asLinks<TTrue>, ...asLinks<TFalse>]
+  > extends infer $Branches
+    ? { [TKey in keyof TContext & keyof $Branches]: $Branches[TKey] }
+    : never;
+
 type SplitLink<
   TRouter extends AnyRouter,
   TTrue extends SplitLinkBranch<TRouter>,
@@ -110,8 +119,9 @@ export function splitLink<
      * Values for the `context` fields `condition` reads, used when a call
      * leaves one out. Their types are the fields calls can pass. A field a
      * call passes replaces its default whole: nested objects aren't merged.
+     * A field the branches' links also read must fit their type.
      */
-    context: TContext;
+    context: TContext & fitBranchContext<TContext, TTrue, TFalse>;
   },
 ): SplitLink<TRouter, TTrue, TFalse, TContext>;
 export function splitLink(

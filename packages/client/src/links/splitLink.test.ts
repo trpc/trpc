@@ -129,6 +129,8 @@ test('splitLink<AppRouter> takes a link or an array in each branch', () => {
   void (() => {
     // the branches' types aren't inferred, so calls take any context
     void client.flaky.query('a', { context: { anything: 1 } });
+  });
+});
 
 test('splitLink’s `context` defaults declare what `condition` reads', async () => {
   const { appRouter } = factory();
@@ -248,5 +250,25 @@ test('a call passes a nested `context` field whole', () => {
     });
     // @ts-expect-error -- defaults aren't merged into it, so it needs `tags`
     void client.flaky.query('a', { context: { cache: { ttl: 5 } } });
+  });
+});
+
+test('a `context` default must fit the type a branch reads it as', () => {
+  const traceLink: TRPCLink<AppRouter, { context: { traceId?: string } }> =
+    () => (opts) =>
+      opts.next(opts.op);
+  const url = 'http://localhost';
+  splitLink({
+    context: { traceId: 'none' },
+    condition: (op) => op.context.traceId !== 'none',
+    true: [traceLink, httpLink({ url })],
+    false: httpBatchLink({ url }),
+  });
+  splitLink({
+    // @ts-expect-error -- `traceLink` reads `traceId` as a string
+    context: { traceId: 123 },
+    condition: (op) => op.context.traceId !== 0,
+    true: [traceLink, httpLink({ url })],
+    false: httpBatchLink({ url }),
   });
 });
