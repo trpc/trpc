@@ -1621,6 +1621,59 @@ describe('edges of a load', () => {
     });
   });
 
+  test('the entries that read an ensure entry with data in the cache read that data, not a fetch that finishes as the load starts', async () => {
+    await using resource = ctx();
+    const trpc = resource.optionsProxyServer;
+    const { queryClient } = resource;
+    /** The runs whose load started while the other fetch ran */
+    const raced: number[] = [];
+    // Whichever step after the other fetch starts the load
+    for (let ticks = 0; ticks < 8; ticks++) {
+      const slug = `stale-${ticks}`;
+      const key = trpc.post.bySlug.queryKey({ slug });
+      queryClient.setQueryData(key, {
+        id: 'cached',
+        title: 'Cached',
+        authorId: 'cache',
+        tags: [],
+      });
+      const other = queryClient.fetchQuery({
+        queryKey: key,
+        queryFn: () => ({
+          id: 'wire',
+          title: 'Wire',
+          authorId: 'wire',
+          tags: [],
+        }),
+      });
+      for (let tick = 0; tick < ticks; tick++) {
+        await Promise.resolve();
+      }
+      // What `ensureQueryData()` resolves to, while it revalidates
+      const cached = queryClient.getQueryData<{ authorId: string }>(key)!;
+      if (queryClient.isFetching({ queryKey: key }) > 0) {
+        raced.push(ticks);
+      }
+      const post = ensureEntry(trpc.post.bySlug, { slug });
+      const [handles, data] = await loadHandles(trpc, {
+        post,
+        author: prefetchEntry(trpc.author.byId, {
+          id: experimental_dataOf(post).authorId,
+        }),
+      });
+      await other;
+      expect({ ticks, post: data.post, author: handles.author }).toMatchObject({
+        ticks,
+        post: { authorId: cached.authorId },
+        author: { input: { id: cached.authorId } },
+      });
+    }
+    expect(raced).not.toEqual([]);
+    await vi.waitFor(() => {
+      expect(queryClient.isFetching()).toBe(0);
+    });
+  });
+
   test("the entries that read a fetch entry whose fetch starts paused, offline, fill in the cache's data once it runs", async () => {
     await using resource = ctx();
     const trpc = resource.optionsProxyServer;
@@ -2480,6 +2533,49 @@ describe('without the options', () => {
   });
 });
 
+/**
+ * The streamed responses the client still reads: it lets go of one, and
+ * aborts it, once it has read what it needs of it
+ */
+function unreadResponsesResource() {
+  const unread = new Set<object>();
+  const send = globalThis.fetch;
+  const fetchSpy = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(async (input, init) => {
+      const response = await send(input, init);
+      if (!response.body) {
+        return response;
+      }
+      const reader = response.body.getReader();
+      const token = {};
+      unread.add(token);
+      const read = () => unread.delete(token);
+      init?.signal?.addEventListener('abort', read);
+      const body = new ReadableStream<Uint8Array>({
+        // The client asks for more once it has read what came before
+        async pull(controller) {
+          const chunk = await reader.read().catch((error: unknown) => {
+            read();
+            throw error;
+          });
+          if (chunk.done) {
+            read();
+            controller.close();
+          } else {
+            controller.enqueue(chunk.value);
+          }
+        },
+        cancel(reason) {
+          read();
+          return reader.cancel(reason);
+        },
+      });
+      return new Response(body, response);
+    });
+  return makeResource({ unread }, () => fetchSpy.mockRestore());
+}
+
 describe('a list fetch that streams its items', () => {
   test("an item's result that comes after another fetch replaced its list's is not written", async () => {
     const releaser = { release: (): void => undefined };
@@ -2599,6 +2695,8 @@ describe('a list fetch that streams its items', () => {
     const released = new Promise<void>((resolve) => {
       releaser.release = resolve;
     });
+    using responses = unreadResponsesResource();
+    const { unread } = responses;
     await using resource = pipeliningCtx({
       link: httpBatchStreamLink,
       latency: 0,
@@ -2663,10 +2761,15 @@ describe('a list fetch that streams its items', () => {
       .at(-1)?.[1];
     expect(replacementRun).not.toBe(staleRun);
 
+    // The query is idle already: the client has the held result once it
+    // has read the response it is in to its end
+    const held = [...unread];
+    expect(held).not.toHaveLength(0);
     releaser.release();
     await vi.waitFor(() => {
-      expect(resource.queryClient.isFetching()).toBe(0);
+      expect(held.filter((token) => unread.has(token))).toEqual([]);
     });
+    expect(resource.queryClient.isFetching()).toBe(0);
 
     // The second refetch's result, not the first's, and no request of its own
     expect(resource.queryClient.getQueryData(authorKey)).toEqual({
@@ -2681,44 +2784,8 @@ describe('a list fetch that streams its items', () => {
     const released = new Promise<void>((resolve) => {
       releaser.release = resolve;
     });
-    // The requests the client still reads: it lets go of one, and aborts
-    // it, once it has read what it needs of it
-    const unread = new Set<object>();
-    const send = globalThis.fetch;
-    const fetchSpy = vi
-      .spyOn(globalThis, 'fetch')
-      .mockImplementation(async (input, init) => {
-        const response = await send(input, init);
-        if (!response.body) {
-          return response;
-        }
-        const reader = response.body.getReader();
-        const token = {};
-        unread.add(token);
-        const read = () => unread.delete(token);
-        init?.signal?.addEventListener('abort', read);
-        const body = new ReadableStream<Uint8Array>({
-          // The client asks for more once it has read what came before
-          async pull(controller) {
-            const chunk = await reader.read().catch((error: unknown) => {
-              read();
-              throw error;
-            });
-            if (chunk.done) {
-              read();
-              controller.close();
-            } else {
-              controller.enqueue(chunk.value);
-            }
-          },
-          cancel(reason) {
-            read();
-            return reader.cancel(reason);
-          },
-        });
-        return new Response(body, response);
-      });
-    using _fetch = makeResource({}, () => fetchSpy.mockRestore());
+    using responses = unreadResponsesResource();
+    const { unread } = responses;
     await using resource = pipeliningCtx({
       link: httpBatchStreamLink,
       latency: 0,
@@ -3330,6 +3397,16 @@ describe.each([
       ids: ['t1', 't2'],
     });
     expect(resource.onRequestSpy).toHaveBeenCalledTimes(2);
+    const [first, second] = resource.onRequestSpy.mock.calls.map(
+      ([req]) => new URL(req.url!, 'http://localhost'),
+    );
+    // The client sent the read of the whole list, which the server refused
+    expect(first!.pathname.endsWith('/post.bySlug,tag.byIds')).toBe(true);
+    expect(JSON.parse(first!.searchParams.get('pipe')!)).toEqual({
+      1: { reads: [{ to: ['ids'], from: 0, path: ['tags', null, 'id'] }] },
+    });
+    expect(second!.pathname.endsWith('/tag.byIds')).toBe(true);
+    expect(second!.searchParams.get('pipe')).toBeNull();
   });
 
   test('an entry per item whose callback returns an entry with `skipToken` gives every item a disabled entry, and sends no call', async () => {
@@ -4225,56 +4302,54 @@ describe.each([
   test("a server row whose item key can't be held makes only the client's row at its place ask by itself", async () => {
     // The server's list has a row whose id no query key can hold, as an app
     // with a transformer for it can have, last
-    const addRow: TRPCLink<AnyRouter> =
-      () =>
-      ({ op, next }) =>
-        observable((observer) =>
-          next(op).subscribe({
-            next(value) {
-              const data = value.result.data as
-                | { items?: unknown[] }
-                | undefined;
-              observer.next(
-                op.path === 'post.paged' && data?.items
-                  ? ({
-                      ...value,
-                      result: {
-                        ...value.result,
-                        data: {
-                          ...data,
-                          items: [...data.items, { id: 'big', authorId: 1n }],
-                        },
-                      },
-                    } as typeof value)
-                  : value,
-              );
-            },
-            error: (error) => observer.error(error),
-            complete: () => observer.complete(),
+    const t = initTRPC.create({ transformer: superjson });
+    const calls = vi.fn();
+    const appRouter = t.router({
+      post: t.router({
+        paged: t.procedure.query(() => ({
+          items: [
+            { id: 'p0', authorId: 'u0' },
+            { id: 'big', authorId: 1n },
+          ],
+          nextCursor: null,
+        })),
+      }),
+      author: t.router({
+        byId: t.procedure
+          .input(z.object({ id: z.union([z.string(), z.bigint()]) }))
+          .query((opts) => {
+            calls(opts.input.id);
+            return { id: opts.input.id };
           }),
-        );
-    await using resource = pipeliningCtx({
-      link: scenario.link,
-      latency: 0,
-      maxBatchSize: undefined,
-      allowPipelining: true,
-      before: [addRow],
+      }),
+    });
+    await using resource = testReactResource(appRouter, {
+      server: { experimental_allowPipelining: true },
+      client: (opts) => ({
+        links: [
+          scenario.link({
+            url: opts.httpUrl,
+            transformer: superjson,
+            experimental_pipelining: experimental_pipelining(),
+          }),
+        ],
+      }),
     });
     const trpc = resource.optionsProxyClient;
     // The client's stale list has a row with an id a key can hold at that place
     resource.queryClient.setQueryData(
-      trpc.post.paged.queryKey({}),
+      trpc.post.paged.queryKey(),
       {
         items: [
           { id: 'p0', authorId: 'u0' },
           { id: 'old', authorId: 'u9' },
         ],
-        nextCursor: 1,
+        nextCursor: null,
       },
       { updatedAt: 1 },
     );
 
-    const posts = ensureEntry(trpc.post.paged, {});
+    const posts = ensureEntry(trpc.post.paged);
     await loadHandles(trpc, {
       posts,
       authors: experimental_perItem(experimental_dataOf(posts).items, (post) =>
@@ -4288,16 +4363,17 @@ describe.each([
       resource.queryClient.getQueryData(
         trpc.author.byId.queryKey({ id: 'u9' }),
       ),
-    ).toMatchObject({ id: 'u9' });
-    // The first row's author is from the list's request. The second asked
-    // by itself
+    ).toEqual({ id: 'u9' });
+    // The server ran both of its rows in the list's request. The client's
+    // second row isn't the server's, and asked by itself
+    expect(calls.mock.calls).toEqual([['u0'], [1n], ['u9']]);
     expect(resource.onRequestSpy).toHaveBeenCalledTimes(2);
-    expect(
-      resource.calls.mock.calls.filter(([path]) => path === 'author.byId'),
-    ).toEqual([
-      ['author.byId', { id: 'u0' }],
-      ['author.byId', { id: 'u9' }],
-    ]);
+    const second = new URL(
+      resource.onRequestSpy.mock.calls[1]![0].url!,
+      'http://localhost',
+    );
+    expect(second.pathname.endsWith('/author.byId')).toBe(true);
+    expect(second.searchParams.get('pipe')).toBeNull();
   });
 
   test("an item whose run fails on the server has that run's own error, not an unknown one", async () => {
@@ -6370,6 +6446,20 @@ describe('a transformer that keeps what JSON drops', () => {
 
     // As the page's own request: `infiniteQueryOptions()` leaves it out
     expect(data.rest.pages).toEqual([{ hasCursor: false, nextCursor: null }]);
+    const [first, second] = resource.onRequestSpy.mock.calls.map(
+      ([req]) => new URL(req.url!, 'http://localhost'),
+    );
+    // The server was asked to fill in the cursor
+    expect(first!.pathname.endsWith('/source,presence')).toBe(true);
+    expect(JSON.parse(first!.searchParams.get('pipe')!)).toEqual({
+      1: { reads: [{ to: ['cursor'], from: 0, path: ['next'] }] },
+    });
+    // The page came from a request of its own, without a cursor
+    expect(second!.pathname.endsWith('/presence')).toBe(true);
+    expect(second!.searchParams.get('pipe')).toBeNull();
+    expect(JSON.parse(second!.searchParams.get('input')!)).toEqual({
+      0: { json: { direction: 'forward' } },
+    });
   });
 
   test("a stale ensure entry's `0` is not the server's `-0` in another entry's input", async () => {
@@ -6431,18 +6521,6 @@ function keepsLoad(
   const kept = seen.at(-1) === before;
   utils.unmount();
   return kept;
-}
-
-/** Renders `element` and returns the handles it got */
-function handlesOf(
-  resource: ReturnType<typeof ctx>,
-  seen: readonly unknown[],
-  element: React.ReactElement,
-) {
-  const utils = resource.renderApp(element);
-  const handles = seen.at(-1) as Record<string, unknown>;
-  utils.unmount();
-  return handles;
 }
 
 describe('useLoadHandles', () => {
@@ -6664,6 +6742,37 @@ describe('useLoadHandles', () => {
     // Its requests go another way
     expect(keepsLoad(resource, seen, [cards[0]!, cards[1]!])).toBe(true);
     expect(keepsLoad(resource, seen, [cards[0]!, cards[2]!])).toBe(false);
+    await vi.waitFor(() => {
+      expect(resource.queryClient.isFetching()).toBe(0);
+    });
+  });
+
+  test('the same entries of a proxy for the router with another `ctx` are another load', async () => {
+    await using resource = ctx();
+    const ada = { user: 'ada' };
+    const proxyOf = (ctxValue: object) =>
+      createTRPCOptionsProxy<AppRouter>({
+        router: resource.appRouter,
+        ctx: ctxValue,
+        queryClient: resource.queryClient,
+      });
+    const seen: unknown[] = [];
+    function Card(props: { trpc: TRPCOptionsProxy<AppRouter> }) {
+      seen.push(
+        useLoadHandles(props.trpc, {
+          post: prefetchEntry(props.trpc.post.bySlug, { slug: 'hello' }),
+        }),
+      );
+      return null;
+    }
+    const cards = [
+      <Card trpc={proxyOf(ada)} />,
+      <Card trpc={proxyOf({ user: 'grace' })} />,
+      // Another proxy with the same `ctx` calls the procedure the same way
+      <Card trpc={proxyOf(ada)} />,
+    ];
+    expect(keepsLoad(resource, seen, [cards[0]!, cards[1]!])).toBe(false);
+    expect(keepsLoad(resource, seen, [cards[0]!, cards[2]!])).toBe(true);
     await vi.waitFor(() => {
       expect(resource.queryClient.isFetching()).toBe(0);
     });
@@ -6966,6 +7075,50 @@ describe('useLoadHandles', () => {
     });
   });
 
+  test('a `trpc.context` with another RegExp, or another instance without a `toJSON`, is another load', async () => {
+    await using resource = ctx();
+    const trpc = resource.optionsProxyServer;
+    const seen: unknown[] = [];
+    /** What a link tests a value with: JSON writes it as `{}` */
+    class Region {
+      readonly #name: string;
+      constructor(name: string) {
+        this.#name = name;
+      }
+      has(value: string) {
+        return value === this.#name;
+      }
+    }
+    const east = new Region('east');
+    function Card(props: { context: Record<string, unknown> }) {
+      seen.push(
+        useLoadHandles(trpc, {
+          post: prefetchEntry(
+            trpc.post.bySlug,
+            { slug: 'hello' },
+            { trpc: { context: props.context } },
+          ),
+        }),
+      );
+      return null;
+    }
+    const cards = [
+      <Card context={{ route: /^east$/ }} />,
+      <Card context={{ route: /^west$/ }} />,
+      <Card context={{ route: /^east$/ }} />,
+      <Card context={{ route: east }} />,
+      <Card context={{ route: new Region('west') }} />,
+      <Card context={{ route: east }} />,
+    ];
+    expect(keepsLoad(resource, seen, [cards[0]!, cards[1]!])).toBe(false);
+    expect(keepsLoad(resource, seen, [cards[0]!, cards[2]!])).toBe(true);
+    expect(keepsLoad(resource, seen, [cards[3]!, cards[4]!])).toBe(false);
+    expect(keepsLoad(resource, seen, [cards[3]!, cards[5]!])).toBe(true);
+    await vi.waitFor(() => {
+      expect(resource.queryClient.isFetching()).toBe(0);
+    });
+  });
+
   test('a `trpc.context` whose cycle goes back to another object is another load', async () => {
     await using resource = ctx();
     const trpc = resource.optionsProxyServer;
@@ -7118,10 +7271,16 @@ describe('useLoadHandles', () => {
       <Card entries={{ 'card.author': author() }} />,
       <Card entries={{ card: { author: author() }, empty: {} }} />,
     ];
-    // Each has handles in the shape of its own entries
-    expect(
-      cards.map((card) => Object.keys(handlesOf(resource, seen, card))),
-    ).toEqual([['card'], ['card.author'], ['card', 'empty']]);
+    // On the same component, each has handles in the shape of its own
+    // entries: the load of the entries before isn't kept
+    const utils = resource.renderApp(cards[0]);
+    const shapes = [Object.keys(seen.at(-1)!)];
+    for (const card of cards.slice(1)) {
+      resource.rerenderApp(utils, card);
+      shapes.push(Object.keys(seen.at(-1)!));
+    }
+    utils.unmount();
+    expect(shapes).toEqual([['card'], ['card.author'], ['card', 'empty']]);
     await vi.waitFor(() => {
       expect(resource.queryClient.isFetching()).toBe(0);
     });

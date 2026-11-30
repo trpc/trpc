@@ -632,7 +632,7 @@ export function PostList(props: { handles: PostsPageHandles }) {
 ### Skipping, and several queries per item {#per-item-skip}
 
 - **For nothing to fetch, return an entry with `skipToken`**: `() => prefetchEntry(trpc.author.byId, skipToken)`. Every item then has a disabled entry, and `experimental_handleOfItem(handle, item)` gives a handle with `skipped: true`. No call goes to the server, and it takes nothing from `maxBatchSize`.
-- **`useQuery` reads a skipped handle's query as idle.** It is `'pending'` only when the cache has nothing for its key. `skipToken` doesn't clear the cache, so the query can show an earlier fetch's data, or its error with `status: 'error'`.
+- **`useQuery` reads a skipped handle's query as idle**, unless another read of the same query is fetching it. It is `'pending'` only when the cache has nothing for its key. `skipToken` doesn't clear the cache, so the query can show an earlier fetch's data, or its error with `status: 'error'`.
 - **The callback can't skip one item and not another.** It runs once, on a stand-in, so it can't read an item's data to decide. A procedure that takes `null` can answer for an item that has nothing.
 - **The entry must be a query entry.** An infinite entry per item isn't supported.
 - **A callback can return an object of entries**, which loads as a group: an entry per item for each key, and a handle per item for each, read with `experimental_handleOfItem()`. `null` for a key skips it: its handle is `undefined`.
@@ -919,7 +919,7 @@ export async function AuthorSection(props: { slug: string }) {
 - **The author's query is built from the post this load has**, so it exists when `HydrateClient` renders. The server component finishes the author's handle with that same post, `data.post`.
 - **Its key matches the post sent with it**, unless another load writes another post under the same key in between.
 - **`HydrateClient` sends the post the cache has as it renders.** If a refetch in the meantime brings a post with another `authorId`, the author sent is the earlier post's, and the browser asks for the new one by itself.
-- **No request goes out twice.** A post in the cache resolves the load at once. A post on its way, from the page's load, is waited for.
+- **The post isn't requested twice.** A post in the cache resolves the load at once. A post on its way, from the page's load, is waited for. The author's prefetch keeps its own `staleTime`: with the default of `0`, it fetches the author again if the page's load already has. Give it a `staleTime` to reuse that result.
 - **Don't wait with `queryClient.ensureQueryData()` instead.** It gives a stale post at once, while the page's load fetches the post again and builds the author's query only from that fetch. `HydrateClient` would render before the author's query exists.
 
 ## Errors {#errors}
@@ -931,6 +931,7 @@ When an entry fails, the entries that read its data can't start. For an entry th
 - **A fetch or ensure entry fails.**
 - **A prefetch entry fails and another entry needs its data**, for its handle or for data the load waits for. That is an entry that reads it in its input with `experimental_dataOf(entry)`, or a fetch or ensure entry in an `experimental_dataOf(entry, (data) => entry)` callback. This holds even if the cache gets data for it while its request runs, such as from `setQueryData()`.
 - **An entry that reads no other entry throws while the load starts it**, such as from a `staleTime` function. The load starts no entry after that one.
+- **An entry reads the data of an entry with `skipToken` as its input.** That entry has no data to read, so the load rejects before either query starts, also with `loadHandlesSettled()`. An entry with `skipToken` that no entry reads doesn't start, and fails nothing.
 
 It doesn't reject when:
 

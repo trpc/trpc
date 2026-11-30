@@ -5,6 +5,7 @@ import {
   dehydrate,
   hydrate,
   InfiniteQueryObserver,
+  QueryObserver,
   isCancelledError,
   QueryClient,
   QueryClientProvider,
@@ -18,7 +19,10 @@ import type { TRPCClientErrorLike } from '@trpc/client';
 import { getUntypedClient } from '@trpc/client';
 import { initTRPC, TRPCError } from '@trpc/server';
 import type { inferProcedureOutput, TRPC_ERROR_CODE_KEY } from '@trpc/server';
-import { makeAsyncResource } from '@trpc/server/unstable-core-do-not-import';
+import {
+  makeAsyncResource,
+  makeResource,
+} from '@trpc/server/unstable-core-do-not-import';
 import * as React from 'react';
 import { describe, expect, expectTypeOf, test, vi } from 'vitest';
 import { z } from 'zod';
@@ -909,6 +913,27 @@ describe('loading', () => {
     ).toEqual([0, 1, 2, 3]);
   });
 
+  test("a read of an infinite handle without a first cursor of its own starts from the handle's", async () => {
+    await using resource = ctx();
+    const trpc = resource.optionsProxyServer;
+    const getNextPageParam = (last: { nextCursor: number }) => last.nextCursor;
+    const [handles] = await loadHandles(trpc, {
+      list: fetchInfiniteEntry(
+        trpc.post.list,
+        { limit: 3, cursor: 10 },
+        { getNextPageParam },
+      ),
+    });
+    const firstCursorOf = (opts: { initialCursor?: number | null }) =>
+      fromHandle(trpc, handles.list, { getNextPageParam, ...opts })
+        .initialPageParam;
+
+    // As `infiniteQueryOptions()` with the cursor in the input
+    expect(firstCursorOf({})).toBe(10);
+    expect(firstCursorOf({ initialCursor: undefined })).toBe(10);
+    expect(firstCursorOf({ initialCursor: 0 })).toBe(0);
+  });
+
   test('infinite fetch entries refetch every cached page with getNextPageParam', async () => {
     await using resource = ctx();
     const trpc = resource.optionsProxyServer;
@@ -1413,6 +1438,30 @@ describe('runtime', () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
       expect(t.browser.isFetching()).toBe(0);
       expect(t.resource.calls).toHaveBeenCalledTimes(1);
+    });
+
+    test('a disabled read after an enabled one that stays subscribed is refetched', async () => {
+      await using t = await setup('flaky');
+      t.hydrateBrowser(t.state);
+      const browserTrpc = createTRPCOptionsProxy<AppRouter>({
+        client: t.resource.client,
+        queryClient: t.browser,
+      });
+      const handle = t.handle as inferQueryHandle<TRPC['flaky']>;
+      // Another component's read, still on the page
+      const observer = new QueryObserver(
+        t.browser,
+        fromHandle(browserTrpc, handle),
+      );
+      using _subscribed = makeResource(
+        {},
+        observer.subscribe(() => undefined),
+      );
+      const options = fromHandle(browserTrpc, handle, { enabled: false });
+      await vi.waitFor(() =>
+        expect(t.browser.getQueryData(options.queryKey)).toEqual({ id: '1' }),
+      );
+      expect(t.resource.calls).toHaveBeenCalledTimes(2);
     });
 
     test('an enabled read after a disabled one is refetched', async () => {

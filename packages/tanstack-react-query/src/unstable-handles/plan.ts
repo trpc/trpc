@@ -396,9 +396,10 @@ function describeKeys(
  * each of them apart. Each value is tagged with its type, so that no value
  * reads like another's tag. A Map and a Set are described by their members,
  * in their order. A function is described by which function it is, as a
- * symbol is. A value that isn't a plain object, an array, a Map or a
- * Set, such as a class instance, is described
- * as JSON writes it, or by its type if it has no JSON
+ * symbol is. A RegExp is described by its pattern and flags. Another value
+ * that isn't a plain object, an array, a Map or a Set, such as a class
+ * instance, is described as JSON writes it if it has a `toJSON`, and
+ * otherwise by which one it is
  */
 function describeValue(
   value: unknown,
@@ -467,11 +468,20 @@ function describeValue(
       describeKeys(value, (member) => describeValue(member, inside, ids), ids),
     ];
   }
-  try {
-    return ['instance', hashKey([value])];
-  } catch {
-    return ['instance', describeOption(value)];
+  // A link can test a pattern, which JSON writes as `{}`
+  if (value instanceof RegExp) {
+    return ['regexp', String(value)];
   }
+  // As JSON writes it only if the instance says what that is: JSON leaves
+  // out what else a link can read of it, such as its private state
+  if ('toJSON' in value && typeof value.toJSON === 'function') {
+    try {
+      return ['instance', hashKey([value])];
+    } catch {
+      // Its JSON throws: by which one it is, as below
+    }
+  }
+  return ['instance', idOf(value)];
 }
 
 /**

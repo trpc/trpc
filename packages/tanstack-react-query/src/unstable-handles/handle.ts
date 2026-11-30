@@ -195,7 +195,8 @@ export function refetchRejectedHydration(
       // which a refetch would replace
       query.state.data !== undefined ||
       query.state.fetchStatus !== 'idle' ||
-      isDisabled(latest, query)
+      // Unless a read on the page, of another component, is enabled
+      (isDisabled(latest, query) && !query.isActive())
     ) {
       return;
     }
@@ -426,22 +427,21 @@ export function fromHandle(
     );
   }
   const firstCursor = (rawHandle as TRPCInfiniteQueryHandle).initialCursor;
-  const readOpts =
-    handle.type === 'infinite' ? { initialCursor: firstCursor, ...opts } : opts;
-  // `infiniteQueryOptions()` takes a `null` `initialCursor` for none. A `null`
-  // cursor goes in the input instead, which the query key leaves out
+  // In the input, which the query key leaves out: an `initialCursor` the read
+  // passes wins over it, and one it passes as `undefined` doesn't, as with
+  // `infiniteQueryOptions()`. A `null` one is no cursor
   const input =
-    handle.type === 'infinite' && firstCursor === null
-      ? { ...(handle.input as object | undefined), cursor: null }
+    handle.type === 'infinite' && firstCursor !== undefined
+      ? { ...(handle.input as object | undefined), cursor: firstCursor }
       : handle.input;
   const options = optionsOf(procedure, handle.type)(
     rawHandle.skipped ? skipToken : input,
-    readOpts,
+    opts,
   );
   // Not for a read with a `trpc.context` of its own, which a link may route
   // by: the items' calls would go where the list goes
   const itemQueries =
-    ownContextOf(readOpts) === null
+    ownContextOf(opts) === null
       ? readItemQueries(ctx, rawHandle.experimental_perItem ?? [])
       : [];
   return prepareHandleRead({
@@ -456,11 +456,11 @@ export function fromHandle(
             // The request of one fetch, which a link that pipelines marks
             optionsWith: (pipeline) =>
               optionsOf(procedure, handle.type)(input, {
-                ...readOpts,
+                ...opts,
                 trpc: {
-                  ...readOpts?.trpc,
+                  ...opts?.trpc,
                   context: {
-                    ...readOpts?.trpc?.context,
+                    ...opts?.trpc?.context,
                     ...pipelineContext(pipeline),
                   },
                 },

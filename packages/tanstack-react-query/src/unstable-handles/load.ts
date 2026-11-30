@@ -434,13 +434,16 @@ export function beginEntries(opts: {
     // is what the `QueryClient` method resolves to, not that fetch's
     const running = queryClient.getQueryCache().get(queryHash);
     const joins =
-      !running ||
-      running.state.fetchStatus === 'idle' ||
-      running.isStaleByTime(
-        typeof defaulted.staleTime === 'function'
-          ? defaulted.staleTime(running)
-          : defaulted.staleTime,
-      );
+      // An ensure call that finds data in the cache resolves to it, also
+      // when it revalidates, and a fetch running then is not the load's
+      !(leaf.state.kind === 'ensure' && running?.state.data !== undefined) &&
+      (!running ||
+        running.state.fetchStatus === 'idle' ||
+        running.isStaleByTime(
+          typeof defaulted.staleTime === 'function'
+            ? defaulted.staleTime(running)
+            : defaulted.staleTime,
+        ));
     const one: NonNullable<ReturnType<typeof watched.get>>[number] = {
       leaf,
       data,

@@ -50,8 +50,12 @@ function createAppRouter() {
           const cursor = opts.input.cursor ?? 0;
           return {
             items: [
-              { slug: `p${cursor}`, authorId: 'u1' },
-              { slug: `p${cursor + 1}`, authorId: 'u2' },
+              { slug: `p${cursor}`, authorId: 'u1', coAuthors: [{ id: 'u3' }] },
+              {
+                slug: `p${cursor + 1}`,
+                authorId: 'u2',
+                coAuthors: [{ id: 'u4' }],
+              },
             ],
             nextCursor: cursor < 10 ? cursor + 10 : null,
           };
@@ -307,6 +311,7 @@ describe('a description of TanStack Query entries', () => {
     const author = experimental_handleOfItem(handles.rows.author, {
       slug: 'p0',
       authorId: 'u1',
+      coAuthors: [{ id: 'u3' }],
     });
     expect(author.input).toEqual({ id: 'u1' });
     expect(
@@ -356,12 +361,15 @@ describe('a description of TanStack Query entries', () => {
     await expect(
       loadHandles(trpc, {
         posts,
-        rows: experimental_perItem(experimental_dataOf(posts).items, () => ({
-          authors: experimental_perItem(
-            experimental_dataOf(posts).items,
-            (post) => prefetchEntry(trpc.author.byId, { id: post.authorId }),
-          ),
-        })),
+        rows: experimental_perItem(
+          experimental_dataOf(posts).items,
+          (post) => ({
+            // The list of this post
+            coAuthors: experimental_perItem(post.coAuthors, (coAuthor) =>
+              prefetchEntry(trpc.author.byId, { id: coAuthor.id }),
+            ),
+          }),
+        ),
       }),
     ).rejects.toThrow(/not of a list in an item/);
   });
@@ -375,6 +383,7 @@ describe('a description of TanStack Query entries', () => {
     const loading = loadHandles(trpc, {
       posts,
       post,
+      // @ts-expect-error -- an entry built from data isn't one per item
       authors: experimental_perItem(experimental_dataOf(posts).items, () =>
         experimental_dataOf(post, (it) =>
           prefetchEntry(trpc.author.byId, { id: it.authorId }),
