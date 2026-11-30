@@ -2,14 +2,15 @@ import { EventEmitter, on } from 'node:events';
 import { testServerAndClientResource } from '@trpc/client/__tests__/testClientResource';
 import { httpSSELink } from '@trpc/client';
 import { initTRPC } from '@trpc/server';
-import { sleep } from '@trpc/server/unstable-core-do-not-import';
+import { makeResource, sleep } from '@trpc/server/unstable-core-do-not-import';
 
 describe('http subscription memory', () => {
   it('should free data after each iteration (#6156)', async () => {
     const ee = new EventEmitter();
     const t = initTRPC.create({
+      // no `maxDurationMs`: the stream must stay open while we collect, so
+      // ending it can't be what frees the payloads
       sse: {
-        maxDurationMs: 1000,
         ping: { enabled: true, intervalMs: 200 },
       },
     });
@@ -40,6 +41,9 @@ describe('http subscription memory', () => {
         onDataLengthMock(data.length);
       },
     });
+    using _subscription = makeResource(subscription, () =>
+      subscription.unsubscribe(),
+    );
 
     await vi.waitFor(() => {
       expect(onStartedMock).toHaveBeenCalled();
@@ -56,8 +60,6 @@ describe('http subscription memory', () => {
 
     expect(refs[0]!.deref()).toBeUndefined();
     expect(refs[1]!.deref()).toBeUndefined();
-
-    subscription.unsubscribe();
 
     function emitData(): WeakRef<never[]> {
       const data: never[] = [];
