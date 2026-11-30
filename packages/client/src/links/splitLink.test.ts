@@ -7,7 +7,7 @@ import type { TRPCProcedureOptions } from '../internals/types';
 import { routerType } from '../routerType';
 import { httpBatchLink } from './httpBatchLink';
 import { httpLink } from './httpLink';
-import { httpSubscriptionLink } from './httpSubscriptionLink';
+import { httpSSELink } from './httpSSELink';
 import { createChain } from './internals/createChain';
 import { localLink } from './localLink';
 import { splitLink } from './splitLink';
@@ -100,7 +100,7 @@ test('splitLink takes the context both branches read', () => {
     links: [
       splitLink({
         condition: (op) => op.type === 'subscription',
-        true: httpSubscriptionLink({ url: 'http://localhost' }),
+        true: httpSSELink({ url: 'http://localhost' }),
         // a chain keeps each link's declaration
         false: [traceLink, httpBatchLink({ url: 'http://localhost' })],
       }),
@@ -119,7 +119,7 @@ test('splitLink<AppRouter> takes a link or an array in each branch', () => {
   const url = 'http://localhost';
   const link = splitLink<AppRouter>({
     condition: (op) => op.type === 'subscription',
-    true: [httpSubscriptionLink({ url })],
+    true: [httpSSELink({ url })],
     false: httpBatchLink({ url }),
   });
   const client = createTRPCClient({

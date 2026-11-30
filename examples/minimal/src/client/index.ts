@@ -4,7 +4,7 @@
 import {
   createTRPCClient,
   httpBatchStreamLink,
-  httpSubscriptionLink,
+  httpSSELink,
   splitLink,
   routerType,
 } from '@trpc/client';
@@ -20,7 +20,7 @@ const trpc = createTRPCClient({
   links: [
     splitLink({
       condition: (op) => op.type === 'subscription',
-      true: httpSubscriptionLink({
+      true: httpSSELink({
         url: 'http://localhost:3000',
         transformer,
       }),
