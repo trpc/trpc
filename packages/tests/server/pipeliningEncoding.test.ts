@@ -601,7 +601,7 @@ describe('a call for every item, in a stream', () => {
     const res = await fetchRequestHandler({
       endpoint: '/trpc',
       req: pipelined({
-        paths: 'post,author,author',
+        paths: 'post,author,byline',
         pipe: {
           1: authorOfEachTag,
           // Reads the run of call 1 for the same tag
@@ -625,6 +625,10 @@ describe('a call for every item, in a stream', () => {
             await gate.promise;
             return { id: opts.input.id };
           }),
+        // Data of its own, to tell its run from call 1's
+        byline: t.procedure
+          .input(z.object({ id: z.string() }))
+          .query((opts) => ({ byline: opts.input.id })),
       }),
       experimental_allowPipelining: true,
     });
@@ -632,11 +636,13 @@ describe('a call for every item, in a stream', () => {
 
     // Call 2's run for `missing` reads a run that failed, while its run for
     // `t1` still waits for the run it reads
-    expect(await stream.until('PRECONDITION_FAILED', 1)).not.toContain(
-      '"data":{"id":"t1"}',
-    );
+    const before = await stream.until('PRECONDITION_FAILED', 1);
+    expect(before).not.toContain('"data":{"id":"t1"}');
+    expect(before).not.toContain('"data":{"byline":"t1"}');
     gate.resolve();
-    expect(await stream.until(null, 0)).toContain('"data":{"id":"t1"}');
+    const after = await stream.until(null, 0);
+    expect(after).toContain('"data":{"id":"t1"}');
+    expect(after).toContain('"data":{"byline":"t1"}');
   });
 });
 
