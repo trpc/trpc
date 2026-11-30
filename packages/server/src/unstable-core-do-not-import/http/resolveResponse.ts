@@ -444,7 +444,6 @@ export async function resolveResponse<TRouter extends AnyRouter>(
    */
   const isStreamCall = getAcceptHeader(req.headers) === 'application/jsonl';
 
-  const experimentalSSE = config.sse?.enabled ?? true;
   try {
     const [infoError, info] = infoTuple;
     if (infoError) {
@@ -478,6 +477,8 @@ export async function resolveResponse<TRouter extends AnyRouter>(
       opts.req.signal,
       bodyCancelled.signal,
     ]);
+    const { sse } = config;
+    let sseOptions = typeof sse === 'function' ? undefined : sse;
     const rpcCalls = info.calls.map(async (call): Promise<RPCResult> => {
       const proc = call.procedure;
       const combinedAbort = combinedAbortController(callSignal);
@@ -512,6 +513,9 @@ export async function resolveResponse<TRouter extends AnyRouter>(
               code: 'BAD_REQUEST',
               message: `Cannot batch subscription calls`,
             });
+          }
+          if (typeof sse === 'function') {
+            sseOptions = sse({ path: call.path });
           }
         }
         const data: unknown = await proc({
@@ -602,7 +606,7 @@ export async function resolveResponse<TRouter extends AnyRouter>(
             if (error) {
               return errorToAsyncIterable(error);
             }
-            if (!experimentalSSE) {
+            if (sseOptions?.enabled === false) {
               return errorToAsyncIterable(
                 new TRPCError({
                   code: 'METHOD_NOT_SUPPORTED',
@@ -628,7 +632,7 @@ export async function resolveResponse<TRouter extends AnyRouter>(
           });
 
           const stream = sseStreamProducer({
-            ...config.sse,
+            ...sseOptions,
             lastEventId: getLastEventId({
               headers: req.headers,
               searchParams: url.searchParams,
@@ -695,10 +699,10 @@ export async function resolveResponse<TRouter extends AnyRouter>(
           // Fixes: https://github.com/trpc/trpc/issues/7094
           if (abort) {
             const reader = responseBody.getReader();
-            const maxDurationTimer = config.sse?.maxDurationMs
+            const maxDurationTimer = sseOptions?.maxDurationMs
               ? setTimeout(
                   () => abort.controller.abort(),
-                  config.sse.maxDurationMs,
+                  sseOptions.maxDurationMs,
                 )
               : undefined;
             const onStreamEnd = () => {
