@@ -1205,16 +1205,15 @@ test('closing many controllers does not rescan the controller map', async () => 
   );
   const lines = await collectLines(jsonlStreamProducer({ data }));
 
-  const valuesSpy = vi.spyOn(Map.prototype, 'values');
+  using valuesSpy = vi.spyOn(Map.prototype, 'values');
   const abortController = new AbortController();
   await jsonlStreamConsumer({
     from: streamFromLines(lines),
     abortController,
   });
   await vi.waitFor(() => expect(abortController.signal.aborted).toBe(true));
-  // recorded before `mockRestore()` clears them
+  // copied, as `isControllerMap()` calls `values()` and adds to the contexts
   const maps = [...valuesSpy.mock.contexts];
-  valuesSpy.mockRestore();
 
   // `closeAll()` walks the map once, `isEmpty()` used to walk it again per close
   const scans = maps.filter(isControllerMap).length;
