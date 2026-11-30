@@ -1045,6 +1045,80 @@ describe('tracked and untracked yields', () => {
   });
 });
 
+describe('per-subscription SSE options', () => {
+  test('uses the procedure path for pings, the reconnect timeout, and the connection duration', async () => {
+    const paths: string[] = [];
+    const t = initTRPC.create({
+      pathSeparator: '~',
+      sse: ({ path }) => {
+        paths.push(path);
+        if (path === 'feed.live') {
+          return {
+            ping: { enabled: true, intervalMs: 5_000 },
+            client: { reconnectAfterInactivityMs: 20_000 },
+            maxDurationMs: 10_000,
+          };
+        }
+        return { client: { reconnectAfterInactivityMs: 180_000 } };
+      },
+    });
+    const finish = createDeferred();
+    const feed = t.procedure.subscription(async function* () {
+      yield 'ready';
+      await finish.promise;
+      yield 'finished';
+    });
+    const router = t.router({
+      feed: { live: feed, digest: feed },
+      health: t.procedure.query(() => 'ok'),
+    });
+    await using ctx = testServerAndClientResource(router);
+    expect(await ctx.client.health.query()).toBe('ok');
+    using timers = fakeTimersResource();
+    const [live, digest] = await Promise.all([
+      fetch(`${ctx.httpUrl}/feed~live`),
+      fetch(`${ctx.httpUrl}/feed~digest`),
+    ]);
+
+    await timers.advanceTimersByTimeAsync(10_000);
+    finish.resolve();
+    const [liveBody, digestBody] = await Promise.all([
+      live.text(),
+      digest.text(),
+    ]);
+    expect(liveBody).toContain(
+      'event: connected\ndata: {"reconnectAfterInactivityMs":20000}',
+    );
+    expect(liveBody).toContain('event: ping');
+    expect(liveBody).not.toContain('data: "finished"');
+    expect(digestBody).toContain(
+      'event: connected\ndata: {"reconnectAfterInactivityMs":180000}',
+    );
+    expect(digestBody).not.toContain('event: ping');
+    expect(digestBody).toContain('data: "finished"');
+    expect(paths.sort()).toEqual(['feed.digest', 'feed.live']);
+  });
+
+  test('can disable one subscription and use the defaults for another', async () => {
+    const t = initTRPC.create({
+      sse: ({ path }) => (path === 'disabled' ? { enabled: false } : undefined),
+    });
+    const sub = t.procedure.subscription(async function* () {
+      yield 'ok';
+    });
+    await using ctx = testServerAndClientResource(
+      t.router({ disabled: sub, allowed: sub }),
+    );
+
+    const disabled = await fetch(`${ctx.httpUrl}/disabled`);
+    expect(await disabled.text()).toContain('"code":"METHOD_NOT_SUPPORTED"');
+    const allowed = await fetch(`${ctx.httpUrl}/allowed`);
+    const body = await allowed.text();
+    expect(body).toContain('event: connected\ndata: {}');
+    expect(body).toContain('data: "ok"');
+  });
+});
+
 describe('timeouts', async () => {
   interface CtxOpts {
     sse?: RootConfig<any>['sse'];
