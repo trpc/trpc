@@ -17,6 +17,7 @@ import {
   experimental_pipelining,
   httpBatchStreamLink,
   isTRPCClientError,
+  routerType,
 } from '@trpc/client';
 import {
   createTRPCContext,
@@ -31,7 +32,9 @@ import { appRouter, type AppRouter } from './-server/router.ts';
 
 export const endpoint = '/kitchen-sink/blog/api';
 
-export const { TRPCProvider, useTRPC } = createTRPCContext<AppRouter>();
+export const { TRPCProvider, useTRPC } = createTRPCContext({
+  router: routerType<AppRouter>(),
+});
 export type TRPC = TRPCOptionsProxy<AppRouter>;
 
 /** A post that isn't there: from the endpoint, or from the router itself */
@@ -67,7 +70,8 @@ export function getQueryClient() {
   return browserQueryClient;
 }
 
-export const trpcClient = createTRPCClient<AppRouter>({
+export const trpcClient = createTRPCClient({
+  router: routerType<AppRouter>(),
   links: [
     httpBatchStreamLink({
       url: endpoint,
