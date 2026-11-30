@@ -226,9 +226,43 @@ function writePipelinePath(opts: {
     }
     const prototype: object | null = Object.getPrototypeOf(target);
     if (prototype !== Object.prototype && prototype !== null) {
-      // Not if it can't take it, such as when it's frozen: the client can
+      // Not if the input has it in another place too, as a transformer that
+      // keeps references makes it, which would change there too. By its own
+      // values, not its getters, and what Maps and Sets have
+      const seen = new Set<object>();
+      let places = 0;
+      const visit = (value: unknown): void => {
+        if (typeof value !== 'object' || value === null) {
+          return;
+        }
+        if (value === target) {
+          places += 1;
+        }
+        if (seen.has(value)) {
+          return;
+        }
+        seen.add(value);
+        const members =
+          value instanceof Map
+            ? [...value.keys(), ...value.values()]
+            : value instanceof Set
+              ? [...value]
+              : Object.values(Object.getOwnPropertyDescriptors(value)).map(
+                  (descriptor) => descriptor.value,
+                );
+        members.forEach(visit);
+      };
+      visit(opts.input);
+      // Nor if it can't take it, such as when it's frozen: the client can
       // send it filled in itself
-      if (!Reflect.defineProperty(target, key, replacement)) {
+      let written = false;
+      try {
+        written =
+          places === 1 && Reflect.defineProperty(target, key, replacement);
+      } catch {
+        // Such as a proxy's trap that throws
+      }
+      if (!written) {
         throw cannotSendAsTheClient();
       }
       return target;
