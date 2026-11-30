@@ -40,13 +40,16 @@ export type AugmentedOperationContext = {
  * A procedure call as it goes through the links.
  * @internal
  */
-export type Operation<TInput = unknown> = {
+export type Operation<
+  TInput = unknown,
+  TContext extends object = OperationContext,
+> = {
   /** A number unique to the call within its client. */
   id: number;
   type: 'mutation' | 'query' | 'subscription';
   input: TInput;
   path: string;
-  context: OperationContext;
+  context: TContext;
   signal: Maybe<AbortSignal>;
 };
 
