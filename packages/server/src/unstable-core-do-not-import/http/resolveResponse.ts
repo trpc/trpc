@@ -1282,14 +1282,19 @@ export async function resolveResponse<TRouter extends AnyRouter>(
           // this call, as what JSON can't carry does, not the response
           const call = info.calls[index]!;
           const failure = getTRPCErrorFromUnknown(cause);
-          opts.onError?.({
-            error: failure,
-            path: call.path,
-            input: call.result(),
-            ctx: ctxManager.valueOrUndefined(),
-            type: call.procedure?._def.type ?? 'unknown',
-            req: opts.req,
-          });
+          try {
+            opts.onError?.({
+              error: failure,
+              path: call.path,
+              input: call.result(),
+              ctx: ctxManager.valueOrUndefined(),
+              type: call.procedure?._def.type ?? 'unknown',
+              req: opts.req,
+            });
+          } catch {
+            // A throwing `onError` doesn't fail the response: the call keeps
+            // its error
+          }
           return [failure, undefined];
         }
         if (streamLike) {
@@ -1379,14 +1384,19 @@ export async function resolveResponse<TRouter extends AnyRouter>(
               data = sendable(config.transformer.output, result.data);
             } catch (cause) {
               const error = getTRPCErrorFromUnknown(cause);
-              opts.onError?.({
-                error,
-                path: call.path,
-                input: call.result(),
-                ctx: ctxManager.valueOrUndefined(),
-                type: call.procedure?._def.type ?? 'unknown',
-                req: opts.req,
-              });
+              try {
+                opts.onError?.({
+                  error,
+                  path: call.path,
+                  input: call.result(),
+                  ctx: ctxManager.valueOrUndefined(),
+                  type: call.procedure?._def.type ?? 'unknown',
+                  req: opts.req,
+                });
+              } catch {
+                // A throwing `onError` doesn't fail the response: the call
+                // keeps its error
+              }
               return errorOf(error);
             }
             return {

@@ -2216,28 +2216,37 @@ describe('the `pipe` search param', () => {
   test('a call that changes its input does not change what a later call reads', async () => {
     const res = await get(
       `input=${encodeURIComponent(
-        JSON.stringify({ 0: { slug: 'hello' }, 1: {}, 2: {} }),
+        JSON.stringify({
+          0: { slug: 'hello' },
+          1: {},
+          2: { ids: ['x'] },
+          3: {},
+        }),
       )}&pipe=${encodeURIComponent(
         JSON.stringify({
           1: { reads: [{ to: ['tags'], from: 0, path: ['tags'] }] },
-          // Reads the tags once the call above has run
-          2: {
-            reads: [
-              { to: ['after'], from: 1, path: [] },
-              { to: ['ids'], from: 0, path: ['tags', null, 'id'] },
-            ],
+          // A list that is there once the call above has run
+          2: { reads: [{ to: ['after'], from: 1, path: [] }] },
+          // Its run reads the tags only then: no read of them starts before
+          3: {
+            each: { from: 2, path: [] },
+            reads: [{ to: ['ids'], from: 0, path: ['tags', null, 'id'] }],
           },
         }),
       )}`,
       {
-        path: 'post,stamp,tags',
+        path: 'post,stamp,tags,tags',
         allowPipelining: experimental_pipelineBudget({
           allowWholeValues: true,
+          // The run is 4 calls deep
+          maxDepth: 4,
         }),
       },
     );
     expect(res.json[1].result.data).toBe(3);
-    expect(res.json[2].result.data).toEqual(['t1', 't2']);
+    expect(res.json[3]).toEqual({
+      items: { 0: { result: { data: ['t1', 't2'] } } },
+    });
   });
 
   test('a run for an item that changes its input does not change what other runs and calls read', async () => {
@@ -2341,6 +2350,63 @@ describe('the `pipe` search param', () => {
       )}`,
     );
     expect((await res.json())[1]).toEqual({ result: { data: [1, 5] } });
+  });
+
+  test('an input whose instance the server cannot copy with its private state is refused, not failed', async () => {
+    class Box {
+      readonly #secret: string;
+      constructor(
+        secret: string,
+        public authorId: unknown,
+      ) {
+        this.#secret = secret;
+      }
+      toJSON() {
+        return { box: { secret: this.#secret, authorId: this.authorId } };
+      }
+    }
+    const t = initTRPC.create({
+      transformer: {
+        // Through its `toJSON`, which a copy without `#secret` can't run
+        serialize: (value: unknown) => JSON.parse(JSON.stringify(value)),
+        deserialize: (value: unknown) =>
+          JSON.parse(JSON.stringify(value), (_key, item: unknown) =>
+            isObject(item) && isObject(item['box'])
+              ? new Box(String(item['box']['secret']), item['box']['authorId'])
+              : item,
+          ),
+      },
+    });
+    const ran = vi.fn();
+    const res = await fetchRequestHandler({
+      endpoint: '/trpc',
+      req: new Request(
+        `http://localhost/trpc/start,open?batch=pipeline&input=${encodeURIComponent(
+          JSON.stringify({
+            1: { b: { box: { secret: 's', authorId: null } } },
+          }),
+        )}&pipe=${encodeURIComponent(
+          JSON.stringify({
+            1: { reads: [{ to: ['b', 'authorId'], from: 0, path: ['at'] }] },
+          }),
+        )}`,
+      ),
+      router: t.router({
+        start: t.procedure.query(() => ({ at: 'u1' })),
+        open: t.procedure.input(z.unknown()).query(() => {
+          ran();
+          return 'ran';
+        }),
+      }),
+      experimental_allowPipelining: true,
+    });
+
+    // The client can send it filled in itself
+    expect(((await res.json()) as unknown[])[1]).toMatchObject({
+      error: { data: { code: 'BAD_REQUEST' } },
+      pipeline: 'not-run',
+    });
+    expect(ran).not.toHaveBeenCalled();
   });
 
   test("a value goes through the input's transformer, as if the client had sent it", async () => {
@@ -2641,6 +2707,41 @@ describe('a call of a pipelined batch, on its own', () => {
       },
     },
   };
+
+  test('a call that reads an Observable a stream sends does not run with its properties', async () => {
+    const t = initTRPC.create();
+    const ran = vi.fn();
+    const router = t.router({
+      // The stream sends what it emits, not `authorId`
+      post: t.procedure.query(() =>
+        Object.assign(
+          observable<number>((emit) => {
+            emit.next(1);
+            emit.complete();
+          }),
+          { authorId: 'u1' },
+        ),
+      ),
+      author: t.procedure.input(z.object({ id: z.string() })).query((opts) => {
+        ran(opts.input);
+        return { name: 'Ada' };
+      }),
+    });
+    const res = await fetchRequestHandler({
+      endpoint: '/trpc',
+      req: pipelined({
+        paths: 'post,author',
+        pipe: { 1: { reads: [{ to: ['id'], from: 0, path: ['authorId'] }] } },
+        signal: null,
+        streams: true,
+      }),
+      router,
+      experimental_allowPipelining: true,
+    });
+
+    expect(await res.text()).toContain('UNSUPPORTED_MEDIA_TYPE');
+    expect(ran).not.toHaveBeenCalled();
+  });
 
   test('a call that reads another does not start once the request is aborted', async () => {
     const t = initTRPC.create();
@@ -3060,6 +3161,45 @@ describe('a call that reads more than one call', () => {
 });
 
 describe('a pipelined batch that does not stream', () => {
+  test.each<[string, () => unknown]>([
+    ['JSON cannot carry', () => BigInt(1)],
+    [
+      'has a getter that throws',
+      () => ({
+        get id(): string {
+          throw new Error('Cannot read');
+        },
+      }),
+    ],
+  ])(
+    'a call whose data %s fails by itself when `onError` throws for it',
+    async (_what, data) => {
+      const t = initTRPC.create();
+      const router = t.router({
+        post: t.procedure.query(() => ({ authorId: 'u1' })),
+        broken: t.procedure.input(z.object({ id: z.string() })).query(data),
+      });
+      const res = await fetchRequestHandler({
+        endpoint: '/trpc',
+        req: pipelinedGet({
+          paths: 'post,broken',
+          pipe: { 1: { reads: [{ to: ['id'], from: 0, path: ['authorId'] }] } },
+        }),
+        router,
+        experimental_allowPipelining: true,
+        onError: () => {
+          throw new Error('onError failed');
+        },
+      });
+      const json = await res.json();
+
+      expect(json[0]).toEqual({ result: { data: { authorId: 'u1' } } });
+      expect(json[1]).toMatchObject({
+        error: { data: { code: 'INTERNAL_SERVER_ERROR', path: 'broken' } },
+      });
+    },
+  );
+
   test('a call whose data JSON cannot carry is reported to `onError`, in a pipelined batch that does not stream', async () => {
     const t = initTRPC.create();
     const router = t.router({

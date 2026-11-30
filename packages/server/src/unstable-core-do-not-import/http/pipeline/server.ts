@@ -1,3 +1,4 @@
+import { isObservable } from '../../../observable/observable';
 import { getTRPCErrorFromUnknown, TRPCError } from '../../error/TRPCError';
 import { isPromise } from '../../stream/jsonl';
 import { createDeferred } from '../../stream/utils/createDeferred';
@@ -181,6 +182,11 @@ function writePipelinePath(opts: {
   input: unknown;
   to: readonly string[];
   value: unknown;
+  /**
+   * Whether the transformer of inputs writes a copy of a class instance as it
+   * writes the instance: a copy has its properties, not its private state
+   */
+  copiesAsIs: (instance: object, copy: object) => boolean;
 }): unknown {
   const write = (target: unknown, depth: number): unknown => {
     const key = opts.to[depth];
@@ -221,7 +227,15 @@ function writePipelinePath(opts: {
       Object.defineProperty(copy, key, replacement);
       return copy;
     }
+    const prototype: object | null = Object.getPrototypeOf(target);
     const descriptors = Object.getOwnPropertyDescriptors(target);
+    if (
+      prototype !== Object.prototype &&
+      prototype !== null &&
+      !opts.copiesAsIs(target, Object.create(prototype, descriptors) as object)
+    ) {
+      throw cannotSendAsTheClient();
+    }
     // In place of its own, where it is, rather than over it once copied: a
     // frozen input's can't be redefined. Not an assignment, which would set
     // the prototype for a `__proto__` key
@@ -232,7 +246,7 @@ function writePipelinePath(opts: {
       configurable: true,
     });
     // With its prototype: an input's transformer can make it a class instance
-    return Object.create(Object.getPrototypeOf(target), descriptors) as object;
+    return Object.create(prototype, descriptors) as object;
   };
   return write(opts.input, 0);
 }
@@ -316,6 +330,13 @@ const isStillToCome = (value: unknown) =>
   isPromise(value) || isAsyncIterable(value);
 
 /**
+ * Whether a stream sends `value` as an async iterable: an Observable a call
+ * returns. Data with a `subscribe` that isn't a function is data
+ */
+const isSubscribable = (value: unknown) =>
+  isObservable(value) && typeof value.subscribe === 'function';
+
+/**
  * Whether a stream sends a part of `value` apart from the rest, as it finds
  * them before the output transformer sees the data: `value` itself, or a
  * property of it as a plain object
@@ -323,6 +344,7 @@ const isStillToCome = (value: unknown) =>
 function streamsInParts(value: unknown) {
   return (
     isStillToCome(value) ||
+    isSubscribable(value) ||
     (isPlainObject(value) && Object.values(value).some(isStillToCome))
   );
 }
@@ -1372,7 +1394,24 @@ export function pipelineCalls<TCall extends PipelineServerCall>(opts: {
       ) {
         throw cannotSendValueAsTheClient();
       }
-      input = writePipelinePath({ input, to: it.to, value });
+      input = writePipelinePath({
+        input,
+        to: it.to,
+        value,
+        copiesAsIs: (instance, copy) => {
+          let json: string | undefined;
+          try {
+            json = JSON.stringify(opts.transformer.input.serialize(instance));
+          } catch {
+            return false;
+          }
+          return writesBackAs({
+            transformer: opts.transformer.input,
+            value: copy,
+            json,
+          });
+        },
+      });
     }
     // The input as a client sends it filled in: serialized once, all of it,
     // so what is not there is `null` in a list and left out of an object
