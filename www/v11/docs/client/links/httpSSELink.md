@@ -235,29 +235,6 @@ export const t = initTRPC.create({
 | `emitAndEndImmediately` | End the connection after each event, for runtimes that can't stream a response. The client reconnects for the next one. |
 | `client.reconnectAfterInactivityMs` | Sent to the client in the first event. The client reconnects when nothing arrives for this long. `ping.intervalMs` must be shorter. |
 
-### Options per subscription {#server-options-per-subscription}
-
-Pass a function instead of an object to choose options for each connection, such as frequent pings for a busy subscription and none for a quiet one. It gets the procedure's dotted path. Return `undefined` to use the defaults.
-
-```ts twoslash title="server/trpc.ts"
-import { initTRPC } from '@trpc/server';
-
-export const t = initTRPC.create({
-  sse: ({ path }) => {
-    if (path === 'feed.live') {
-      return {
-        ping: { enabled: true, intervalMs: 5_000 },
-        client: { reconnectAfterInactivityMs: 20_000 },
-      };
-    }
-    // other subscriptions keep the defaults: no pings or inactivity timeout
-    return undefined;
-  },
-});
-```
-
-`httpSSELink` reads `client.reconnectAfterInactivityMs` from each connection's first event, so each subscription uses its own timeout.
-
 ## Compatibility {#compatibility}
 
 `httpSSELink` needs a `fetch` whose response `body` is a `ReadableStream`, and `TextDecoder`. Browsers, Node.js 18+, Deno, Bun and Cloudflare Workers have both.

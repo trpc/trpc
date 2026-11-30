@@ -447,25 +447,6 @@ type HTTPSubscriptionLinkOptions<
 
 ## SSE Options on the server
 
-Pass an object to `initTRPC.create({ sse })` to use the same options for every subscription, or pass a function to choose options for each SSE connection. The function receives the dotted procedure path. Return `undefined` to use the defaults.
-
-```ts twoslash title="server/trpc.ts"
-import { initTRPC } from '@trpc/server';
-
-export const t = initTRPC.create({
-  sse: ({ path }) => {
-    if (path === 'feed.live') {
-      return {
-        ping: { enabled: true, intervalMs: 5_000 },
-        client: { reconnectAfterInactivityMs: 20_000 },
-      };
-    }
-    // Other subscriptions keep the defaults: no pings or inactivity timeout.
-    return undefined;
-  },
-});
-```
-
 ```ts twoslash
 
 export interface SSEStreamProducerOptions<TValue = unknown> {

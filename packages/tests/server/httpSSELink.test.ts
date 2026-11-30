@@ -1080,47 +1080,6 @@ describe('tracked and untracked yields', () => {
   });
 });
 
-test('each subscription reconnects after its own inactivity timeout from `sse({ path })`', async () => {
-  const t = initTRPC.create({
-    sse: ({ path }) =>
-      path === 'quick'
-        ? { client: { reconnectAfterInactivityMs: 100 } }
-        : undefined,
-  });
-  const connections = { quick: 0, quiet: 0 };
-  const router = t.router({
-    quick: t.procedure.subscription(async function* (opts) {
-      connections.quick++;
-      yield 'ready';
-      await new Promise((resolve) =>
-        opts.signal?.addEventListener('abort', resolve, { once: true }),
-      );
-    }),
-    quiet: t.procedure.subscription(async function* (opts) {
-      connections.quiet++;
-      yield 'ready';
-      await new Promise((resolve) =>
-        opts.signal?.addEventListener('abort', resolve, { once: true }),
-      );
-    }),
-  });
-  await using ctx = testServerAndClientResource(router, {
-    clientLink: 'httpSSELink',
-  });
-
-  const quick = ctx.client.quick.subscribe(undefined, { onData: vi.fn() });
-  using _quick = makeResource({}, () => quick.unsubscribe());
-  const quiet = ctx.client.quiet.subscribe(undefined, { onData: vi.fn() });
-  using _quiet = makeResource({}, () => quiet.unsubscribe());
-
-  // `quick` goes quiet for longer than its 100ms timeout, so it reconnects
-  await vi.waitFor(() => {
-    expect(connections.quick).toBeGreaterThanOrEqual(3);
-  });
-  // `quiet` has no timeout, so its first connection stays open
-  expect(connections.quiet).toBe(1);
-});
-
 describe('timeouts', async () => {
   interface CtxOpts {
     sse?: RootConfig<any>['sse'];
