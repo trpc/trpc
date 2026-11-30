@@ -80,9 +80,22 @@ type SplitLink<
     context: TContext &
       inferLinksDeclaredContext<[...asLinks<TTrue>, ...asLinks<TFalse>]>;
     // the branches', so the client checks each one
-    transformer: inferLinksTransformer<[...asLinks<TTrue>, ...asLinks<TFalse>]>;
+    transformer: splitLinkTransformer<
+      TRouter,
+      inferLinksTransformer<[...asLinks<TTrue>, ...asLinks<TFalse>]>
+    >;
   }
 >;
+
+// With an explicit router type, the branches aren't inferred, but they
+// were checked against the router's transformer, so it's the router's.
+type splitLinkTransformer<TRouter extends AnyRouter, TBranches> = [
+  TBranches,
+] extends [never]
+  ? 0 extends 1 & TRouter['_def']['_config']['$types']['transformer']
+    ? never
+    : TRouter['_def']['_config']['$types']['transformer']
+  : TBranches;
 
 /**
  * Sends each operation down one of two link chains, based on `condition`.

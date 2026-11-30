@@ -642,6 +642,14 @@ describe('required transformers with `router: routerType<AppRouter>()`', () => {
     });
     // @ts-expect-error another router's link
     createTRPCClient({ router: plainType, links: [otherRoutersLink] });
+
+    const otherRoutersSplitLink = splitLink<SJRouter>({
+      condition,
+      true: httpLink({ url, transformer: superjson }),
+      false: httpBatchLink({ url, transformer: superjson }),
+    });
+    // @ts-expect-error another router's `splitLink`
+    createTRPCClient({ router: plainType, links: [otherRoutersSplitLink] });
   });
 
   test('still checks the link options', () => {
