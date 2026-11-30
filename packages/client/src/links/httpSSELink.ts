@@ -37,6 +37,7 @@ import {
   type CallbackOrValue,
 } from './internals/urlWithConnectionParams';
 import type {
+  AugmentedOperationContext,
   HTTPHeaders,
   Operation,
   OperationResultEnvelope,
@@ -470,7 +471,11 @@ async function* subscribe(opts: {
  */
 export function httpSSELink<TInferrable extends InferrableClientTypes>(
   opts: HTTPSSELinkOptions<inferClientTypes<TInferrable>>,
-): TRPCLink<TInferrable> {
+): TRPCLink<
+  TInferrable,
+  // its callbacks may read the fields added to `OperationContext`
+  { context: AugmentedOperationContext }
+> {
   // `url` may be a function, so each connection resolves it
   const resolved = resolveHTTPLinkOptions({ ...opts, url: '' });
 

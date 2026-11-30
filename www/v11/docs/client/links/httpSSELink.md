@@ -36,11 +36,13 @@ import {
   httpBatchLink,
   httpSSELink,
   loggerLink,
+  routerType,
   splitLink,
 } from '@trpc/client';
 import type { AppRouter } from './server';
 
-const trpcClient = createTRPCClient<AppRouter>({
+const trpcClient = createTRPCClient({
+  router: routerType<AppRouter>(),
   links: [
     loggerLink(),
     splitLink({
@@ -86,6 +88,8 @@ httpSSELink({
   },
 });
 ```
+
+To read a per-call value such as a token in `headers`, add it to `OperationContext`; then `op.context` and the call's `context` are typed. See [Typing call options](../links.md#typing-call-options).
 
 A browser sends cookies with a same-origin request. For cookies on a cross-origin request, pass a `fetch` that sets `credentials` (the server must allow it with [CORS](../cors.md)):
 
