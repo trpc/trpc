@@ -263,7 +263,7 @@ Rename the import. The server, the router and `useSubscription` don't change. Th
 | `eventSourceOptions: { headers }` | `headers` |
 | `eventSourceOptions: { withCredentials: true }` | `fetch` with `credentials: 'include'`, as in [Headers and authentication](#headers) |
 | `url: async () => url` | Unchanged: a `url` function runs again on every reconnect. A token in the URL is better sent in `headers`. |
-| `retryLink` to refresh headers on reconnect | Not needed: `headers` runs on every reconnect. |
+| `retryLink` to refresh headers on reconnect | Not needed for that: `headers` runs on every reconnect. Keep it for errors the link doesn't retry, such as `UNAUTHORIZED` after a token expired ([Reconnecting](#reconnect)). |
 | `connectionParams`, `transformer` | Unchanged. |
 
 Like `EventSource`, the link retries a failed connection forever by default, waiting longer between attempts up to 30 seconds. Set `reconnect.attempts` to make the subscription error instead once that many retries in a row have failed.
