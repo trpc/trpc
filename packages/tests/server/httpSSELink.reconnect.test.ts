@@ -187,10 +187,10 @@ test('retries failed connections forever by default, like `EventSource`', async 
   const onError = vi.fn<(err: TRPCClientError<typeof ctx.router>) => void>();
   await suppressLogsUntil(async () => {
     const sub = client.numbers.subscribe(undefined, { onError });
+    using _sub = makeResource({}, () => sub.unsubscribe());
     await vi.waitFor(() => {
       expect(ctx.createContext.mock.calls.length).toBeGreaterThan(10);
     });
-    sub.unsubscribe();
   });
 
   expect(onError).not.toHaveBeenCalled();
