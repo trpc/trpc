@@ -2352,80 +2352,107 @@ describe('the `pipe` search param', () => {
     expect((await res.json())[1]).toEqual({ result: { data: [1, 5] } });
   });
 
-  test.each([
-    ['always', (box: { authorId: unknown }) => box.authorId !== undefined],
-    // Only once the server has filled it in
-    [
-      'once it is filled in',
-      (box: { authorId: unknown }) => box.authorId !== null,
-    ],
-  ])(
-    'an input whose instance the server cannot copy with its private state is refused, not failed: its `toJSON` reads it %s',
-    async (_when, readsSecret) => {
-      class Box {
-        readonly #secret: string;
-        constructor(
-          secret: string,
-          public authorId: unknown,
-        ) {
-          this.#secret = secret;
-        }
-        toJSON() {
-          return {
-            box: {
-              secret: readsSecret(this) ? this.#secret : 's',
-              authorId: this.authorId,
-            },
-          };
-        }
+  /**
+   * A router whose input transformer makes a `Box` of `{ box }`: a class with
+   * private state, which its `toJSON` writes as `mode` says
+   */
+  function boxRouter(opts: {
+    mode: 'always' | 'once it is filled in' | 'with a brand check';
+    frozen: boolean;
+  }) {
+    class Box {
+      readonly #secret: string;
+      constructor(
+        secret: string,
+        public authorId: unknown,
+      ) {
+        this.#secret = secret;
       }
-      const t = initTRPC.create({
-        transformer: {
-          // Through its `toJSON`, which a copy without `#secret` can't run
-          serialize: (value: unknown) => JSON.parse(JSON.stringify(value)),
-          deserialize: (value: unknown) =>
-            JSON.parse(JSON.stringify(value), (_key, item: unknown) =>
-              isObject(item) && isObject(item['box'])
-                ? new Box(
-                    String(item['box']['secret']),
-                    item['box']['authorId'],
-                  )
-                : item,
-            ),
-        },
-      });
-      const ran = vi.fn();
+      toJSON() {
+        const secret =
+          opts.mode === 'always'
+            ? this.#secret
+            : opts.mode === 'once it is filled in'
+              ? this.authorId === null
+                ? 's'
+                : this.#secret
+              : // Another value for what isn't a `Box` of its own
+                #secret in this
+                ? this.#secret
+                : 'missing';
+        return { box: { secret, authorId: this.authorId } };
+      }
+    }
+    const t = initTRPC.create({
+      transformer: {
+        serialize: (value: unknown) => JSON.parse(JSON.stringify(value)),
+        deserialize: (value: unknown) =>
+          JSON.parse(JSON.stringify(value), (_key, item: unknown) => {
+            if (!isObject(item) || !isObject(item['box'])) {
+              return item;
+            }
+            const box = new Box(
+              String(item['box']['secret']),
+              item['box']['authorId'],
+            );
+            return opts.frozen ? Object.freeze(box) : box;
+          }),
+      },
+    });
+    const ran = vi.fn();
+    const router = t.router({
+      start: t.procedure.query(() => ({ at: 'u1' })),
+      open: t.procedure.input(z.unknown()).query((call) => {
+        ran();
+        return call.input;
+      }),
+    });
+    const req = new Request(
+      `http://localhost/trpc/start,open?batch=pipeline&input=${encodeURIComponent(
+        JSON.stringify({ 1: { b: { box: { secret: 's', authorId: null } } } }),
+      )}&pipe=${encodeURIComponent(
+        JSON.stringify({
+          1: { reads: [{ to: ['b', 'authorId'], from: 0, path: ['at'] }] },
+        }),
+      )}`,
+    );
+    return { router, ran, req };
+  }
+
+  test.each(['always', 'once it is filled in', 'with a brand check'] as const)(
+    'an instance in an input is filled in with its private state, as the client would send it: its `toJSON` reads it %s',
+    async (mode) => {
+      const { router, ran, req } = boxRouter({ mode, frozen: false });
       const res = await fetchRequestHandler({
         endpoint: '/trpc',
-        req: new Request(
-          `http://localhost/trpc/start,open?batch=pipeline&input=${encodeURIComponent(
-            JSON.stringify({
-              1: { b: { box: { secret: 's', authorId: null } } },
-            }),
-          )}&pipe=${encodeURIComponent(
-            JSON.stringify({
-              1: { reads: [{ to: ['b', 'authorId'], from: 0, path: ['at'] }] },
-            }),
-          )}`,
-        ),
-        router: t.router({
-          start: t.procedure.query(() => ({ at: 'u1' })),
-          open: t.procedure.input(z.unknown()).query(() => {
-            ran();
-            return 'ran';
-          }),
-        }),
+        req,
+        router,
         experimental_allowPipelining: true,
       });
 
-      // The client can send it filled in itself
-      expect(((await res.json()) as unknown[])[1]).toMatchObject({
-        error: { data: { code: 'BAD_REQUEST' } },
-        pipeline: 'not-run',
+      expect(((await res.json()) as unknown[])[1]).toEqual({
+        result: { data: { b: { box: { secret: 's', authorId: 'u1' } } } },
       });
-      expect(ran).not.toHaveBeenCalled();
+      expect(ran).toHaveBeenCalledTimes(1);
     },
   );
+
+  test('an instance in an input that the server cannot write into, such as a frozen one, is refused, not failed', async () => {
+    const { router, ran, req } = boxRouter({ mode: 'always', frozen: true });
+    const res = await fetchRequestHandler({
+      endpoint: '/trpc',
+      req,
+      router,
+      experimental_allowPipelining: true,
+    });
+
+    // The client can send it filled in itself
+    expect(((await res.json()) as unknown[])[1]).toMatchObject({
+      error: { data: { code: 'BAD_REQUEST' } },
+      pipeline: 'not-run',
+    });
+    expect(ran).not.toHaveBeenCalled();
+  });
 
   test("a value goes through the input's transformer, as if the client had sent it", async () => {
     /** Makes dates of the date strings in an input */
