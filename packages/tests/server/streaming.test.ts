@@ -6,7 +6,7 @@ import type { TRPCLink } from '@trpc/client';
 import {
   httpBatchLink,
   httpBatchStreamLink,
-  httpSubscriptionLink,
+  httpSSELink,
   splitLink,
   TRPCClientError,
 } from '@trpc/client';
@@ -935,7 +935,7 @@ describe('with transformer', () => {
               }),
               false: splitLink({
                 condition: (op) => op.type === 'subscription',
-                true: httpSubscriptionLink({
+                true: httpSSELink({
                   url: opts.httpUrl,
                   transformer: superjson,
                 }),
@@ -1000,7 +1000,7 @@ describe('with transformer', () => {
               }),
               false: splitLink({
                 condition: (op) => op.type === 'subscription',
-                true: httpSubscriptionLink({
+                true: httpSSELink({
                   url: opts.httpUrl,
                   transformer: superjson,
                 }),
@@ -1066,7 +1066,7 @@ describe('with transformer', () => {
               }),
               false: splitLink({
                 condition: (op) => op.type === 'subscription',
-                true: httpSubscriptionLink({
+                true: httpSSELink({
                   url: opts.httpUrl,
                   transformer: superjson,
                 }),
@@ -1129,7 +1129,7 @@ describe('with transformer', () => {
               }),
               false: splitLink({
                 condition: (op) => op.type === 'subscription',
-                true: httpSubscriptionLink({
+                true: httpSSELink({
                   url: opts.httpUrl,
                   transformer: superjson,
                 }),
@@ -1197,7 +1197,7 @@ describe('with transformer', () => {
               }),
               false: splitLink({
                 condition: (op) => op.type === 'subscription',
-                true: httpSubscriptionLink({
+                true: httpSSELink({
                   url: opts.httpUrl,
                   transformer: superjson,
                 }),
@@ -1282,7 +1282,7 @@ describe('with transformer', () => {
               }),
               false: splitLink({
                 condition: (op) => op.type === 'subscription',
-                true: httpSubscriptionLink({
+                true: httpSSELink({
                   url: opts.httpUrl,
                   transformer: superjson,
                 }),

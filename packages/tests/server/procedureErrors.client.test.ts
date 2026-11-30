@@ -88,18 +88,21 @@ describe('types', () => {
     type _ = PlainShape['data']['kind'];
   });
 
-  test('`subscribe()` types `onError` with the procedure shape', async () => {
-    await using ctx = testServerAndClientResource(appRouter, {
-      clientLink: 'httpSubscriptionLink',
-    });
+  test.each(['httpSubscriptionLink', 'httpSSELink'] as const)(
+    '`subscribe()` types `onError` with the procedure shape (%s)',
+    async (clientLink) => {
+      await using ctx = testServerAndClientResource(appRouter, {
+        clientLink,
+      });
 
-    ctx.client.limitedSubscription.subscribe(undefined, {
-      onError(err) {
-        expectTypeOf(err.data).toEqualTypeOf<Maybe<LimitedShape['data']>>();
-      },
-    });
-    ctx.client.plain.query;
-  });
+      ctx.client.limitedSubscription.subscribe(undefined, {
+        onError(err) {
+          expectTypeOf(err.data).toEqualTypeOf<Maybe<LimitedShape['data']>>();
+        },
+      });
+      ctx.client.plain.query;
+    },
+  );
 });
 
 describe('runtime', () => {
@@ -156,24 +159,26 @@ describe('runtime', () => {
     `);
   });
 
-  test('a subscription error carries the handler shape', async () => {
-    await using ctx = testServerAndClientResource(appRouter, {
-      clientLink: 'httpSubscriptionLink',
-    });
+  test.each(['httpSubscriptionLink', 'httpSSELink'] as const)(
+    'a subscription error carries the handler shape (%s)',
+    async (clientLink) => {
+      await using ctx = testServerAndClientResource(appRouter, {
+        clientLink,
+      });
 
-    const errors: Maybe<LimitedShape['data']>[] = [];
-    const sub = ctx.client.limitedSubscription.subscribe(undefined, {
-      onError: (err) => {
-        errors.push(err.data);
-      },
-    });
+      const errors: Maybe<LimitedShape['data']>[] = [];
+      const sub = ctx.client.limitedSubscription.subscribe(undefined, {
+        onError: (err) => {
+          errors.push(err.data);
+        },
+      });
 
-    await vi.waitFor(() => {
-      expect(errors).toHaveLength(1);
-    });
-    sub.unsubscribe();
+      await vi.waitFor(() => {
+        expect(errors).toHaveLength(1);
+      });
+      sub.unsubscribe();
 
-    expect(errors[0]).toMatchInlineSnapshot(`
+      expect(errors[0]).toMatchInlineSnapshot(`
       Object {
         "code": "TOO_MANY_REQUESTS",
         "httpStatus": 429,
@@ -182,5 +187,6 @@ describe('runtime', () => {
         "retryAfterMs": 9012,
       }
     `);
-  });
+    },
+  );
 });
