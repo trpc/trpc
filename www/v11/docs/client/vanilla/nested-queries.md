@@ -157,11 +157,13 @@ import {
   experimental_load,
   experimental_pipelining,
   httpBatchStreamLink,
+  routerType,
 } from '@trpc/client';
 
 // ...postQueries(), from step 1
 
-const client = createTRPCClient<AppRouter>({
+const client = createTRPCClient({
+  router: routerType<AppRouter>(),
   links: [
     httpBatchStreamLink({
       url: 'http://localhost:3000',
@@ -204,9 +206,9 @@ A **query for every item** runs once for each item of a list in another query's 
 ```ts twoslash title='posts.ts'
 // @include: dq-router
 // @filename: posts.ts
-import { createTRPCClient } from '@trpc/client';
+import type { TRPCClient } from '@trpc/client';
 import type { AppRouter } from '~/server/router';
-declare const client: ReturnType<typeof createTRPCClient<AppRouter>>;
+declare const client: TRPCClient<AppRouter>;
 // ---cut---
 import {
   experimental_dataOf,
@@ -242,9 +244,9 @@ The callback can return more than one entry:
 ```ts twoslash title='rows.ts'
 // @include: dq-router
 // @filename: rows.ts
-import { createTRPCClient } from '@trpc/client';
+import type { TRPCClient } from '@trpc/client';
 import type { AppRouter } from '~/server/router';
-declare const client: ReturnType<typeof createTRPCClient<AppRouter>>;
+declare const client: TRPCClient<AppRouter>;
 declare const isAdmin: boolean;
 // ---cut---
 import {
@@ -296,9 +298,9 @@ To read other lists:
 ```ts twoslash title='team-posts.ts'
 // @include: dq-router
 // @filename: team-posts.ts
-import { createTRPCClient } from '@trpc/client';
+import type { TRPCClient } from '@trpc/client';
 import type { AppRouter } from '~/server/router';
-declare const client: ReturnType<typeof createTRPCClient<AppRouter>>;
+declare const client: TRPCClient<AppRouter>;
 // ---cut---
 import {
   experimental_dataOf,
@@ -446,10 +448,12 @@ import {
   createTRPCClient,
   experimental_pipelining,
   httpBatchStreamLink,
+  routerType,
 } from '@trpc/client';
 import type { AppRouter } from '~/server/router';
 
-export const client = createTRPCClient<AppRouter>({
+export const client = createTRPCClient({
+  router: routerType<AppRouter>(),
   links: [
     httpBatchStreamLink({
       url: 'http://localhost:3000',
@@ -617,13 +621,15 @@ import {
   experimental_pipelining,
   httpBatchStreamLink,
   httpLink,
+  routerType,
   splitLink,
 } from '@trpc/client';
 import type { AppRouter } from '~/server/router';
 
 const idOf = (input: unknown) => (input as { id?: string } | undefined)?.id;
 
-export const client = createTRPCClient<AppRouter>({
+export const client = createTRPCClient({
+  router: routerType<AppRouter>(),
   links: [
     splitLink({
       // A blank until the post's data is there
@@ -662,10 +668,12 @@ import {
   experimental_pipelining,
   httpBatchStreamLink,
   retryLink,
+  routerType,
 } from '@trpc/client';
 import type { AppRouter } from '~/server/router';
 
-export const client = createTRPCClient<AppRouter>({
+export const client = createTRPCClient({
+  router: routerType<AppRouter>(),
   links: [
     retryLink({
       retry: (opts) =>

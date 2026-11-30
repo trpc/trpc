@@ -17,6 +17,7 @@ import {
   httpBatchStreamLink,
   loggerLink,
   retryLink,
+  routerType,
 } from '@trpc/client';
 import type { TRPCLink } from '@trpc/client';
 import { observable } from '@trpc/server/observable';
@@ -235,7 +236,8 @@ export function loadRetries(opts: {
   readonly signal: AbortSignal;
 }) {
   const { plan, session } = opts;
-  const client = createTRPCClient<AppRouter>({
+  const client = createTRPCClient({
+    router: routerType<AppRouter>(),
     links: [
       // Retries a query that failed by itself. The queries that read it go
       // in its retry's request; what it read isn't sent again
