@@ -4,6 +4,7 @@ import { createChain } from './internals/createChain';
 import type {
   AugmentedOperationContext,
   inferLinksDeclaredContext,
+  inferLinksTransformer,
   Operation,
   OperationContext,
   TRPCLink,
@@ -78,6 +79,8 @@ type SplitLink<
   {
     context: TContext &
       inferLinksDeclaredContext<[...asLinks<TTrue>, ...asLinks<TFalse>]>;
+    // the branches', so the client checks each one
+    transformer: inferLinksTransformer<[...asLinks<TTrue>, ...asLinks<TFalse>]>;
   }
 >;
 

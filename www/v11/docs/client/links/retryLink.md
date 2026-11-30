@@ -34,7 +34,7 @@ import type { AppRouter } from './server';
 const client = createTRPCClient({
   router: routerType<AppRouter>(),
   links: [
-    retryLink({
+    retryLink<AppRouter>({
       retry(opts) {
         if (
           opts.error.data &&
@@ -65,6 +65,8 @@ In the example above, we add the `retryLink` before the `httpBatchLink`. The `re
 
 - Retry the request if the error is a `TRPCClientError` with a status code of 500 or if we couldn't get a valid tRPC error.
 - Retry the request up to 3 times.
+
+Pass the router's type as `retryLink<AppRouter>()`, as above, to type `opts.error` by your router. Inside `links`, the link can't get it from `routerType<AppRouter>()`, so without it `opts.error.data` and `opts.error.shape` are `any`.
 
 ## Changing retries for one call
 

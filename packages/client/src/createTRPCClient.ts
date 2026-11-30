@@ -11,6 +11,7 @@ import type {
   inferTransformedProcedureOutput,
   ProcedureType,
   RouterRecord,
+  TypeError,
 } from '@trpc/server/unstable-core-do-not-import';
 import {
   createFlatProxy,
@@ -24,7 +25,11 @@ import type {
 } from './internals/TRPCUntypedClient';
 import { TRPCUntypedClient } from './internals/TRPCUntypedClient';
 import type { TRPCProcedureOptions } from './internals/types';
-import type { inferLinksContext, TRPCLink } from './links/types';
+import type {
+  inferLinksContext,
+  inferLinksTransformer,
+  TRPCLink,
+} from './links/types';
 import type { RouterType } from './routerType';
 import type { TRPCTaggedPromise } from './safe';
 import type { TRPCClientError } from './TRPCClientError';
@@ -205,6 +210,27 @@ export function createTRPCClientProxy<TRouter extends AnyRouter>(
   });
 }
 
+type LinkTransformerError<TRouter extends AnyRouter> =
+  inferClientTypes<TRouter>['transformer'] extends true
+    ? TypeError<'The router has a transformer: pass the same `transformer` to the links that send calls'>
+    : TypeError<'The router has no transformer: remove `transformer` from the links, or add it to `initTRPC.create()`'>;
+
+/**
+ * The links, with each one that sends calls checked: it must use a
+ * transformer exactly when the router has one.
+ * @internal
+ */
+export type checkRouterLinks<
+  TRouter extends AnyRouter,
+  TLinks extends readonly unknown[],
+> = {
+  [TKey in keyof TLinks]: [inferLinksTransformer<[TLinks[TKey]]>] extends [
+    inferClientTypes<TRouter>['transformer'],
+  ]
+    ? TLinks[TKey]
+    : LinkTransformerError<TRouter>;
+};
+
 /**
  * The options of `createTRPCClient` with the router's type passed as
  * `router: routerType<AppRouter>()`.
@@ -227,7 +253,7 @@ export type CreateTRPCClientWithRouterOptions<
    * links' types and drop what one declares.
    * @see https://trpc.io/docs/client/links
    */
-  links: TLinks;
+  links: TLinks & checkRouterLinks<TRouter, TLinks>;
 };
 
 /**

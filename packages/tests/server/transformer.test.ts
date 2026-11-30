@@ -6,6 +6,11 @@ import {
   httpBatchLink,
   httpBatchStreamLink,
   httpLink,
+  httpSubscriptionLink,
+  localLink,
+  loggerLink,
+  routerType,
+  splitLink,
   TRPCClientError,
   wsLink,
 } from '@trpc/client';
@@ -534,6 +539,123 @@ describe('required transformers', () => {
       Parameters<typeof httpBatchLink<typeof router>>[0]['transformer']
     >;
     expectTypeOf<LinkTransformer>().toExtend<'You must define a transformer on your `initTRPC`-object first'>();
+  });
+});
+
+describe('required transformers with `router: routerType<AppRouter>()`', () => {
+  // Inline links can't see the router, so they declare whether they were
+  // given a transformer and the client checks it.
+  const sj = initTRPC.create({ transformer: superjson });
+  const sjRouter = sj.router({
+    date: sj.procedure.query(() => new Date()),
+  });
+  const plain = initTRPC.create();
+  const plainRouter = plain.router({ num: plain.procedure.query(() => 1) });
+  type SJRouter = typeof sjRouter;
+  type PlainRouter = typeof plainRouter;
+  const url = 'http://localhost';
+  const condition = () => true;
+
+  test('works with the transformer on every link that sends calls', () => {
+    const wsClient = createWSClient({
+      url,
+      lazy: { enabled: true, closeMs: 0 },
+    });
+    createTRPCClient({
+      router: routerType<SJRouter>(),
+      links: [
+        loggerLink(),
+        splitLink({
+          condition,
+          true: [
+            wsLink({ client: wsClient, transformer: superjson }),
+            httpSubscriptionLink({ url, transformer: superjson }),
+          ],
+          false: splitLink({
+            condition,
+            true: httpLink({ url, transformer: superjson }),
+            false: httpBatchStreamLink({ url, transformer: superjson }),
+          }),
+        }),
+        httpBatchLink({ url, transformer: superjson }),
+      ],
+    });
+    createTRPCClient({
+      router: routerType<SJRouter>(),
+      links: [httpBatchLink<SJRouter>({ url, transformer: superjson })],
+    });
+    createTRPCClient({
+      router: routerType<SJRouter>(),
+      links: [
+        localLink({
+          router: sjRouter,
+          createContext: async () => ({}),
+          transformer: superjson,
+        }),
+      ],
+    });
+    createTRPCClient({
+      router: routerType<PlainRouter>(),
+      links: [
+        splitLink({
+          condition,
+          true: httpSubscriptionLink({ url }),
+          false: httpBatchLink({ url }),
+        }),
+      ],
+    });
+  });
+
+  test('errors with transformer set on backend but not on frontend', () => {
+    const wsClient = createWSClient({
+      url,
+      lazy: { enabled: true, closeMs: 0 },
+    });
+    const sjType = routerType<SJRouter>();
+    // @ts-expect-error missing transformer
+    createTRPCClient({ router: sjType, links: [httpBatchLink({ url })] });
+    // @ts-expect-error missing transformer
+    createTRPCClient({ router: sjType, links: [httpLink({ url })] });
+    // @ts-expect-error missing transformer
+    createTRPCClient({ router: sjType, links: [httpBatchStreamLink({ url })] });
+    // @ts-expect-error missing transformer
+    createTRPCClient({ router: sjType, links: [wsLink({ client: wsClient })] });
+
+    const oneBranchMissing = splitLink({
+      condition,
+      true: httpSubscriptionLink({ url }),
+      false: httpBatchLink({ url, transformer: superjson }),
+    });
+    // @ts-expect-error missing transformer in one branch
+    createTRPCClient({ router: sjType, links: [oneBranchMissing] });
+  });
+
+  test('errors with transformer set on frontend but not on backend', () => {
+    const plainType = routerType<PlainRouter>();
+    const link = httpBatchLink({ url, transformer: superjson });
+    // @ts-expect-error the backend has no transformer
+    createTRPCClient({ router: plainType, links: [link] });
+
+    const otherRoutersLink = httpBatchLink<SJRouter>({
+      url,
+      transformer: superjson,
+    });
+    // @ts-expect-error another router's link
+    createTRPCClient({ router: plainType, links: [otherRoutersLink] });
+  });
+
+  test('still checks the link options', () => {
+    createTRPCClient({
+      router: routerType<SJRouter>(),
+      links: [
+        httpBatchLink({
+          url,
+          transformer: superjson,
+          // @ts-expect-error unknown option
+          unknownOption: true,
+        }),
+      ],
+    });
   });
 });
 
