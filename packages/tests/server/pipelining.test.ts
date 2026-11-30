@@ -44,7 +44,7 @@ import {
   pipelineBudgetDefaults,
   readPipelinedItem,
 } from '@trpc/server/unstable-core-do-not-import';
-import superjson from 'superjson';
+import superjson, { SuperJSON } from 'superjson';
 import { z } from 'zod';
 
 /** What a call reads of the data of others */
@@ -2358,7 +2358,8 @@ describe('the `pipe` search param', () => {
    */
   function boxRouter(opts: {
     mode: 'always' | 'once it is filled in' | 'with a brand check';
-    frozen: boolean;
+    /** What the transformer makes of a `Box`: it, or one it can't write in */
+    wrap: 'none' | 'frozen' | 'throwing proxy';
   }) {
     class Box {
       readonly #secret: string;
@@ -2395,7 +2396,15 @@ describe('the `pipe` search param', () => {
               String(item['box']['secret']),
               item['box']['authorId'],
             );
-            return opts.frozen ? Object.freeze(box) : box;
+            return opts.wrap === 'frozen'
+              ? Object.freeze(box)
+              : opts.wrap === 'throwing proxy'
+                ? new Proxy(box, {
+                    defineProperty: () => {
+                      throw new Error('Cannot be written to');
+                    },
+                  })
+                : box;
           }),
       },
     });
@@ -2422,7 +2431,7 @@ describe('the `pipe` search param', () => {
   test.each(['always', 'once it is filled in', 'with a brand check'] as const)(
     'an instance in an input is filled in with its private state, as the client would send it: its `toJSON` reads it %s',
     async (mode) => {
-      const { router, ran, req } = boxRouter({ mode, frozen: false });
+      const { router, ran, req } = boxRouter({ mode, wrap: 'none' });
       const res = await fetchRequestHandler({
         endpoint: '/trpc',
         req,
@@ -2437,18 +2446,75 @@ describe('the `pipe` search param', () => {
     },
   );
 
-  test('an instance in an input that the server cannot write into, such as a frozen one, is refused, not failed', async () => {
-    const { router, ran, req } = boxRouter({ mode: 'always', frozen: true });
+  test.each(['frozen', 'throwing proxy'] as const)(
+    'an instance in an input that the server cannot write into is refused, not failed: a %s',
+    async (wrap) => {
+      // A proxy's `toJSON` can't read `#secret`: only once it is filled in
+      const { router, ran, req } = boxRouter({
+        mode: 'once it is filled in',
+        wrap,
+      });
+      const res = await fetchRequestHandler({
+        endpoint: '/trpc',
+        req,
+        router,
+        experimental_allowPipelining: true,
+      });
+
+      // The client can send it filled in itself
+      expect(((await res.json()) as unknown[])[1]).toMatchObject({
+        error: { data: { code: 'BAD_REQUEST' } },
+        pipeline: 'not-run',
+      });
+      expect(ran).not.toHaveBeenCalled();
+    },
+  );
+
+  test('an instance that the input has in another place too, as a transformer that keeps references makes it, is refused, not changed there too', async () => {
+    class Box {
+      constructor(public authorId: string | null) {}
+    }
+    // Writes the same `Box` twice as one, and reads it back as one
+    const sj = new SuperJSON();
+    sj.registerCustom<Box, { authorId: string | null }>(
+      {
+        isApplicable: (value): value is Box => value instanceof Box,
+        serialize: (box) => ({ authorId: box.authorId }),
+        deserialize: (json) => new Box(json.authorId),
+      },
+      'Box',
+    );
+    const t = initTRPC.create({ transformer: sj });
+    const ran = vi.fn();
+    const shared = new Box(null);
     const res = await fetchRequestHandler({
       endpoint: '/trpc',
-      req,
-      router,
+      req: new Request(
+        `http://localhost/trpc/start,open?batch=pipeline&input=${encodeURIComponent(
+          JSON.stringify({
+            1: sj.serialize({ primary: shared, backup: shared }),
+          }),
+        )}&pipe=${encodeURIComponent(
+          JSON.stringify({
+            1: {
+              reads: [{ to: ['primary', 'authorId'], from: 0, path: ['at'] }],
+            },
+          }),
+        )}`,
+      ),
+      router: t.router({
+        start: t.procedure.query(() => ({ at: 'u1' })),
+        open: t.procedure.input(z.unknown()).query((call) => {
+          ran(call.input);
+          return 'ran';
+        }),
+      }),
       experimental_allowPipelining: true,
     });
 
     // The client can send it filled in itself
     expect(((await res.json()) as unknown[])[1]).toMatchObject({
-      error: { data: { code: 'BAD_REQUEST' } },
+      error: { json: { data: { code: 'BAD_REQUEST' } } },
       pipeline: 'not-run',
     });
     expect(ran).not.toHaveBeenCalled();
