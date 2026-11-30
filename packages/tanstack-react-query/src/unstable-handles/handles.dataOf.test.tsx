@@ -241,6 +241,10 @@ const createAppRouter = () => {
       byId: t.procedure
         .input(z.object({ id: z.bigint() }))
         .query((opts) => opts.input.id),
+      /** An id in a tenant whose id JSON can't carry */
+      scoped: t.procedure
+        .input(z.object({ tenant: z.bigint(), id: z.string() }))
+        .query((opts) => ({ id: opts.input.id })),
     }),
     tag: t.router({
       byIds: t.procedure
@@ -6660,6 +6664,43 @@ describe('useLoadHandles', () => {
           trpc.author.byId.queryKey({ id: 'u0' }),
         ),
       ).toMatchObject({ id: 'u0' });
+    });
+    utils.unmount();
+    await vi.waitFor(() => {
+      expect(resource.queryClient.isFetching()).toBe(0);
+    });
+  });
+
+  test("an entry per item's key that keeps a value JSON can't carry is described without the item's data, as a `queryKeyHashFn` can hash it", async () => {
+    await using resource = ctx();
+    const trpc = resource.optionsProxyServer;
+    // Hashes a bigint, which JSON can't carry
+    resource.queryClient.setDefaultOptions({
+      queries: {
+        queryKeyHashFn: (key) =>
+          JSON.stringify(key, (_key, value: unknown) =>
+            typeof value === 'bigint' ? `${value}n` : value,
+          ),
+      },
+    });
+    function Card() {
+      const posts = prefetchEntry(trpc.post.paged, {});
+      useLoadHandles(trpc, {
+        posts,
+        scoped: experimental_perItem(experimental_dataOf(posts).items, (it) =>
+          prefetchEntry(trpc.big.scoped, { tenant: 1n, id: it.authorId }),
+        ),
+      });
+      return null;
+    }
+
+    const utils = resource.renderApp(<Card />);
+    await vi.waitFor(() => {
+      expect(
+        resource.queryClient.getQueryData(
+          trpc.big.scoped.queryKey({ tenant: 1n, id: 'u0' }),
+        ),
+      ).toEqual({ id: 'u0' });
     });
     utils.unmount();
     await vi.waitFor(() => {

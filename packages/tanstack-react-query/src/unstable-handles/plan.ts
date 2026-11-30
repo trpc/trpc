@@ -529,17 +529,25 @@ export function describeEntries(opts: {
       dataOfRef: () => blankInput,
       pipeline: null,
     });
+    // As the cache hashes it, with the `queryKeyHashFn` it is set up with:
+    // the keys it tells apart are other queries. Not a key without the data
+    // it reads, which that function may need: by TanStack Query's own hash,
+    // or, for what JSON can't carry, such as a bigint, as described here.
+    // Its reads are described below
+    let queryHash: unknown;
+    if (leaf.state.refs.length === 0) {
+      queryHash = opts.queryClient.defaultQueryOptions(options).queryHash;
+    } else {
+      try {
+        queryHash = hashKey(options.queryKey);
+      } catch {
+        queryHash = describeValue(options.queryKey, [], ids);
+      }
+    }
     return {
       kind: leaf.state.kind,
       type: leaf.state.type,
-      // As the cache hashes it, with the `queryKeyHashFn` it is set up
-      // with: the keys it tells apart are other queries. Not a key without
-      // the data it reads, which that function may need: by TanStack Query's
-      // own hash, and its reads are described below
-      queryHash:
-        leaf.state.refs.length === 0
-          ? opts.queryClient.defaultQueryOptions(options).queryHash
-          : hashKey(options.queryKey),
+      queryHash,
       // `skipToken` and no input have the same query key
       skipped: options.queryFn === skipToken,
       // Not all of the options: `meta` can hold what has no JSON, or what is
