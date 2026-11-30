@@ -24,6 +24,9 @@ test.each(['data', 'serialized-error'])(
       }),
     });
     const error = new Error('Cannot decode payload');
+    const deserialize = vi.fn((_value: unknown): unknown => {
+      throw error;
+    });
     await using ctx = testServerAndClientResource(router, {
       client: (opts) => ({
         links: [
@@ -31,12 +34,7 @@ test.each(['data', 'serialized-error'])(
             url: opts.httpUrl,
             transformer: {
               input: transformer,
-              output: {
-                ...transformer,
-                deserialize() {
-                  throw error;
-                },
-              },
+              output: { ...transformer, deserialize },
             },
           }),
         ],
@@ -59,6 +57,13 @@ test.each(['data', 'serialized-error'])(
     expect(onError.mock.calls[0]![0]).toBeInstanceOf(TRPCClientError);
     expect(onError.mock.calls[0]![0].cause).toBe(error);
     expect(onData).not.toHaveBeenCalled();
+    // the payload of the event under test reached the deserializer
+    expect(deserialize).toHaveBeenCalledTimes(1);
+    expect(deserialize.mock.calls[0]![0]).toEqual(
+      event === 'data'
+        ? 'value'
+        : expect.objectContaining({ message: 'Server error' }),
+    );
     await vi.waitFor(() => expect(ee.listenerCount('next')).toBe(0));
     if (event === 'data') {
       expect(ctx.onReqAborted).toHaveBeenCalledTimes(1);
