@@ -86,8 +86,9 @@ export type HTTPSSELinkOptions<TRoot extends AnyClientTypes> = Pick<
     reconnect?: {
       /**
        * How many failed connections in a row to retry before the
-       * subscription errors. Receiving an event resets the count.
-       * @default 5
+       * subscription errors. Receiving an event resets the count. Retries
+       * forever by default, like `EventSource`.
+       * @default Infinity
        */
       attempts?: number;
       /**
@@ -255,7 +256,7 @@ async function* subscribe(opts: {
 }): AsyncGenerator<Result, void> {
   const { op, signal } = opts;
   const transformer = opts.resolved.transformer;
-  const reconnectAttempts = opts.link.reconnect?.attempts ?? 5;
+  const reconnectAttempts = opts.link.reconnect?.attempts ?? Infinity;
   const reconnectDelay = opts.link.reconnect?.delay ?? defaultReconnectDelay;
 
   let lastEventId: string | undefined = undefined;

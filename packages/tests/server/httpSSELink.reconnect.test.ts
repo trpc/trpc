@@ -167,6 +167,35 @@ test('gives up after `reconnect.attempts` failed connections in a row', async ()
   expect(retries).toHaveLength(2);
 });
 
+test('retries failed connections forever by default, like `EventSource`', async () => {
+  await using ctx = setup({
+    allowMethodOverride: false,
+    maxDurationMs: undefined,
+  });
+  ctx.createContext.mockImplementation(() => {
+    throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'down' });
+  });
+  const client = createTRPCClient<typeof ctx.router>({
+    links: [
+      httpSSELink({
+        url: ctx.httpUrl,
+        reconnect: { delay: () => 0 },
+      }),
+    ],
+  });
+
+  const onError = vi.fn<(err: TRPCClientError<typeof ctx.router>) => void>();
+  await suppressLogsUntil(async () => {
+    const sub = client.numbers.subscribe(undefined, { onError });
+    await vi.waitFor(() => {
+      expect(ctx.createContext.mock.calls.length).toBeGreaterThan(10);
+    });
+    sub.unsubscribe();
+  });
+
+  expect(onError).not.toHaveBeenCalled();
+});
+
 test('reads a JSON error response instead of the event stream', async () => {
   // the server doesn't accept POST subscriptions without `allowMethodOverride`
   await using ctx = setup({
