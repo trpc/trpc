@@ -1,3 +1,4 @@
+import { routerType } from '@trpc/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   createTRPCContext,
@@ -13,7 +14,9 @@ import {
 } from './backend.ts';
 import { createNetwork, type Network } from './network.ts';
 
-export const { TRPCProvider, useTRPC } = createTRPCContext<AppRouter>();
+export const { TRPCProvider, useTRPC } = createTRPCContext({
+  router: routerType<AppRouter>(),
+});
 
 export type TRPC = TRPCOptionsProxy<AppRouter>;
 
@@ -55,7 +58,7 @@ export function createSession(opts: {
     client,
     network,
     queryClient,
-    trpc: createTRPCOptionsProxy<AppRouter>({ client, queryClient }),
+    trpc: createTRPCOptionsProxy({ client, queryClient }),
   };
 }
 

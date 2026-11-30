@@ -82,7 +82,7 @@ interface TRPCQueryHandleBase<TDef extends ResolverDef> {
    * Type-only: never present at runtime. Required, so only
    * `loadHandles` creates handles.
    */
-  readonly [handleDef]: TDef & { kind: 'query' };
+  readonly [handleDef]: inferEntryDef<TDef> & { kind: 'query' };
   readonly queryKey: HandleQueryKey<TDef, TDef['input'], 'query'>;
   /**
    * Only when an `experimental_perItem()` entry is loaded for the items of
@@ -106,7 +106,7 @@ interface TRPCInfiniteQueryHandleBase<TDef extends ResolverDef> {
    * Type-only: never present at runtime. Required, so only
    * `loadHandles` creates handles.
    */
-  readonly [handleDef]: TDef & { kind: 'infinite' };
+  readonly [handleDef]: inferEntryDef<TDef> & { kind: 'infinite' };
   readonly queryKey: HandleQueryKey<
     TDef,
     InfiniteHandleInput<TDef['input']>,
@@ -155,6 +155,17 @@ export type AnyTRPCHandle = TRPCQueryHandle<any> | TRPCInfiniteQueryHandle<any>;
 export type TRPCEntryKind = 'prefetch' | 'fetch' | 'ensure';
 
 /**
+ * A procedure's types as entries and handles keep them: without the links'
+ * `context`, which they don't use and which loaders that check their data
+ * is serializable, such as TanStack Start's, reject.
+ * @internal
+ */
+export type inferEntryDef<TDef extends ResolverDef> = Pick<
+  TDef,
+  keyof ResolverDef
+>;
+
+/**
  * A query for `loadHandles()` to start, from `prefetchEntry`, `fetchEntry` or
  * `ensureEntry`.
  * Creating it starts nothing.
@@ -164,7 +175,7 @@ export interface TRPCQueryEntry<
   TKind extends TRPCEntryKind = TRPCEntryKind,
 > {
   /** Type-only: never present at runtime. */
-  readonly [entryDef]: { def: TDef; kind: TKind; type: 'query' };
+  readonly [entryDef]: { def: inferEntryDef<TDef>; kind: TKind; type: 'query' };
   /** Type-only: never present at runtime. What `experimental_dataOf()` reads */
   readonly '~entryData': coerceAsyncIterableToArray<TDef['output']>;
 }
@@ -178,7 +189,11 @@ export interface TRPCInfiniteQueryEntry<
   TKind extends TRPCEntryKind = TRPCEntryKind,
 > {
   /** Type-only: never present at runtime. */
-  readonly [entryDef]: { def: TDef; kind: TKind; type: 'infinite' };
+  readonly [entryDef]: {
+    def: inferEntryDef<TDef>;
+    kind: TKind;
+    type: 'infinite';
+  };
   /** Type-only: never present at runtime. What `experimental_dataOf()` reads */
   readonly '~entryData': LoadedInfiniteData<TDef>;
 }

@@ -76,7 +76,10 @@ export type EntryRequest =
 export function ownContextOf(
   opts: TRPCQueryBaseOptions | undefined,
 ): Readonly<Record<PropertyKey, unknown>> | null {
-  const context = opts?.trpc?.context;
+  // As a type alias: `OperationContext` is an interface, and so has no
+  // index signature for the symbol keys a link may route by
+  const context: Readonly<Record<string, unknown>> | undefined =
+    opts?.trpc?.context;
   return context && Reflect.ownKeys(context).length > 0 ? context : null;
 }
 

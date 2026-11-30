@@ -20,7 +20,12 @@ import {
   resolveHTTPLinkOptions,
 } from './internals/httpUtils';
 import type { PipeliningLoader } from './internals/pipeline';
-import type { Operation, OperationLink, TRPCLink } from './types';
+import type {
+  AugmentedOperationContext,
+  Operation,
+  OperationLink,
+  TRPCLink,
+} from './types';
 
 /**
  * A terminating link that batches calls made in the same tick into one HTTP
@@ -30,7 +35,11 @@ import type { Operation, OperationLink, TRPCLink } from './types';
  */
 export function httpBatchLink<TRouter extends AnyRouter>(
   opts: HTTPBatchLinkOptions<TRouter['_def']['_config']['$types']>,
-): TRPCLink<TRouter> {
+): TRPCLink<
+  TRouter,
+  // its callbacks may read the fields added to `OperationContext`
+  { context: AugmentedOperationContext }
+> {
   const resolvedOpts = resolveHTTPLinkOptions(opts);
   const maxURLLength = opts.maxURLLength ?? Infinity;
   // A server that pipelines takes at most this many calls, if it sets no

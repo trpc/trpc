@@ -12,6 +12,7 @@ import {
   experimental_pipelining,
   experimental_query,
   httpBatchStreamLink,
+  routerType,
 } from '@trpc/client';
 
 import type { Fetch, Mode } from './-meter.ts';
@@ -21,7 +22,8 @@ export const endpoint = '/kitchen-sink/nested/api';
 
 /** A client of its own for each load, so its requests count in its run. */
 function createClient(opts: { readonly fetch: Fetch; readonly mode: Mode }) {
-  return createTRPCClient<AppRouter>({
+  return createTRPCClient({
+    router: routerType<AppRouter>(),
     links: [
       httpBatchStreamLink({
         // Only for the live bar: it counts the requests.

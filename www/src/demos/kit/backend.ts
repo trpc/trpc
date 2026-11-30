@@ -3,6 +3,7 @@ import {
   experimental_pipelining,
   httpBatchStreamLink,
   localLink,
+  routerType,
   type TRPCLink,
 } from '@trpc/client';
 import { initTRPC, TRPCError } from '@trpc/server';
@@ -333,7 +334,8 @@ function networkLink(
  */
 export function createDemoClient(network: Network, origin?: string) {
   const router = createAppRouter(network);
-  return createTRPCClient<AppRouter>({
+  return createTRPCClient({
+    router: routerType<AppRouter>(),
     links: [
       networkLink(network, origin),
       localLink({
@@ -529,7 +531,8 @@ export function createHttpDemoClient(
     );
     return new Response(body, response);
   };
-  return createTRPCClient<AppRouter>({
+  return createTRPCClient({
+    router: routerType<AppRouter>(),
     links: [
       httpBatchStreamLink({
         experimental_pipelining: experimental_pipelining(),
