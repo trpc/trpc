@@ -117,6 +117,7 @@ test.prop([batchArbitrary, fc.scheduler()], { numRuns: 300 })(
         };
       },
       maxRuns: limits.maxRuns,
+      streams: false,
       allow: experimental_pipelineBudget(limits)({
         info: {
           accept: null,

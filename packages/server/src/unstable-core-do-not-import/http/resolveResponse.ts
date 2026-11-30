@@ -27,7 +27,11 @@ import {
 import { getAcceptHeader, getLastEventId, getRequestInfo } from './contentType';
 import { getHTTPStatusCode } from './getHTTPStatusCode';
 import { urlPathToProcedurePath } from './pathSeparator';
-import { pipelineCalls, pipelinePolicyOf } from './pipeline/server';
+import {
+  isSubscribable,
+  pipelineCalls,
+  pipelinePolicyOf,
+} from './pipeline/server';
 import type { PipelineCallRun, PipelineRuns } from './pipeline/server';
 import {
   pipelineErrorEnvelope,
@@ -673,6 +677,7 @@ export async function resolveResponse<TRouter extends AnyRouter>(
             }),
             // Every run of a procedure counts towards `maxBatchSize`
             maxRuns: opts.maxBatchSize ?? pipelineMaxBatchSizeDefault,
+            streams: isStreamCall,
           });
         })
       : null;
@@ -1206,8 +1211,11 @@ export async function resolveResponse<TRouter extends AnyRouter>(
            * Not very pretty, but we need to wrap nested data in promises
            * Our stream producer will only resolve top-level async values or async values that are directly nested in another async value
            */
-          const iterable = isObservable(result.data)
-            ? observableToAsyncIterable(result.data, callSignal)
+          // In a pipelined batch, as the calls that read it saw it
+          const iterable = (
+            pipeline ? isSubscribable(result.data) : isObservable(result.data)
+          )
+            ? observableToAsyncIterable(result.data as any, callSignal)
             : Promise.resolve(result.data);
           return {
             result: Promise.resolve({

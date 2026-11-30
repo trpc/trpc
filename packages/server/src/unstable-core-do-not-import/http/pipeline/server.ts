@@ -252,23 +252,6 @@ function writePipelinePath(opts: {
 }
 
 /**
- * A value as it is after a trip over the wire. What JSON can't carry is left
- * out. `measure` is told how long its JSON is before it is read back, and
- * throws to read none of it
- */
-function overTheWire(
-  transformer: CombinedDataTransformer['input' | 'output'],
-  value: unknown,
-  measure: (length: number) => void,
-) {
-  const json = JSON.stringify(transformer.serialize(value));
-  measure(json === undefined ? 0 : json.length);
-  return json === undefined
-    ? undefined
-    : transformer.deserialize(JSON.parse(json));
-}
-
-/**
  * The errors the server made in place of a call, a run or a list that reads a
  * failed one, which the server marks `source-failed`. Never one a procedure
  * threw, whatever its code
@@ -330,10 +313,11 @@ const isStillToCome = (value: unknown) =>
   isPromise(value) || isAsyncIterable(value);
 
 /**
- * Whether a stream sends `value` as an async iterable: an Observable a call
- * returns. Data with a `subscribe` that isn't a function is data
+ * Whether a pipelined stream sends `value` as an async iterable: an
+ * Observable a call returns. Data with a `subscribe` that isn't a function
+ * is data
  */
-const isSubscribable = (value: unknown) =>
+export const isSubscribable = (value: unknown) =>
   isObservable(value) && typeof value.subscribe === 'function';
 
 /**
@@ -344,7 +328,6 @@ const isSubscribable = (value: unknown) =>
 function streamsInParts(value: unknown) {
   return (
     isStillToCome(value) ||
-    isSubscribable(value) ||
     (isPlainObject(value) && Object.values(value).some(isStillToCome))
   );
 }
@@ -356,13 +339,20 @@ function streamsInParts(value: unknown) {
  * at all fails the call itself, so what reads it gets what it gets for a
  * failed call.
  */
-function readableData(
-  transformer: CombinedDataTransformer['output'],
-  data: RunData,
-): Read<unknown> {
+function readableData(opts: {
+  transformer: CombinedDataTransformer['output'];
+  data: RunData;
+  /** Whether the response streams: then it sends an Observable's emissions */
+  streams: boolean;
+}): Read<unknown> {
+  const { transformer, data } = opts;
   try {
     // Before the transformer, which could write something else for it
-    if (data.kind === 'value' && streamsInParts(data.value)) {
+    if (
+      data.kind === 'value' &&
+      (streamsInParts(data.value) ||
+        (opts.streams && isSubscribable(data.value)))
+    ) {
       throw new StillToCome();
     }
     const json =
@@ -906,6 +896,8 @@ export function pipelineCalls<TCall extends PipelineServerCall>(opts: {
   maxRuns: number;
   /** What the server's policy says of each event of the batch */
   allow: (event: experimental_PipelineEvent) => experimental_PipelineVerdict;
+  /** Whether the response streams, as `httpBatchStreamLink` asks */
+  streams: boolean;
 }) {
   /** How a run went, settled once: its data, or that it has none to read */
   type RunOutcome = { ok: true; data: RunData } | { ok: false };
@@ -1138,7 +1130,11 @@ export function pipelineCalls<TCall extends PipelineServerCall>(opts: {
   function dataOfRun(run: Run) {
     run.clientData ??= run.outcome.promise.then((outcome): Read<unknown> =>
       outcome.ok
-        ? readableData(opts.transformer.output, outcome.data)
+        ? readableData({
+            transformer: opts.transformer.output,
+            data: outcome.data,
+            streams: opts.streams,
+          })
         : { ok: false, error: sourceFailed },
     );
     return run.clientData;
@@ -1422,17 +1418,26 @@ export function pipelineCalls<TCall extends PipelineServerCall>(opts: {
     // values are written under. A call that runs once fills in its values,
     // or what its input grew by if that is more
     const sent = lengthOf(run.base.sent.json);
-    input = overTheWire(opts.transformer.input, input, (length) => {
-      const refusal = refusalBy({
-        kind: 'run',
-        path: run.path,
-        filled: run.perItem ? length : Math.max(read, length - sent),
-      });
-      if (refusal) {
-        throw refusal();
-      }
+    let json: string | undefined;
+    try {
+      json = JSON.stringify(opts.transformer.input.serialize(input));
+    } catch {
+      // Such as a copy of a class instance whose JSON reads private state
+      // once a value is in it: the client can send it filled in itself
+      throw cannotSendAsTheClient();
+    }
+    const length = json === undefined ? 0 : json.length;
+    const refusal = refusalBy({
+      kind: 'run',
+      path: run.path,
+      filled: run.perItem ? length : Math.max(read, length - sent),
     });
-    return input;
+    if (refusal) {
+      throw refusal();
+    }
+    return json === undefined
+      ? undefined
+      : opts.transformer.input.deserialize(JSON.parse(json));
   }
 
   /** A call that runs once for every item of its frame */

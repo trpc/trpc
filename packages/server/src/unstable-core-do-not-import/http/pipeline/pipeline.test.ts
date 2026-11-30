@@ -221,6 +221,7 @@ function serve(opts: {
           };
         },
         maxRuns: maxRunsOf(opts.maxRuns, opts.limits),
+        streams: false,
         allow: allowOf(opts.limits),
       });
     } catch (cause) {
@@ -2520,6 +2521,7 @@ describe('a call for every item', () => {
       transformer: transformers.none,
       inputOf: emptyInput,
       maxRuns: pipelineMaxBatchSizeDefault,
+      streams: false,
       allow: allowOf({}),
     });
     const ran = vi.fn();
@@ -2723,6 +2725,7 @@ describe('the limits of a server', () => {
         transformer: transformers.none,
         inputOf: emptyInput,
         maxRuns: pipelineMaxBatchSizeDefault,
+        streams: false,
         allow: allowOf({}),
       });
       const [first, second] = pipeline.run<Outcome>({
@@ -3236,6 +3239,7 @@ describe('the limits of a server', () => {
         transformer,
         inputOf: emptyInput,
         maxRuns: pipelineMaxBatchSizeDefault,
+        streams: false,
         allow: allowOf(limits),
       });
       const [, reader] = pipeline.run<Outcome>({
