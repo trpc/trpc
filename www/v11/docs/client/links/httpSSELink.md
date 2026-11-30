@@ -174,7 +174,7 @@ httpSSELink({
 When a connection drops, the link opens a new one. If the subscription yields [`tracked()`](../../server/subscriptions.md#tracked) events, the new connection sends the last event's id as the input's `lastEventId`, so the subscription resumes where it left off.
 
 - **The server ends the stream** without finishing the subscription, at [`maxDurationMs`](#server-options) or with `emitAndEndImmediately`: the link reconnects at once. This isn't a failure.
-- **A connection fails**: a network error, an error response without a tRPC error in it (an HTML page from a proxy, say), or a retryable tRPC error: `INTERNAL_SERVER_ERROR`, `BAD_GATEWAY`, `SERVICE_UNAVAILABLE` or `GATEWAY_TIMEOUT`. The link waits `reconnect.delay(attempt)` and tries again, up to `reconnect.attempts` failures in a row. Then the subscription errors with the last failure. An event received resets the count.
+- **A connection fails**: a network error, an error response without a tRPC error in it (an HTML page from a proxy, say), or a retryable tRPC error: `INTERNAL_SERVER_ERROR`, `BAD_GATEWAY`, `SERVICE_UNAVAILABLE` or `GATEWAY_TIMEOUT`. The link waits `reconnect.delay(attempt)` and tries again. By default it keeps trying, like `EventSource`; with `reconnect.attempts` set, the subscription errors with the last failure after that many failures in a row. An event received resets the count.
 - **Any other tRPC error**, such as `UNAUTHORIZED`, ends the subscription with that error at once.
 - **No bytes for [`reconnectAfterInactivityMs`](#server-options)**: the link reconnects at once.
 
@@ -194,8 +194,8 @@ import { httpSSELink } from '@trpc/client';
 httpSSELink({
   url: 'http://localhost:3000',
   reconnect: {
-    // keep trying, every 5 seconds
-    attempts: Infinity,
+    // give up after 10 failures in a row, trying every 5 seconds
+    attempts: 10,
     delay: () => 5_000,
   },
 });
@@ -266,7 +266,7 @@ Rename the import. The server, the router and `useSubscription` don't change. Th
 | `retryLink` to refresh headers on reconnect | Not needed: `headers` runs on every reconnect. |
 | `connectionParams`, `transformer` | Unchanged. |
 
-The link retries a failed connection `reconnect.attempts` times (default 5) before the subscription errors, where `EventSource` retried forever. Set `reconnect: { attempts: Infinity }` for that.
+Like `EventSource`, the link retries a failed connection forever by default, waiting longer between attempts up to 30 seconds. Set `reconnect.attempts` to make the subscription error instead after that many failures in a row.
 
 ```ts twoslash
 // @filename: server.ts
@@ -333,7 +333,7 @@ type HTTPSSELinkOptions<TRoot extends AnyClientTypes> = {
   reconnect?: {
     /**
      * Failed connections in a row to retry before the subscription errors.
-     * @default 5
+     * @default Infinity
      */
     attempts?: number;
     /**
