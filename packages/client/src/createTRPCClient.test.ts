@@ -167,14 +167,16 @@ test('links that give the operation to a callback take the fields added to `Oper
     ],
   });
   expectTypeOf<keyof ContextOf<typeof client.flaky.query>>().toEqualTypeOf<
-    'token' | 'skipLog'
+    'token' | 'skipLog' | 'retry'
   >();
   void (() => {
-    void client.flaky.query('a', { context: { token: 't', skipLog: true } });
+    void client.flaky.query('a', {
+      context: { token: 't', skipLog: true, retry: () => false },
+    });
     // @ts-expect-error -- nothing declares `nope`
     void client.flaky.query('a', { context: { nope: 1 } });
     // @ts-expect-error -- declared fields stay typed
-    void client.flaky.query('a', { context: { token: 1 } });
+    void client.flaky.query('a', { context: { retry: true } });
   });
 });
 
