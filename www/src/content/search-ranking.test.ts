@@ -66,7 +66,7 @@ const ranking = [
   ['server actions', 'client/nextjs/server-actions'],
   ['infinite query', 'client/react/useInfiniteQuery'],
   ['transformer', 'server/data-transformers'],
-  ['sse', 'client/links/httpSubscriptionLink#sse-options-on-the-server'],
+  ['sse', 'client/links/httpSSELink'],
   ['adapters', 'server/adapters'],
   ['cors', 'client/cors'],
 ] as const;
