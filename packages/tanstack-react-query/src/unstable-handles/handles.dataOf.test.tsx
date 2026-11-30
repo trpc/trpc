@@ -7075,7 +7075,7 @@ describe('useLoadHandles', () => {
     });
   });
 
-  test('a `trpc.context` with another RegExp, or another instance without a `toJSON`, is another load', async () => {
+  test('a `trpc.context` with another RegExp, or another class instance, is another load', async () => {
     await using resource = ctx();
     const trpc = resource.optionsProxyServer;
     const seen: unknown[] = [];
@@ -7089,6 +7089,14 @@ describe('useLoadHandles', () => {
         return value === this.#name;
       }
     }
+    /** One whose own JSON leaves out what a link reads */
+    class Named {
+      constructor(readonly name: string) {}
+      toJSON() {
+        return {};
+      }
+    }
+    const named = new Named('east');
     const east = new Region('east');
     function Card(props: { context: Record<string, unknown> }) {
       seen.push(
@@ -7109,11 +7117,16 @@ describe('useLoadHandles', () => {
       <Card context={{ route: east }} />,
       <Card context={{ route: new Region('west') }} />,
       <Card context={{ route: east }} />,
+      <Card context={{ route: named }} />,
+      <Card context={{ route: new Named('west') }} />,
+      <Card context={{ route: named }} />,
     ];
     expect(keepsLoad(resource, seen, [cards[0]!, cards[1]!])).toBe(false);
     expect(keepsLoad(resource, seen, [cards[0]!, cards[2]!])).toBe(true);
     expect(keepsLoad(resource, seen, [cards[3]!, cards[4]!])).toBe(false);
     expect(keepsLoad(resource, seen, [cards[3]!, cards[5]!])).toBe(true);
+    expect(keepsLoad(resource, seen, [cards[6]!, cards[7]!])).toBe(false);
+    expect(keepsLoad(resource, seen, [cards[6]!, cards[8]!])).toBe(true);
     await vi.waitFor(() => {
       expect(resource.queryClient.isFetching()).toBe(0);
     });
@@ -7269,6 +7282,8 @@ describe('useLoadHandles', () => {
     const cards = [
       <Card entries={{ card: { author: author() } }} />,
       <Card entries={{ 'card.author': author() }} />,
+      // Only an empty group added to the entries before
+      <Card entries={{ card: { author: author() } }} />,
       <Card entries={{ card: { author: author() }, empty: {} }} />,
     ];
     // On the same component, each has handles in the shape of its own
@@ -7280,7 +7295,12 @@ describe('useLoadHandles', () => {
       shapes.push(Object.keys(seen.at(-1)!));
     }
     utils.unmount();
-    expect(shapes).toEqual([['card'], ['card.author'], ['card', 'empty']]);
+    expect(shapes).toEqual([
+      ['card'],
+      ['card.author'],
+      ['card'],
+      ['card', 'empty'],
+    ]);
     await vi.waitFor(() => {
       expect(resource.queryClient.isFetching()).toBe(0);
     });

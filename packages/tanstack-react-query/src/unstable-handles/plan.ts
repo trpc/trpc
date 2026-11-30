@@ -398,8 +398,7 @@ function describeKeys(
  * in their order. A function is described by which function it is, as a
  * symbol is. A RegExp is described by its pattern and flags. Another value
  * that isn't a plain object, an array, a Map or a Set, such as a class
- * instance, is described as JSON writes it if it has a `toJSON`, and
- * otherwise by which one it is
+ * instance, is described by which one it is
  */
 function describeValue(
   value: unknown,
@@ -472,15 +471,8 @@ function describeValue(
   if (value instanceof RegExp) {
     return ['regexp', String(value)];
   }
-  // As JSON writes it only if the instance says what that is: JSON leaves
-  // out what else a link can read of it, such as its private state
-  if ('toJSON' in value && typeof value.toJSON === 'function') {
-    try {
-      return ['instance', hashKey([value])];
-    } catch {
-      // Its JSON throws: by which one it is, as below
-    }
-  }
+  // By which one it is: its JSON, even from its own `toJSON`, can leave out
+  // what a link reads of it, such as private state
   return ['instance', idOf(value)];
 }
 
