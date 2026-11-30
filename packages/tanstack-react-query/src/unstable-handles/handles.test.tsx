@@ -89,6 +89,16 @@ const ctx = () => {
       }
       return { id: opts.input.id };
     }),
+    /** Like `flaky`, without an input: a skipped read has the same key */
+    flakyAlone: t.procedure.query(() => {
+      calls('flakyAlone', undefined);
+      if (
+        calls.mock.calls.filter(([path]) => path === 'flakyAlone').length === 1
+      ) {
+        throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      }
+      return { id: 'alone' };
+    }),
     flakyList: t.procedure
       .input(z.object({ cursor: z.number().nullish() }))
       .query((opts) => {
@@ -1198,12 +1208,15 @@ describe('runtime', () => {
   });
 
   describe('a query dehydrated as pending that rejects later', () => {
-    async function setup(failure: 'missing' | 'flaky' | 'flakyList') {
+    async function setup(
+      failure: 'missing' | 'flaky' | 'flakyAlone' | 'flakyList',
+    ) {
       const resource = ctx();
       const server = makeServerProxy(resource);
       const entries = {
         missing: () => prefetchEntry(server.trpc.post.byId, { id: 'missing' }),
         flaky: () => prefetchEntry(server.trpc.flaky, { id: '1' }),
+        flakyAlone: () => prefetchEntry(server.trpc.flakyAlone),
         flakyList: () => prefetchInfiniteEntry(server.trpc.flakyList, {}),
       };
       let handle: AnyTRPCHandle;
@@ -1460,6 +1473,34 @@ describe('runtime', () => {
       const options = fromHandle(browserTrpc, handle, { enabled: false });
       await vi.waitFor(() =>
         expect(t.browser.getQueryData(options.queryKey)).toEqual({ id: '1' }),
+      );
+      expect(t.resource.calls).toHaveBeenCalledTimes(2);
+    });
+
+    test("a skipped read after an enabled one that stays subscribed is refetched with the enabled read's options", async () => {
+      await using t = await setup('flakyAlone');
+      t.hydrateBrowser(t.state);
+      const browserTrpc = createTRPCOptionsProxy<AppRouter>({
+        client: t.resource.client,
+        queryClient: t.browser,
+      });
+      const handle = t.handle as inferQueryHandle<TRPC['flakyAlone']>;
+      // Another component's read, still on the page
+      const observer = new QueryObserver(
+        t.browser,
+        fromHandle(browserTrpc, handle),
+      );
+      using _subscribed = makeResource(
+        {},
+        observer.subscribe(() => undefined),
+      );
+      // A skipped read of the same key, which has no function to fetch with
+      const { input: _input, ...unfilled } = handle;
+      const options = fromHandle(browserTrpc, { ...unfilled, skipped: true });
+      await vi.waitFor(() =>
+        expect(t.browser.getQueryData(options.queryKey)).toEqual({
+          id: 'alone',
+        }),
       );
       expect(t.resource.calls).toHaveBeenCalledTimes(2);
     });

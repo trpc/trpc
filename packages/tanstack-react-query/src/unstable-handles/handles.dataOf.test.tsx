@@ -2682,12 +2682,15 @@ describe('a list fetch that streams its items', () => {
       expect(resource.queryClient.isFetching()).toBe(0);
     });
 
-    // Not the result of the request whose fetch was replaced
-    expect(resource.queryClient.getQueryData(authorKey)).toMatchObject({
+    // The replacement's own result: not the one of the request whose fetch
+    // was replaced, nor the first fetch's still in the cache
+    const replacementRun = resource.held.mock.calls
+      .filter(([id]) => id === 'u0')
+      .at(-1)?.[1];
+    expect(replacementRun).not.toBe(staleRun);
+    expect(resource.queryClient.getQueryData(authorKey)).toEqual({
       id: 'u0',
-    });
-    expect(resource.queryClient.getQueryData(authorKey)).not.toMatchObject({
-      run: staleRun,
+      run: replacementRun,
     });
   });
   test("an item's result that comes after its list's fetch got its data and another started is not written", async () => {
@@ -6617,6 +6620,51 @@ describe('useLoadHandles', () => {
     ).toThrowErrorMatchingInlineSnapshot(
       `[Error: \`useLoadHandles()\` takes the root proxy, \`trpc\`, got \`trpc.post\`]`,
     );
+  });
+
+  test("an entry per item's key isn't hashed without the item's data: a `queryKeyHashFn` may need it", async () => {
+    await using resource = ctx();
+    const trpc = resource.optionsProxyServer;
+    // Reads an author's id, which the key of an item's entry has only once
+    // the item is there
+    resource.queryClient.setDefaultOptions({
+      queries: {
+        queryKeyHashFn: (key) => {
+          const [path, keyOpts] = key as [
+            string[],
+            { input?: { id?: unknown } } | undefined,
+          ];
+          const id = keyOpts?.input?.id;
+          if (path.join('.') === 'author.byId' && typeof id !== 'string') {
+            throw new Error('An author key has no id');
+          }
+          return hashKey(key);
+        },
+      },
+    });
+    function Card() {
+      const posts = prefetchEntry(trpc.post.paged, {});
+      useLoadHandles(trpc, {
+        posts,
+        authors: experimental_perItem(experimental_dataOf(posts).items, (it) =>
+          prefetchEntry(trpc.author.byId, { id: it.authorId }),
+        ),
+      });
+      return null;
+    }
+
+    const utils = resource.renderApp(<Card />);
+    await vi.waitFor(() => {
+      expect(
+        resource.queryClient.getQueryData(
+          trpc.author.byId.queryKey({ id: 'u0' }),
+        ),
+      ).toMatchObject({ id: 'u0' });
+    });
+    utils.unmount();
+    await vi.waitFor(() => {
+      expect(resource.queryClient.isFetching()).toBe(0);
+    });
   });
 
   test('two components with the same entries send one request, and a component that comes back starts its entries again', async () => {

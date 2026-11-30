@@ -357,12 +357,15 @@ export function TeamPosts(props: {
 
 The author's handle is **unfinished**: its input needs the post's data. In the page's file, the component that reads the post finishes it with `experimental_handleOfItem(handle, data)`, and passes it on:
 
-```tsx twoslash title='post-page.tsx'
+```tsx twoslash title='post.tsx'
 // @include: dq-router
 // @include: dq-trpc
 // @include: dq-components
 // @include: dq-post-entries
+// @filename: post.tsx
 // ---cut---
+'use client';
+
 import { useSuspenseQuery } from '@tanstack/react-query';
 import {
   experimental_handleOfItem,
@@ -373,10 +376,10 @@ import type {
   inferQueryHandle,
 } from '@trpc/tanstack-react-query/unstable-handles';
 import { Suspense } from 'react';
-import { useTRPC } from '~/trpc/client';
+import { type TRPC, useTRPC } from '~/trpc/client';
 import { AuthorCard, TeamPosts } from './components';
-
-// ...postPageEntries(), from step 1
+// Its type only: the server page calls it, so it stays out of this module
+import type { postPageEntries } from './post-page';
 
 type PostPageHandles = experimental_inferHandles<typeof postPageEntries>;
 
@@ -416,7 +419,7 @@ function PostAuthor(props: {
 }
 ```
 
-- **The page finishes each handle where the data is.** `PostPageHandles` stays in the page's file, and so does `PostAuthor`, the small component that reads the author and finishes the team's handle. `AuthorCard` and `TeamPosts` take finished handles, typed from their procedures, so any page can use them.
+- **The page finishes each handle where the data is.** `PostPageHandles` is in the page's client module, `post.tsx`, and so is `PostAuthor`, the small component that reads the author and finishes the team's handle. `AuthorCard` and `TeamPosts` take finished handles, typed from their procedures, so any page can use them.
 - **Each part shows when its query loads**: the post, then the author, then the team's posts. Each waits in its own Suspense boundary, inside the one of the data it reads. With [one request](#one-request) over `httpBatchLink`, they all arrive at once.
 - **The components send no request of their own.** Each query is already on its way when its component asks for it. `PostAuthor` and `AuthorCard` read the same author query. As with any query, data older than `staleTime` refetches in the background: set `staleTime` above 0, as [the setup guides do](/docs/client/tanstack-react-query/handles#invalidation-and-staleness).
 - **A finished handle is an ordinary handle.** It reads the same cache entry as `trpc.author.byId.queryOptions({ id: 'u1' })`.
@@ -572,12 +575,15 @@ export function postListEntries(trpc: TRPC) {
 
 The load gives one handle for the entry per item. In the page's file, each row turns it into its own author's handle with `experimental_handleOfItem(handle, item)`, and passes that to the same `AuthorCard` as in [In short](#gist-read):
 
-```tsx twoslash title='posts-page.tsx'
+```tsx twoslash title='post-list.tsx'
 // @include: dq-router
 // @include: dq-trpc
 // @include: dq-components
 // @include: dq-list-entries
+// @filename: post-list.tsx
 // ---cut---
+'use client';
+
 import { useSuspenseInfiniteQuery } from '@tanstack/react-query';
 import {
   experimental_handleOfItem,
@@ -586,8 +592,8 @@ import {
 import type { experimental_inferHandles } from '@trpc/tanstack-react-query/unstable-handles';
 import { useTRPC } from '~/trpc/client';
 import { AuthorCard } from './components';
-
-// ...postListEntries(), from above
+// Its type only: the server page calls it
+import type { postListEntries } from './posts-page';
 
 type PostsPageHandles = experimental_inferHandles<typeof postListEntries>;
 

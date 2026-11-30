@@ -361,6 +361,7 @@ describe('a description of TanStack Query entries', () => {
     await expect(
       loadHandles(trpc, {
         posts,
+        // @ts-expect-error -- not an entry per item inside one
         rows: experimental_perItem(
           experimental_dataOf(posts).items,
           (post) => ({

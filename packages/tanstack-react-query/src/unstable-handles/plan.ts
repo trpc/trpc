@@ -533,8 +533,13 @@ export function describeEntries(opts: {
       kind: leaf.state.kind,
       type: leaf.state.type,
       // As the cache hashes it, with the `queryKeyHashFn` it is set up
-      // with: the keys it tells apart are other queries
-      queryHash: opts.queryClient.defaultQueryOptions(options).queryHash,
+      // with: the keys it tells apart are other queries. Not a key without
+      // the data it reads, which that function may need: by TanStack Query's
+      // own hash, and its reads are described below
+      queryHash:
+        leaf.state.refs.length === 0
+          ? opts.queryClient.defaultQueryOptions(options).queryHash
+          : hashKey(options.queryKey),
       // `skipToken` and no input have the same query key
       skipped: options.queryFn === skipToken,
       // Not all of the options: `meta` can hold what has no JSON, or what is

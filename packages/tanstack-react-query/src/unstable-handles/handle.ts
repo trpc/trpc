@@ -160,7 +160,7 @@ export function refetchRejectedHydration(
   // With the QueryClient's defaults, which can disable it too
   const defaulted = queryClient.defaultQueryOptions(options);
   const isDisabled = (
-    read: typeof defaulted,
+    read: Pick<typeof defaulted, 'enabled'>,
     query: Query<any, any, any, any>,
   ) =>
     (typeof read.enabled === 'function'
@@ -188,6 +188,13 @@ export function refetchRejectedHydration(
   promise.catch((error: unknown) => {
     const read = hydrationReads.get(promise);
     const latest = queryClient.defaultQueryOptions(read);
+    // The latest read's options, or, if it can't fetch, such as a skipped
+    // read, those of a read on the page, of another component, that can
+    const options = isDisabled(latest, query)
+      ? query.observers
+          .map((observer) => observer.options)
+          .find((observed) => !isDisabled(observed, query))
+      : read;
     if (
       isTRPCClientError(error) ||
       isCancelledError(error) ||
@@ -195,11 +202,11 @@ export function refetchRejectedHydration(
       // which a refetch would replace
       query.state.data !== undefined ||
       query.state.fetchStatus !== 'idle' ||
-      // Unless a read on the page, of another component, is enabled
-      (isDisabled(latest, query) && !query.isActive())
+      !options
     ) {
       return;
     }
+    const defaultedOptions = queryClient.defaultQueryOptions(options);
     // Older query-core versions take the infinite behavior from the fetch's
     // options, so `query.fetch` would store a bare page there.
     // `fetchInfiniteQuery` skips retries unless asked, unlike a query's fetch
@@ -207,10 +214,10 @@ export function refetchRejectedHydration(
     const refetch =
       type === 'infinite'
         ? queryClient.fetchInfiniteQuery({
-            ...read,
-            retry: latest.retry ?? 3,
+            ...options,
+            retry: defaultedOptions.retry ?? 3,
           })
-        : query.fetch(latest);
+        : query.fetch(defaultedOptions);
     refetch.catch(() => {
       // surfaces through the query's state
     });

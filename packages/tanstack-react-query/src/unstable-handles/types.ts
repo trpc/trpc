@@ -669,14 +669,15 @@ export type LoadedEntries<TEntries> = {
 
 /**
  * What an entry per item's callback returns, with `never` in place of an
- * infinite entry, a bare query of the client and an entry built from data:
- * an item has one query entry, or a group of them
+ * infinite entry, a bare query of the client, an entry built from data and
+ * an entry per item: an item has one query entry, or a group of them
  */
 type PerItemEntriesOnly<TReturn> = TReturn extends
   | experimental_QueryEntry<any, any>
   | experimental_InfiniteQueryEntry<any, any>
   | TRPCInfiniteQueryEntry<any, any>
   | experimental_FromDataEntry<any, any>
+  | experimental_PerItemEntry<any, any>
   ? never
   : TReturn extends TRPCQueryEntry<any, any> | null
     ? TReturn
