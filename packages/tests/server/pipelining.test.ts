@@ -2352,62 +2352,80 @@ describe('the `pipe` search param', () => {
     expect((await res.json())[1]).toEqual({ result: { data: [1, 5] } });
   });
 
-  test('an input whose instance the server cannot copy with its private state is refused, not failed', async () => {
-    class Box {
-      readonly #secret: string;
-      constructor(
-        secret: string,
-        public authorId: unknown,
-      ) {
-        this.#secret = secret;
+  test.each([
+    ['always', (box: { authorId: unknown }) => box.authorId !== undefined],
+    // Only once the server has filled it in
+    [
+      'once it is filled in',
+      (box: { authorId: unknown }) => box.authorId !== null,
+    ],
+  ])(
+    'an input whose instance the server cannot copy with its private state is refused, not failed: its `toJSON` reads it %s',
+    async (_when, readsSecret) => {
+      class Box {
+        readonly #secret: string;
+        constructor(
+          secret: string,
+          public authorId: unknown,
+        ) {
+          this.#secret = secret;
+        }
+        toJSON() {
+          return {
+            box: {
+              secret: readsSecret(this) ? this.#secret : 's',
+              authorId: this.authorId,
+            },
+          };
+        }
       }
-      toJSON() {
-        return { box: { secret: this.#secret, authorId: this.authorId } };
-      }
-    }
-    const t = initTRPC.create({
-      transformer: {
-        // Through its `toJSON`, which a copy without `#secret` can't run
-        serialize: (value: unknown) => JSON.parse(JSON.stringify(value)),
-        deserialize: (value: unknown) =>
-          JSON.parse(JSON.stringify(value), (_key, item: unknown) =>
-            isObject(item) && isObject(item['box'])
-              ? new Box(String(item['box']['secret']), item['box']['authorId'])
-              : item,
-          ),
-      },
-    });
-    const ran = vi.fn();
-    const res = await fetchRequestHandler({
-      endpoint: '/trpc',
-      req: new Request(
-        `http://localhost/trpc/start,open?batch=pipeline&input=${encodeURIComponent(
-          JSON.stringify({
-            1: { b: { box: { secret: 's', authorId: null } } },
+      const t = initTRPC.create({
+        transformer: {
+          // Through its `toJSON`, which a copy without `#secret` can't run
+          serialize: (value: unknown) => JSON.parse(JSON.stringify(value)),
+          deserialize: (value: unknown) =>
+            JSON.parse(JSON.stringify(value), (_key, item: unknown) =>
+              isObject(item) && isObject(item['box'])
+                ? new Box(
+                    String(item['box']['secret']),
+                    item['box']['authorId'],
+                  )
+                : item,
+            ),
+        },
+      });
+      const ran = vi.fn();
+      const res = await fetchRequestHandler({
+        endpoint: '/trpc',
+        req: new Request(
+          `http://localhost/trpc/start,open?batch=pipeline&input=${encodeURIComponent(
+            JSON.stringify({
+              1: { b: { box: { secret: 's', authorId: null } } },
+            }),
+          )}&pipe=${encodeURIComponent(
+            JSON.stringify({
+              1: { reads: [{ to: ['b', 'authorId'], from: 0, path: ['at'] }] },
+            }),
+          )}`,
+        ),
+        router: t.router({
+          start: t.procedure.query(() => ({ at: 'u1' })),
+          open: t.procedure.input(z.unknown()).query(() => {
+            ran();
+            return 'ran';
           }),
-        )}&pipe=${encodeURIComponent(
-          JSON.stringify({
-            1: { reads: [{ to: ['b', 'authorId'], from: 0, path: ['at'] }] },
-          }),
-        )}`,
-      ),
-      router: t.router({
-        start: t.procedure.query(() => ({ at: 'u1' })),
-        open: t.procedure.input(z.unknown()).query(() => {
-          ran();
-          return 'ran';
         }),
-      }),
-      experimental_allowPipelining: true,
-    });
+        experimental_allowPipelining: true,
+      });
 
-    // The client can send it filled in itself
-    expect(((await res.json()) as unknown[])[1]).toMatchObject({
-      error: { data: { code: 'BAD_REQUEST' } },
-      pipeline: 'not-run',
-    });
-    expect(ran).not.toHaveBeenCalled();
-  });
+      // The client can send it filled in itself
+      expect(((await res.json()) as unknown[])[1]).toMatchObject({
+        error: { data: { code: 'BAD_REQUEST' } },
+        pipeline: 'not-run',
+      });
+      expect(ran).not.toHaveBeenCalled();
+    },
+  );
 
   test("a value goes through the input's transformer, as if the client had sent it", async () => {
     /** Makes dates of the date strings in an input */
@@ -2741,6 +2759,70 @@ describe('a call of a pipelined batch, on its own', () => {
 
     expect(await res.text()).toContain('UNSUPPORTED_MEDIA_TYPE');
     expect(ran).not.toHaveBeenCalled();
+  });
+
+  test('a call that reads an Observable in a batch that does not stream runs with its properties, as the response sends them', async () => {
+    const t = initTRPC.create();
+    const ran = vi.fn();
+    const router = t.router({
+      post: t.procedure.query(() =>
+        Object.assign(
+          observable<number>((emit) => {
+            emit.next(1);
+            emit.complete();
+          }),
+          { authorId: 'u1' },
+        ),
+      ),
+      author: t.procedure.input(z.object({ id: z.string() })).query((opts) => {
+        ran(opts.input);
+        return { name: 'Ada' };
+      }),
+    });
+    const res = await fetchRequestHandler({
+      endpoint: '/trpc',
+      req: pipelined({
+        paths: 'post,author',
+        pipe: { 1: { reads: [{ to: ['id'], from: 0, path: ['authorId'] }] } },
+        signal: null,
+        streams: false,
+      }),
+      router,
+      experimental_allowPipelining: true,
+    });
+    const json = await res.json();
+
+    expect(json[0]).toEqual({ result: { data: { authorId: 'u1' } } });
+    expect(json[1]).toEqual({ result: { data: { name: 'Ada' } } });
+    expect(ran).toHaveBeenCalledWith({ id: 'u1' });
+  });
+
+  test('data with a `subscribe` that is no function is sent as data in a stream, and read as it', async () => {
+    const t = initTRPC.create();
+    const ran = vi.fn();
+    const router = t.router({
+      post: t.procedure.query(() => ({ subscribe: false, authorId: 'u1' })),
+      author: t.procedure.input(z.object({ id: z.string() })).query((opts) => {
+        ran(opts.input);
+        return { name: 'Ada' };
+      }),
+    });
+    const res = await fetchRequestHandler({
+      endpoint: '/trpc',
+      req: pipelined({
+        paths: 'post,author',
+        pipe: { 1: { reads: [{ to: ['id'], from: 0, path: ['authorId'] }] } },
+        signal: null,
+        streams: true,
+      }),
+      router,
+      experimental_allowPipelining: true,
+    });
+    const text = await res.text();
+
+    expect(text).toContain('{"subscribe":false,"authorId":"u1"}');
+    expect(text).not.toContain('INTERNAL_SERVER_ERROR');
+    expect(ran).toHaveBeenCalledWith({ id: 'u1' });
   });
 
   test('a call that reads another does not start once the request is aborted', async () => {
