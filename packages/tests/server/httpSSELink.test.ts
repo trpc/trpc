@@ -23,7 +23,6 @@ import type { TRPCCombinedDataTransformer } from '@trpc/server';
 import { initTRPC, tracked } from '@trpc/server';
 import { observable } from '@trpc/server/observable';
 import type {
-  Deferred,
   RootConfig,
   Serialize,
   TrackedData,
@@ -34,6 +33,51 @@ import { uneval } from 'devalue';
 import superjson from 'superjson';
 import { z } from 'zod';
 import { zAsyncIterable } from './zAsyncIterable';
+
+/**
+ * Lets a test release one value at a time from a subscription's current
+ * connection. Each connection waits on its own release, and its request's
+ * abort ends that wait without a value, so an old connection can't hang or
+ * take a release meant for the new one. A release with no connection
+ * waiting is kept for the next wait.
+ */
+function releaseGate() {
+  let waiter: (() => void) | null = null;
+  let pending = false;
+  return {
+    release: () => {
+      if (waiter) {
+        waiter();
+      } else {
+        pending = true;
+      }
+    },
+    /** `true` once released, `false` once `signal` aborts. */
+    wait: (signal: AbortSignal | undefined): Promise<boolean> => {
+      if (pending) {
+        pending = false;
+        return Promise.resolve(true);
+      }
+      return new Promise((resolve) => {
+        const settle = (released: boolean) => {
+          signal?.removeEventListener('abort', onAbort);
+          if (waiter === onRelease) {
+            waiter = null;
+          }
+          resolve(released);
+        };
+        const onRelease = () => settle(true);
+        const onAbort = () => settle(false);
+        if (signal?.aborted) {
+          resolve(false);
+          return;
+        }
+        waiter = onRelease;
+        signal?.addEventListener('abort', onAbort, { once: true });
+      });
+    },
+  };
+}
 
 const sleep = (ms = 1) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -476,6 +520,8 @@ test('disconnect and reconnect with an event id', async () => {
     vi.fn<
       (args: TRPCConnectionState<TRPCClientError<typeof ctx.router>>) => void
     >();
+  // the id of the last event delivered when the connection dropped
+  let lastIdBeforeReconnect: string | undefined = undefined;
   const subscription = client.sub.iterableInfinite.subscribe(
     {},
     {
@@ -483,7 +529,16 @@ test('disconnect and reconnect with an event id', async () => {
       onData(d) {
         onData(d);
       },
-      onConnectionStateChange,
+      onConnectionStateChange(state) {
+        if (
+          state.state === 'connecting' &&
+          state.error &&
+          lastIdBeforeReconnect === undefined
+        ) {
+          lastIdBeforeReconnect = onData.mock.calls.at(-1)![0].id;
+        }
+        onConnectionStateChange(state);
+      },
     },
   );
 
@@ -522,7 +577,9 @@ test('disconnect and reconnect with an event id', async () => {
   expect(ctx.onIterableInfiniteSpy).toHaveBeenCalledTimes(2);
   const lastCall = ctx.onIterableInfiniteSpy.mock.calls.at(-1)![0];
 
-  expect(lastCall.input.lastEventId).toBeGreaterThanOrEqual(5);
+  // it resumes from exactly the last event it got, not an older one
+  expect(lastIdBeforeReconnect).toBeDefined();
+  expect(String(lastCall.input.lastEventId)).toBe(lastIdBeforeReconnect);
 
   subscription.unsubscribe();
 
@@ -1037,7 +1094,7 @@ describe('timeouts', async () => {
       sse: ctxOpts.sse,
     });
 
-    let deferred: Deferred<void> = createDeferred();
+    const gate = releaseGate();
 
     const router = t.router({
       infinite: t.procedure
@@ -1051,10 +1108,8 @@ describe('timeouts', async () => {
         .subscription(async function* (opts) {
           onConnection();
           let idx = opts.input?.lastEventId ?? 0;
-          while (true) {
+          while (await gate.wait(opts.signal)) {
             idx++;
-            await deferred.promise;
-            deferred = createDeferred();
             yield tracked(String(idx), idx);
           }
         }),
@@ -1104,7 +1159,7 @@ describe('timeouts', async () => {
     });
     return {
       ...opts,
-      deferred: () => deferred,
+      release: gate.release,
       results: results,
       operations: operations,
       onConnection,
@@ -1125,7 +1180,7 @@ describe('timeouts', async () => {
     const ac = new AbortController();
     ctx.client.infinite.subscribe(undefined, { signal: ac.signal });
 
-    ctx.deferred().resolve();
+    ctx.release();
 
     await vi.waitFor(async () => {
       expect(ctx.results).toHaveLength(1);
@@ -1139,7 +1194,7 @@ describe('timeouts', async () => {
       expect(ctx.onConnection).toHaveBeenCalledTimes(2);
     });
 
-    ctx.deferred().resolve();
+    ctx.release();
 
     await vi.waitFor(async () => {
       expect(ctx.results).toEqual([1, 2]);
@@ -1178,7 +1233,7 @@ describe('timeouts', async () => {
     const ac = new AbortController();
     ctx.client.infinite.subscribe(undefined, { signal: ac.signal });
 
-    ctx.deferred().resolve();
+    ctx.release();
 
     await vi.waitFor(async () => {
       expect(ctx.results).toHaveLength(1);
@@ -1190,7 +1245,7 @@ describe('timeouts', async () => {
 
     expect(ctx.onConnection).toHaveBeenCalledTimes(1);
 
-    ctx.deferred().resolve();
+    ctx.release();
 
     await vi.waitFor(async () => {
       expect(ctx.results).toEqual([1, 2]);
@@ -1749,7 +1804,7 @@ test(
 
     const onConnection = vi.fn<() => void>();
     const results: number[] = [];
-    let deferred: Deferred<void> = createDeferred();
+    const gate = releaseGate();
 
     const t = initTRPC.create({
       transformer: superjson,
@@ -1770,10 +1825,8 @@ test(
         .subscription(async function* (opts) {
           onConnection();
           let idx = opts.input?.lastEventId ?? 0;
-          while (!opts.signal?.aborted) {
+          while (await gate.wait(opts.signal)) {
             idx++;
-            await deferred.promise;
-            deferred = createDeferred();
             yield tracked(String(idx), idx);
           }
         }),
@@ -1825,7 +1878,7 @@ test(
     });
 
     // Send some data before maxDurationMs fires
-    deferred.resolve();
+    gate.release();
 
     await vi.waitFor(() => {
       expect(results).toHaveLength(1);
@@ -1844,7 +1897,7 @@ test(
     });
 
     // Send more data on the new connection
-    deferred.resolve();
+    gate.release();
 
     await vi.waitFor(() => {
       expect(results).toHaveLength(2);

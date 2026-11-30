@@ -200,8 +200,15 @@ test('`methodOverride: POST` sends the input in the body', async () => {
     allowMethodOverride: true,
     maxDurationMs: undefined,
   });
+  const fetchSpy = vi.fn<typeof fetch>((...args) => fetch(...args));
   const client = createTRPCClient<typeof ctx.router>({
-    links: [httpSSELink({ url: ctx.httpUrl, methodOverride: 'POST' })],
+    links: [
+      httpSSELink({
+        url: ctx.httpUrl,
+        methodOverride: 'POST',
+        fetch: fetchSpy,
+      }),
+    ],
   });
 
   const onData = vi.fn<(args: { id: string; data: number }) => void>();
@@ -211,6 +218,14 @@ test('`methodOverride: POST` sends the input in the body', async () => {
   await vi.waitFor(() => {
     expect(ctx.listenerCount()).toBe(1);
   });
+  // on the wire: a POST with the input in the body, not the URL
+  expect(fetchSpy).toHaveBeenCalledTimes(1);
+  const [url, init] = fetchSpy.mock.calls[0]!;
+  expect(init?.method).toBe('POST');
+  expect(typeof init?.body).toBe('string');
+  expect(JSON.parse(init?.body as string)).toEqual({ lastEventId: '5' });
+  expect(typeof url).toBe('string');
+  expect(new URL(url as string).searchParams.has('input')).toBe(false);
   expect(ctx.onConnection.mock.calls[0]![0].input).toEqual({
     lastEventId: '5',
   });
@@ -384,7 +399,9 @@ test('empty reads do not keep the inactivity timeout from firing', async () => {
     allowMethodOverride: false,
     maxDurationMs: undefined,
   });
+  const fetchedAt: number[] = [];
   const fetchSpy = vi.fn(async () => {
+    fetchedAt.push(Date.now());
     let timer: ReturnType<typeof setInterval> | undefined = undefined;
     const body = new ReadableStream<Uint8Array>({
       start(controller) {
@@ -408,10 +425,28 @@ test('empty reads do not keep the inactivity timeout from firing', async () => {
     links: [httpSSELink({ url: ctx.httpUrl, fetch: fetchSpy })],
   });
 
-  const sub = client.numbers.subscribe(undefined, { onData: vi.fn() });
+  const onConnectionStateChange =
+    vi.fn<
+      (state: TRPCConnectionState<TRPCClientError<typeof ctx.router>>) => void
+    >();
+  const sub = client.numbers.subscribe(undefined, {
+    onData: vi.fn(),
+    onConnectionStateChange,
+  });
   using _sub = makeResource({}, () => sub.unsubscribe());
 
   await vi.waitFor(() => {
     expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
+  // the second request came from the 100ms inactivity timeout, not an
+  // immediate reconnect
+  expect(fetchedAt[1]! - fetchedAt[0]!).toBeGreaterThanOrEqual(95);
+  expect(onConnectionStateChange).toHaveBeenCalledWith(
+    expect.objectContaining({
+      state: 'connecting',
+      error: expect.objectContaining({
+        message: expect.stringContaining('Timeout of 100ms'),
+      }),
+    }),
+  );
 });
