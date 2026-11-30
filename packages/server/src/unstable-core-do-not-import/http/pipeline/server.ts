@@ -175,18 +175,15 @@ function isRecordLike(value: object) {
 }
 
 /**
- * `input` with `value` at `to`. It copies what is on the way there and
- * changes nothing in place: an input can be data that another call reads too.
+ * `input` with `value` at `to`. It copies the arrays and plain objects on the
+ * way there. A class instance, which the transformer of inputs can make, is
+ * written in place: a copy would have its properties, not what else its JSON
+ * can read, such as private state. `input` is the run's own, decoded for it.
  */
 function writePipelinePath(opts: {
   input: unknown;
   to: readonly string[];
   value: unknown;
-  /**
-   * Whether the transformer of inputs writes a copy of a class instance as it
-   * writes the instance: a copy has its properties, not its private state
-   */
-  copiesAsIs: (instance: object, copy: object) => boolean;
 }): unknown {
   const write = (target: unknown, depth: number): unknown => {
     const key = opts.to[depth];
@@ -228,14 +225,15 @@ function writePipelinePath(opts: {
       return copy;
     }
     const prototype: object | null = Object.getPrototypeOf(target);
-    const descriptors = Object.getOwnPropertyDescriptors(target);
-    if (
-      prototype !== Object.prototype &&
-      prototype !== null &&
-      !opts.copiesAsIs(target, Object.create(prototype, descriptors) as object)
-    ) {
-      throw cannotSendAsTheClient();
+    if (prototype !== Object.prototype && prototype !== null) {
+      // Not if it can't take it, such as when it's frozen: the client can
+      // send it filled in itself
+      if (!Reflect.defineProperty(target, key, replacement)) {
+        throw cannotSendAsTheClient();
+      }
+      return target;
     }
+    const descriptors = Object.getOwnPropertyDescriptors(target);
     // In place of its own, where it is, rather than over it once copied: a
     // frozen input's can't be redefined. Not an assignment, which would set
     // the prototype for a `__proto__` key
@@ -245,7 +243,6 @@ function writePipelinePath(opts: {
       enumerable: true,
       configurable: true,
     });
-    // With its prototype: an input's transformer can make it a class instance
     return Object.create(prototype, descriptors) as object;
   };
   return write(opts.input, 0);
@@ -1390,24 +1387,7 @@ export function pipelineCalls<TCall extends PipelineServerCall>(opts: {
       ) {
         throw cannotSendValueAsTheClient();
       }
-      input = writePipelinePath({
-        input,
-        to: it.to,
-        value,
-        copiesAsIs: (instance, copy) => {
-          let json: string | undefined;
-          try {
-            json = JSON.stringify(opts.transformer.input.serialize(instance));
-          } catch {
-            return false;
-          }
-          return writesBackAs({
-            transformer: opts.transformer.input,
-            value: copy,
-            json,
-          });
-        },
-      });
+      input = writePipelinePath({ input, to: it.to, value });
     }
     // The input as a client sends it filled in: serialized once, all of it,
     // so what is not there is `null` in a list and left out of an object
