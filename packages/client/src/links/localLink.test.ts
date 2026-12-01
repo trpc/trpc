@@ -1,3 +1,4 @@
+import { fakeTimersResource } from '@trpc/server/__tests__/fakeTimersResource';
 import { waitError } from '@trpc/server/__tests__/waitError';
 import type { AnyRouter } from '@trpc/server';
 import { initTRPC, tracked, TRPCError } from '@trpc/server';
@@ -835,6 +836,142 @@ test('forwards origin error as cause when using localLink', async () => {
     expect((err.cause as TRPCError).code).toBe('UNAUTHORIZED');
     expect(err.cause?.message).toBe('not allowed');
   }
+});
+
+test('subscription that keeps failing does not starve the event loop', async () => {
+  const t = initTRPC.create();
+
+  let restarts = 0;
+  const appRouter = t.router({
+    hello: t.procedure.subscription(async function* () {
+      restarts++;
+      throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'down' });
+    }),
+  });
+
+  const ctx = localLinkClient<typeof appRouter>({
+    router: appRouter,
+    createContext: async () => ({}),
+  });
+
+  // Ends the subscription should the restarts spin without ever pausing
+  const RESTART_CAP = 20_000;
+  const capped = createDeferred<void>();
+
+  const startedAt = Date.now();
+  let restartsAtTimer: number | null = null;
+  const timer = new Promise<void>((resolve) => {
+    setTimeout(() => {
+      restartsAtTimer = restarts;
+      resolve();
+    }, 10);
+  });
+
+  const subscription = ctx.client.hello.subscribe(undefined, {
+    onConnectionStateChange: () => {
+      if (restarts >= RESTART_CAP) {
+        subscription.unsubscribe();
+        capped.resolve();
+      }
+    },
+  });
+
+  await Promise.race([timer, capped.promise]);
+  subscription.unsubscribe();
+
+  expect(
+    restartsAtTimer,
+    `10ms timer: ${restartsAtTimer === null ? 'never fired' : `fired at restart ${restartsAtTimer}`}; ${restarts} restarts took ${Date.now() - startedAt}ms`,
+  ).not.toBeNull();
+});
+
+test('subscription that keeps failing backs off like wsLink after the first restart', async () => {
+  using timers = fakeTimersResource();
+
+  const t = initTRPC.create();
+
+  let runs = 0;
+  let mode: 'fail' | 'fail after data' = 'fail';
+  const appRouter = t.router({
+    hello: t.procedure.subscription(async function* () {
+      runs++;
+      // Ends the subscription should the restarts never pause
+      if (runs > 100) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'spinning' });
+      }
+      if (mode === 'fail after data') {
+        yield 'up';
+      }
+      throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'down' });
+    }),
+  });
+
+  const ctx = localLinkClient<typeof appRouter>({
+    router: appRouter,
+    createContext: async () => ({}),
+  });
+
+  const onComplete = vi.fn();
+  const onError = vi.fn();
+  const subscription = ctx.client.hello.subscribe(undefined, {
+    onComplete,
+    onError,
+  });
+
+  // Waits just short of the next restart, then the rest of the way
+  const nextRestart = async (ms: number, expected: number) => {
+    await timers.advanceTimersByTimeAsync(ms - 1);
+    expect(runs).toBe(expected - 1);
+    await timers.advanceTimersByTimeAsync(1);
+    expect(runs).toBe(expected);
+  };
+
+  // The first restart waits for nothing but a turn of the event loop
+  await timers.advanceTimersByTimeAsync(0);
+  expect(runs).toBe(2);
+  // The failures that follow wait as `wsLink` does between reconnects
+  await nextRestart(2_000, 3);
+  await nextRestart(4_000, 4);
+
+  // Data resets the count, so the next restart is at once again
+  mode = 'fail after data';
+  await nextRestart(8_000, 5);
+  mode = 'fail';
+  await nextRestart(1, 6);
+  await nextRestart(2_000, 7);
+
+  // Unsubscribing during a wait ends the subscription and clears its timer
+  subscription.unsubscribe();
+  await timers.advanceTimersByTimeAsync(0);
+  expect(timers.getTimerCount()).toBe(0);
+  await timers.advanceTimersByTimeAsync(60_000);
+  expect(runs).toBe(7);
+  expect(onError).not.toHaveBeenCalled();
+  expect(onComplete).not.toHaveBeenCalled();
+});
+
+test('subscription that fails with a non-retryable error ends', async () => {
+  const t = initTRPC.create();
+
+  let runs = 0;
+  const appRouter = t.router({
+    hello: t.procedure.subscription(async function* () {
+      runs++;
+      throw new TRPCError({ code: 'BAD_REQUEST', message: 'no' });
+    }),
+  });
+
+  const ctx = localLinkClient<typeof appRouter>({
+    router: appRouter,
+    createContext: async () => ({}),
+  });
+
+  const error = await new Promise<unknown>((resolve) => {
+    ctx.client.hello.subscribe(undefined, { onError: resolve });
+  });
+
+  expect(runs).toBe(1);
+  expect(error).toMatchObject({ data: { code: 'BAD_REQUEST' } });
 });
 
 test('error formatting', async () => {

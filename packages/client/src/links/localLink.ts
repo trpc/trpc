@@ -34,6 +34,26 @@ import type { TransformerOptions } from '../internals/transformer';
 import { isTRPCClientError, TRPCClientError } from '../TRPCClientError';
 import type { TRPCConnectionState } from './internals/subscriptions';
 import type { TRPCLink } from './types';
+import { exponentialBackoff } from './wsLink/wsClient/options';
+
+/**
+ * Restarts that follow a failed subscription at once, before the restarts
+ * back off. One rides out a short blip; after that, a subscription that fails
+ * again is not coming back on its own.
+ */
+const immediateRestarts = 1;
+
+/**
+ * `sleep()` that also ends when `abort` rejects, and clears its timer when
+ * it does, so a call that was cancelled leaves no timer behind.
+ */
+function sleepUnlessRejected(ms: number, abort: Promise<never>): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const sleeping = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, ms);
+  });
+  return Promise.race([sleeping, abort]).finally(() => clearTimeout(timer));
+}
 
 /**
  * Passed to {@link LocalLinkOptions.createContext}.
@@ -229,6 +249,9 @@ export function localLink<TRouter extends AnyRouter>(
                 },
               });
               let lastEventId: string | undefined = undefined;
+              // Restarts in a row that failed before the subscription emitted
+              // anything
+              let failedRestarts = 0;
 
               using _finally = makeResource({}, async () => {
                 connectionState.next({
@@ -244,6 +267,24 @@ export function localLink<TRouter extends AnyRouter>(
               // observer to still be open by the time it runs
               await run(async () => {
                 while (true) {
+                  if (failedRestarts > 0) {
+                    // Wait as `wsLink` does between reconnects: the first
+                    // restart is at once, the ones after it back off. Even a
+                    // restart at once yields to the event loop, so timers and
+                    // I/O get to run between two restarts.
+                    try {
+                      await sleepUnlessRejected(
+                        exponentialBackoff(failedRestarts - immediateRestarts),
+                        signalPromise,
+                      );
+                    } catch (cause) {
+                      if (isAbortError(cause)) {
+                        return;
+                      }
+                      throw cause;
+                    }
+                  }
+
                   const procedureResult = await runProcedure(
                     inputWithTrackedEventId(op.input, lastEventId),
                   );
@@ -288,6 +329,8 @@ export function localLink<TRouter extends AnyRouter>(
                         throw coerceToTRPCClientError(error);
                       }
 
+                      failedRestarts++;
+
                       onErrorCallback(error);
                       connectionState.next({
                         type: 'state',
@@ -301,6 +344,7 @@ export function localLink<TRouter extends AnyRouter>(
                     if (res.done) {
                       return;
                     }
+                    failedRestarts = 0;
                     let chunk: TRPCResult<unknown>;
                     if (isTrackedEnvelope(res.value)) {
                       lastEventId = res.value[0];
