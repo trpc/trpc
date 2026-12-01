@@ -485,7 +485,8 @@ import type { CreateWSSContextFnOptions } from '@trpc/server/adapters/ws';
 function cookieValue(cookieHeader: string | undefined, name: string) {
   const prefix = `${name}=`;
   const part = cookieHeader
-    ?.split('; ')
+    ?.split(';')
+    .map((entry) => entry.trim())
     .find((entry) => entry.startsWith(prefix));
   const raw = part?.slice(prefix.length);
   if (raw === undefined) {
