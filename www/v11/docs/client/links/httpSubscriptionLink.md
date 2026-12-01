@@ -442,23 +442,23 @@ type HTTPSubscriptionLinkOptions<
 
 ## SSE Options on the server
 
-Pass an object to `initTRPC.create({ sse })` to use the same options for every subscription, or pass a function to choose options for each SSE connection. The function receives the dotted procedure path. Return `undefined` to use the defaults.
+Pass an object to `initTRPC.create({ sse })` to use the same options for every subscription, or pass a function to choose options when a subscription connects. The function receives the dotted procedure `path`, the request context (`ctx`), and the procedure's [metadata](../../server/metadata.md) (`meta`). Return `undefined` to use the defaults. If the function throws, the server uses the default connection settings and streams the error to the client.
 
 ```ts twoslash title="server/trpc.ts"
 import { initTRPC } from '@trpc/server';
 
-export const t = initTRPC.create({
-  sse: ({ path }) => {
-    if (path === 'feed.live') {
-      return {
-        ping: { enabled: true, intervalMs: 5_000 },
-        client: { reconnectAfterInactivityMs: 20_000 },
-      };
-    }
-    // Other subscriptions keep the defaults: no pings or inactivity timeout.
-    return undefined;
-  },
+const t = initTRPC.meta<{ live: boolean }>().create({
+  sse: ({ meta }) =>
+    meta?.live
+      ? {
+          ping: { enabled: true, intervalMs: 5_000 },
+          client: { reconnectAfterInactivityMs: 20_000 },
+        }
+      : undefined,
 });
+
+// Subscriptions built from this procedure use the shorter timers.
+export const liveProcedure = t.procedure.meta({ live: true });
 ```
 
 ```ts twoslash

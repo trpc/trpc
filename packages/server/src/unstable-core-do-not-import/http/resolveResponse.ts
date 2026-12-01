@@ -6,6 +6,7 @@ import {
 import { getErrorShape } from '../error/getErrorShape';
 import { getTRPCErrorFromUnknown, TRPCError } from '../error/TRPCError';
 import type { ProcedureType } from '../procedure';
+import type { SSEConfig } from '../rootConfig';
 import {
   type AnyRouter,
   type inferRouterContext,
@@ -471,17 +472,20 @@ export async function resolveResponse<TRouter extends AnyRouter>(
        */
       abort?: ReturnType<typeof combinedAbortController>;
     }
-    type RPCResult = ResultTuple<RPCResultOk>;
+    type RPCResult = [
+      ...ResultTuple<RPCResultOk>,
+      sseOptions: SSEConfig | undefined,
+    ];
     const bodyCancelled = new AbortController();
     const callSignal = abortSignalsAnyPonyfill([
       opts.req.signal,
       bodyCancelled.signal,
     ]);
     const { sse } = config;
-    let sseOptions = typeof sse === 'function' ? undefined : sse;
     const rpcCalls = info.calls.map(async (call): Promise<RPCResult> => {
       const proc = call.procedure;
       const combinedAbort = combinedAbortController(callSignal);
+      let sseOptions = typeof sse === 'function' ? undefined : sse;
       try {
         if (opts.error) {
           throw opts.error;
@@ -515,7 +519,11 @@ export async function resolveResponse<TRouter extends AnyRouter>(
             });
           }
           if (typeof sse === 'function') {
-            sseOptions = sse({ path: call.path });
+            sseOptions = sse({
+              path: call.path,
+              ctx: ctxManager.value(),
+              meta: proc._def.meta,
+            });
           }
         }
         const data: unknown = await proc({
@@ -533,6 +541,7 @@ export async function resolveResponse<TRouter extends AnyRouter>(
             abort:
               proc._def.type === 'subscription' ? combinedAbort : undefined,
           },
+          sseOptions,
         ];
       } catch (cause) {
         const error = getTRPCErrorFromUnknown(cause);
@@ -547,14 +556,14 @@ export async function resolveResponse<TRouter extends AnyRouter>(
           req: opts.req,
         });
 
-        return [error, undefined];
+        return [error, undefined, sseOptions];
       }
     });
 
     // ----------- response handlers -----------
     if (!info.isBatchCall) {
       const [call] = info.calls;
-      const [error, result] = await rpcCalls[0]!;
+      const [error, result, sseOptions] = await rpcCalls[0]!;
 
       switch (info.type) {
         case 'unknown':
@@ -873,6 +882,7 @@ export async function resolveResponse<TRouter extends AnyRouter>(
               message:
                 'Cannot use stream-like response in non-streaming request - use httpBatchStreamLink',
             }),
+            undefined,
             undefined,
           ];
         }

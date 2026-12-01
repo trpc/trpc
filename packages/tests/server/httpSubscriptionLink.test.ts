@@ -1046,6 +1046,57 @@ describe('tracked and untracked yields', () => {
 });
 
 describe('per-subscription SSE options', () => {
+  test('selects options from the request context and procedure metadata', async () => {
+    type Context = { timeoutMs: number };
+    type Meta = { live: boolean };
+    const t = initTRPC
+      .context<Context>()
+      .meta<Meta>()
+      .create({
+        sse: ({ ctx, meta }) => {
+          expectTypeOf(ctx).toEqualTypeOf<Context>();
+          expectTypeOf(meta).toEqualTypeOf<Meta | undefined>();
+          if (meta?.live) {
+            return { client: { reconnectAfterInactivityMs: ctx.timeoutMs } };
+          }
+          return undefined;
+        },
+      });
+    const router = t.router({
+      live: t.procedure.meta({ live: true }).subscription(async function* () {
+        yield 'ok';
+      }),
+    });
+    await using server = testServerAndClientResource(router, {
+      server: { createContext: () => ({ timeoutMs: 20_000 }) },
+    });
+    const response = await fetch(`${server.httpUrl}/live`);
+    expect(await response.text()).toContain(
+      'event: connected\ndata: {"reconnectAfterInactivityMs":20000}',
+    );
+  });
+
+  test('streams a callback error using the default connection options', async () => {
+    const t = initTRPC.create({
+      sse: () => {
+        throw new Error('Could not select SSE options');
+      },
+    });
+    const router = t.router({
+      feed: t.procedure.subscription(async function* () {
+        yield 'unexpected';
+      }),
+    });
+    await using server = testServerAndClientResource(router);
+    const response = await fetch(`${server.httpUrl}/feed`);
+    expect(response.headers.get('content-type')).toContain('text/event-stream');
+    const body = await response.text();
+    expect(body).toContain('event: connected\ndata: {}');
+    expect(body).toContain('event: serialized-error');
+    expect(body).toContain('"message":"Could not select SSE options"');
+    expect(body).not.toContain('data: "unexpected"');
+  });
+
   test('uses the procedure path for pings, the reconnect timeout, and the connection duration', async () => {
     const paths: string[] = [];
     const t = initTRPC.create({

@@ -113,10 +113,17 @@ export interface RootConfig<TTypes extends RootTypes> {
 
   /**
    * Options for subscriptions over server-sent events (SSE). Pass a function
-   * to choose options by procedure path, or return `undefined` for the defaults.
+   * to choose options from the procedure path, request context, and procedure
+   * metadata. Return `undefined` for the defaults.
    * @see https://trpc.io/docs/client/links/httpSubscriptionLink#sse-options-on-the-server
    */
-  sse?: SSEConfig | ((opts: { path: string }) => SSEConfig | undefined);
+  sse?:
+    | SSEConfig
+    | ((opts: {
+        path: string;
+        ctx: TTypes['ctx'];
+        meta: TTypes['meta'] | undefined;
+      }) => SSEConfig | undefined);
 
   /**
    * Options for streamed batch responses, which `httpBatchStreamLink`
