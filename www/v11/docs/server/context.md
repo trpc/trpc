@@ -45,7 +45,7 @@ t.procedure.use((opts) => {
 
 ## Creating the context
 
-The `createContext()` function must be passed to the handler mounting your `appRouter`. HTTP handlers and [WebSocket](websockets.md#create-context) handlers invoke it for you. The **returned context** is also used by [server-side calls](./server-side-calls.md): `createCallerFactory(appRouter)` returns a caller you invoke with that context object directly — it does not pass `createContext()` to a handler.
+The `createContext()` function is passed to the handler mounting your `appRouter` when your procedures read context. HTTP handlers and [WebSocket](websockets.md#create-context) handlers invoke it for you. The **returned context** is also used by [server-side calls](./server-side-calls.md): `createCallerFactory(appRouter)` returns a caller you invoke with that context object directly — it does not pass `createContext()` to a handler.
 
 `createContext()` is called once per request (once per connection for WebSockets), so all procedures within a single batched request share the same context.
 

@@ -487,7 +487,17 @@ function cookieValue(cookieHeader: string | undefined, name: string) {
   const part = cookieHeader
     ?.split('; ')
     .find((entry) => entry.startsWith(prefix));
-  return part?.slice(prefix.length);
+  const raw = part?.slice(prefix.length);
+  if (raw === undefined) {
+    return undefined;
+  }
+  try {
+    // Cookie values are percent-encoded (e.g. Express encodes `a=b` as `a%3Db`).
+    return decodeURIComponent(raw);
+  } catch {
+    // Malformed `%` sequence — fall back to the raw value.
+    return raw;
+  }
 }
 
 /**
