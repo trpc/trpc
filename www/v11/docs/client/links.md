@@ -17,7 +17,8 @@ skill:
     terminating link, route subscriptions or non-batched calls with splitLink,
     pass per-operation context, and write custom links. Link options: url,
     headers, transformer, maxURLLength, maxItems, methodOverride,
-    connectionParams, reconnect."
+    connectionParams, reconnect. httpSubscriptionLink is deprecated in favour
+    of httpSSELink."
   references:
     - client/links/httpBatchLink
     - client/links/httpLink

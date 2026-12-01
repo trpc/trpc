@@ -16,7 +16,7 @@ order: 34
 - reads a tRPC error response, such as a `405`, or a `401` from a tRPC middleware, as a `TRPCClientError` with its code. Any other error response, such as a proxy's HTML page, is [retried](#reconnect)
 - needs no polyfill where `fetch` can stream a response
 
-It reads the same server responses as [`httpSubscriptionLink`](./httpSubscriptionLink.md), which uses `EventSource`: the server doesn't change.
+It replaces [`httpSubscriptionLink`](./httpSubscriptionLink.md), and reads the same server responses: the server doesn't change.
 
 ## Setup {#setup}
 

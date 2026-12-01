@@ -178,7 +178,7 @@ See [retryLink](./client/links/retryLink.md) - allows you to retry failed operat
 ### `useSubscription` improvements (non-breaking)
 
 - When subscribing to procedures using the [useSubscription](./client/react/useSubscription.md) hook it will now return information about the status of the subscription and the connection.
-- Ability to have a ponyfill when using `httpSubscriptionLink`. [`httpSSELink`](./client/links/httpSSELink.md) reads SSE with `fetch` and needs no `EventSource` ponyfill, only a `fetch` that can stream a response.
+- Ability to have a ponyfill when using `httpSubscriptionLink`. It's now deprecated: [`httpSSELink`](./client/links/httpSSELink.md) reads SSE with `fetch` and needs no `EventSource` ponyfill, only a `fetch` that can stream a response.
 
 ### Subscription procedure output type changed to `AsyncGenerator` (non-breaking)
 
@@ -237,7 +237,7 @@ We have removed the `AbortControllerEsque`-ponyfill from tRPC, if you need to su
 
 We now support SSE for subscriptions, this means that you don't need to spin up a WebSocket server to get real-time updates in your application & that the client can automatically reconnect and resume if the connection is lost.
 
-👉 [See more in the `httpSSELink` docs](./client/links/httpSSELink.md). Coming from `httpSubscriptionLink`? See [migrating from `httpSubscriptionLink`](./client/links/httpSSELink.md#migrating-from-httpsubscriptionlink).
+👉 [See more in the `httpSSELink` docs](./client/links/httpSSELink.md). It replaces `httpSubscriptionLink`, which is deprecated; see [migrating from `httpSubscriptionLink`](./client/links/httpSSELink.md#migrating-from-httpsubscriptionlink).
 
 ### Support for streaming responses over HTTP (non-breaking)
 
