@@ -5,6 +5,7 @@
 - `test/routers/<name>.router.ts` exports `<Name>` (stem, first letter upper case). Codegen skips any other filename.
 - Codegen writes `<name>.openapi.json` and `<name>-heyapi/`. Commit both, never edit them. CI fails if they're stale.
 - One small router per feature: one procedure per case, plus a control case.
+- It's preferable to extend an existing router with new relevant cases rather than create a new one
 
 ## Each test checks three things
 
