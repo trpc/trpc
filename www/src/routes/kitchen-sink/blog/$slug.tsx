@@ -5,7 +5,11 @@ import {
   EmptyHeader,
   EmptyTitle,
 } from '@shared/ui/components/empty';
-import { HydrationBoundary, useSuspenseQuery } from '@tanstack/react-query';
+import {
+  HydrationBoundary,
+  isServer,
+  useSuspenseQuery,
+} from '@tanstack/react-query';
 import {
   createFileRoute,
   type ErrorComponentProps,
@@ -14,11 +18,13 @@ import {
   useNavigate,
 } from '@tanstack/react-router';
 import {
+  ensureEntry,
   experimental_dataOf,
   experimental_handleOfItem,
   type experimental_inferHandles,
   fromHandle,
   type inferQueryHandle,
+  isTRPCEntryError,
   loadHandles,
   prefetchEntry,
   prefetchInfiniteEntry,
@@ -41,11 +47,18 @@ import { isNotFound, loaderTRPC, type TRPC, useTRPC } from './-trpc.ts';
 
 /**
  * Every query the post's page needs, from the URL alone: a post, its author,
- * and what else the author's team wrote. The loader waits for none of them:
- * each part of the page shows when its query has loaded.
+ * and what else the author's team wrote. In the browser, the loader waits for
+ * none of them: each part of the page shows when its query has loaded.
  */
-function postPageEntries(trpc: TRPC, opts: { readonly slug: string }) {
-  const post = prefetchEntry(trpc.blog.postBySlug, { slug: opts.slug });
+function postPageEntries(
+  trpc: TRPC,
+  opts: { readonly slug: string; readonly waitForPost: boolean },
+) {
+  // A server render waits for every query anyway, so there the load waits for
+  // the post too, and rejects with its error: a missing post is a 404
+  const post = opts.waitForPost
+    ? ensureEntry(trpc.blog.postBySlug, { slug: opts.slug })
+    : prefetchEntry(trpc.blog.postBySlug, { slug: opts.slug });
   // The author's id is in the post, which hasn't loaded yet. The callback
   // runs once, on a stand-in for the post, and the server reads the id from
   // the post in the same request
@@ -77,20 +90,22 @@ type PostPageHandles = experimental_inferHandles<typeof postPageEntries>;
 
 export const Route = createFileRoute('/kitchen-sink/blog/$slug')({
   loader: async (opts) => {
-    const { dehydrated, queryClient, trpc } = loaderTRPC();
-    const { slug } = opts.params;
-    // Every entry is a prefetch entry, so this starts the queries and returns
-    const [handles] = await loadHandles(trpc, postPageEntries(trpc, { slug }));
-    const state = await dehydrated();
-    // On the server, `dehydrated()` waited for the post, so a post that isn't
-    // there is a 404 before the page renders.
-    const post = queryClient.getQueryState(
-      trpc.blog.postBySlug.queryKey({ slug }),
+    const { dehydrated, trpc } = loaderTRPC();
+    const entries = postPageEntries(trpc, {
+      slug: opts.params.slug,
+      waitForPost: isServer,
+    });
+    // In the browser, every entry is a prefetch entry, so this starts the
+    // queries and returns
+    const [handles] = await loadHandles(trpc, entries).catch(
+      (error: unknown) => {
+        throw isTRPCEntryError(error, trpc.blog.postBySlug) &&
+          error.code === 'NOT_FOUND'
+          ? notFound()
+          : error;
+      },
     );
-    if (state !== null && isNotFound(post?.error)) {
-      throw notFound();
-    }
-    return { dehydrated: state, handles };
+    return { dehydrated: await dehydrated(), handles };
   },
   component: PostPage,
   errorComponent: PostError,
