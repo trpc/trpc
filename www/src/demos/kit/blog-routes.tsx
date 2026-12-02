@@ -5,6 +5,7 @@ import {
 import {
   createRootRouteWithContext,
   createRoute,
+  notFound,
   useParams,
   useSearch,
 } from '@tanstack/react-router';
@@ -35,6 +36,7 @@ import {
   ensureInfiniteEntry,
   fetchEntry,
   fetchInfiniteEntry,
+  isTRPCEntryError,
   loadHandles,
   prefetchEntry,
   prefetchInfiniteEntry,
@@ -89,6 +91,11 @@ async function loadPost(verb: LoaderVerb, trpc: TRPC, id: number) {
     comments: infiniteEntryFor[verb](trpc.post.comments, { postId: id }),
     more: infiniteEntryFor[verb](trpc.post.moreByAuthor, { postId: id }),
     post: entryFor[verb](trpc.post.byId, { id }),
+  }).catch((error: unknown) => {
+    // Each entry reads the post, so any of them can be first to find it gone
+    throw isTRPCEntryError(error) && error.code === 'NOT_FOUND'
+      ? notFound()
+      : error;
   });
   return handles;
 }

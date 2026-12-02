@@ -5,11 +5,7 @@ import {
   EmptyHeader,
   EmptyTitle,
 } from '@shared/ui/components/empty';
-import {
-  HydrationBoundary,
-  isServer,
-  useSuspenseQuery,
-} from '@tanstack/react-query';
+import { HydrationBoundary, useSuspenseQuery } from '@tanstack/react-query';
 import {
   createFileRoute,
   type ErrorComponentProps,
@@ -47,18 +43,13 @@ import { isNotFound, loaderTRPC, type TRPC, useTRPC } from './-trpc.ts';
 
 /**
  * Every query the post's page needs, from the URL alone: a post, its author,
- * and what else the author's team wrote. In the browser, the loader waits for
- * none of them: each part of the page shows when its query has loaded.
+ * and what else the author's team wrote. The loader waits for the post only:
+ * each other part of the page shows when its query has loaded.
  */
-function postPageEntries(
-  trpc: TRPC,
-  opts: { readonly slug: string; readonly waitForPost: boolean },
-) {
-  // A server render waits for every query anyway, so there the load waits for
-  // the post too, and rejects with its error: a missing post is a 404
-  const post = opts.waitForPost
-    ? ensureEntry(trpc.blog.postBySlug, { slug: opts.slug })
-    : prefetchEntry(trpc.blog.postBySlug, { slug: opts.slug });
+function postPageEntries(trpc: TRPC, opts: { readonly slug: string }) {
+  // The load waits for the post, and rejects with its error: a post that
+  // isn't there is a 404 before the page renders
+  const post = ensureEntry(trpc.blog.postBySlug, { slug: opts.slug });
   // The author's id is in the post, which hasn't loaded yet. The callback
   // runs once, on a stand-in for the post, and the server reads the id from
   // the post in the same request
@@ -91,12 +82,7 @@ type PostPageHandles = experimental_inferHandles<typeof postPageEntries>;
 export const Route = createFileRoute('/kitchen-sink/blog/$slug')({
   loader: async (opts) => {
     const { dehydrated, trpc } = loaderTRPC();
-    const entries = postPageEntries(trpc, {
-      slug: opts.params.slug,
-      waitForPost: isServer,
-    });
-    // In the browser, every entry is a prefetch entry, so this starts the
-    // queries and returns
+    const entries = postPageEntries(trpc, { slug: opts.params.slug });
     const [handles] = await loadHandles(trpc, entries).catch(
       (error: unknown) => {
         throw isTRPCEntryError(error, trpc.blog.postBySlug) &&
@@ -108,6 +94,7 @@ export const Route = createFileRoute('/kitchen-sink/blog/$slug')({
     return { dehydrated: await dehydrated(), handles };
   },
   component: PostPage,
+  pendingComponent: PostSkeleton,
   errorComponent: PostError,
   notFoundComponent: NoPost,
 });
@@ -117,9 +104,7 @@ function PostPage() {
   return (
     <HydrationBoundary state={data.dehydrated}>
       <AllPostsLink />
-      <Suspense fallback={<PostSkeleton />}>
-        <Post handles={data.handles} />
-      </Suspense>
+      <Post handles={data.handles} />
       <SeeItYourself>
         <p>
           With the Network tab open, go to a post you haven’t opened yet. Its
@@ -137,8 +122,8 @@ function PostPage() {
 }
 
 /**
- * In the browser, the loader doesn't wait for the post: a post that isn't
- * there fails where it is read, and ends up here
+ * A post that is gone when it is fetched again, after the page loaded, fails
+ * where it is read, and ends up here
  */
 function PostError(props: ErrorComponentProps) {
   if (!isNotFound(props.error)) {
@@ -182,7 +167,7 @@ function AllPostsLink() {
   );
 }
 
-/** The post while it loads: the same size as the post */
+/** The post while the loader waits for it: the same size as the post */
 function PostSkeleton() {
   return (
     <div className="flex flex-col gap-4">
@@ -195,9 +180,9 @@ function PostSkeleton() {
         <Skeleton className="h-6 w-2/3" />
       </div>
       <p className={noteTextClass}>
-        <span className="font-medium">Suspense: </span>
-        waiting for <code>blog.postBySlug</code>. The loader started it from the
-        URL, and didn’t wait for it.
+        <span className="font-medium">Loader: </span>
+        waiting for <code>blog.postBySlug</code>. The loader waits for it, so a
+        post that isn’t there is a 404.
       </p>
     </div>
   );
@@ -279,8 +264,8 @@ function PostArticle(props: {
           <code>
             blog.postBySlug({'{'} slug {'}'})
           </code>
-          . Its input is in the URL, so the loader starts it at once, without
-          waiting for it.
+          . Its input is in the URL, so the loader starts it at once. It waits
+          for the post only, so a post that isn’t there is a 404.
         </p>
         <p>
           It is the first call of the page’s one request:{' '}
