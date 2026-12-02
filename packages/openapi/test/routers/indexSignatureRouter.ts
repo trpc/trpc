@@ -3,6 +3,19 @@ import { z } from 'zod';
 
 const t = initTRPC.create();
 
+interface NumericTree {
+  [id: number]: NumericTree;
+}
+
+interface StringTree {
+  [key: string]: StringTree;
+}
+
+interface NumberOrPrefixed {
+  [id: number]: string;
+  [key: `user_${string}`]: number;
+}
+
 export const IndexSignatureRouter = t.router({
   byId: t.procedure.query((): Record<number, string> => ({ 1: 'one' })),
 
@@ -13,6 +26,15 @@ export const IndexSignatureRouter = t.router({
   withName: t.procedure.query((): { name: string; [id: number]: boolean } => ({
     name: 'a',
     1: true,
+  })),
+
+  numericTree: t.procedure.query((): NumericTree => ({})),
+
+  stringTree: t.procedure.query((): StringTree => ({})),
+
+  numberOrPrefixed: t.procedure.query((): NumberOrPrefixed => ({
+    1: 'one',
+    user_a: 1,
   })),
 
   byKey: t.procedure.query((): Record<string, string> => ({ a: 'b' })),

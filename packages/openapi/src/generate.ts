@@ -866,19 +866,38 @@ function convertTupleType(
 }
 
 /**
- * The value type of the object's index signature. JSON keys are strings, so a
- * `number` key (`Record<number, T>`) or a template literal key such as
- * `user_${string}` adds keys just like a `string` one. Symbol keys are never
- * serialised. When there are several non-string index signatures, the first
- * one wins.
+ * `additionalProperties` for the object's index signatures, or null without
+ * one. JSON keys are strings, so a `number` key (`Record<number, T>`) or a
+ * template literal key such as `user_${string}` adds keys just like a `string`
+ * one, which already covers the others. Symbol keys are never serialised.
+ * Several non-string signatures accept any of their value types, since the key
+ * pattern is not checked.
  */
-function getIndexValueType(type: Type): Type | undefined {
-  return (
-    type.getStringIndexType() ??
-    type
-      .getIndexInfos()
-      .find((info) => !hasFlag(info.keyType, TypeFlags.ESSymbolLike))?.valueType
-  );
+function convertIndexSignatures(
+  type: Type,
+  ctx: SchemaCtx,
+  depth: number,
+): SchemaObject | null {
+  const stringIndexType = type.getStringIndexType();
+  const valueTypes = stringIndexType
+    ? [stringIndexType]
+    : type
+        .getIndexInfos()
+        .filter((info) => !hasFlag(info.keyType, TypeFlags.ESSymbolLike))
+        .map((info) => info.valueType);
+  if (valueTypes.length === 0) {
+    return null;
+  }
+
+  // Visiting `type` lets a recursive value (`{ [id: number]: Tree }`) become a
+  // $ref instead of recursing forever.
+  ctx.visited.add(type);
+  const schemas = valueTypes.map((t) => typeToJsonSchema(t, ctx, depth + 1));
+  ctx.visited.delete(type);
+  const [onlySchema] = schemas;
+  return schemas.length === 1 && onlySchema !== undefined
+    ? onlySchema
+    : { anyOf: schemas };
 }
 
 function convertPlainObject(
@@ -887,15 +906,13 @@ function convertPlainObject(
   depth: number,
 ): SchemaObject {
   const { checker } = ctx;
-  const indexValueType = getIndexValueType(type);
   const typeProps = type.getProperties();
 
   // Pure index-signature Record type (no named props)
-  if (typeProps.length === 0 && indexValueType) {
-    return {
-      type: 'object',
-      additionalProperties: typeToJsonSchema(indexValueType, ctx, depth + 1),
-    };
+  const indexSchema =
+    typeProps.length === 0 ? convertIndexSignatures(type, ctx, depth) : null;
+  if (indexSchema) {
+    return { type: 'object', additionalProperties: indexSchema };
   }
 
   // Auto-register types with a meaningful TS name BEFORE converting
@@ -951,12 +968,10 @@ function convertPlainObject(
   if (required.length > 0) {
     result.required = required;
   }
-  if (indexValueType) {
-    result.additionalProperties = typeToJsonSchema(
-      indexValueType,
-      ctx,
-      depth + 1,
-    );
+  const namedIndexSchema =
+    typeProps.length > 0 ? convertIndexSignatures(type, ctx, depth) : null;
+  if (namedIndexSchema) {
+    result.additionalProperties = namedIndexSchema;
   } else if (typeProps.length > 0) {
     // Closed shape.  Stays closed even when every property was filtered out,
     // so the result reads as "no keys" rather than "any keys".

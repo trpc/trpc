@@ -88,6 +88,32 @@ describe('generateOpenAPIDocument index signatures', () => {
     });
   });
 
+  it('refers back to a recursive index signature value', async () => {
+    const doc = await getDoc();
+    expect(requireEnvelopeDataSchema({ doc, procPath: 'numericTree' })).toEqual(
+      { $ref: '#/components/schemas/NumericTree' },
+    );
+    expect(doc.components?.schemas?.['NumericTree']).toEqual({
+      type: 'object',
+      additionalProperties: { $ref: '#/components/schemas/NumericTree' },
+    });
+    expect(requireEnvelopeDataSchema({ doc, procPath: 'stringTree' })).toEqual({
+      $ref: '#/components/schemas/StringTree',
+    });
+  });
+
+  it('accepts the value type of every non-string index signature', async () => {
+    const doc = await getDoc();
+    expect(
+      requireEnvelopeDataSchema({ doc, procPath: 'numberOrPrefixed' }),
+    ).toEqual({
+      type: 'object',
+      additionalProperties: {
+        anyOf: [{ type: 'string' }, { type: 'number' }],
+      },
+    });
+  });
+
   it('keeps a string index signature unchanged', async () => {
     const doc = await getDoc();
     expect(requireEnvelopeDataSchema({ doc, procPath: 'byKey' })).toEqual({
