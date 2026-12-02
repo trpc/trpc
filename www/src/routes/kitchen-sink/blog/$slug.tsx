@@ -43,8 +43,9 @@ import { isNotFound, loaderTRPC, type TRPC, useTRPC } from './-trpc.ts';
 
 /**
  * Every query the post's page needs, from the URL alone: a post, its author,
- * and what else the author's team wrote. The loader waits for the post only:
- * each other part of the page shows when its query has loaded.
+ * and what else the author's team wrote. In the browser, the loader waits
+ * for the post only: each other part of the page shows when its query has
+ * loaded. A server render waits for all three before it sends the page.
  */
 function postPageEntries(trpc: TRPC, opts: { readonly slug: string }) {
   // The load waits for the post, and rejects with its error: a post that
