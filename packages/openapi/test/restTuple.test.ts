@@ -55,7 +55,7 @@ describe('generateOpenAPIDocument tuple rest elements', () => {
       }),
     ).toEqual({
       type: 'array',
-      prefixItems: [{ type: 'string' }, { type: 'number' }],
+      prefixItems: [{ type: 'string' }, { type: ['number', 'null'] }],
       items: { type: 'boolean' },
       minItems: 1,
     });

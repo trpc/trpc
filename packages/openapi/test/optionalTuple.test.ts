@@ -46,7 +46,7 @@ describe('generateOpenAPIDocument optional tuple elements', () => {
       }),
     ).toEqual({
       type: 'array',
-      prefixItems: [{ type: 'string' }, { type: 'number' }],
+      prefixItems: [{ type: 'string' }, { type: ['number', 'null'] }],
       items: false,
       minItems: 1,
       maxItems: 2,
@@ -64,7 +64,7 @@ describe('generateOpenAPIDocument optional tuple elements', () => {
       }),
     ).toEqual({
       type: 'array',
-      prefixItems: [{ type: 'string' }, { type: 'number' }],
+      prefixItems: [{ type: ['string', 'null'] }, { type: 'number' }],
       items: false,
       minItems: 2,
       maxItems: 2,
