@@ -1,12 +1,23 @@
 import * as path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import { generateOpenAPIDocument } from '../src/generate';
+import { heyApiServerResource } from './heyApiServer';
 import { memoize } from './memoize';
+import { client } from './routers/restTupleRouter-heyapi/client.gen';
+import { Sdk } from './routers/restTupleRouter-heyapi/sdk.gen';
+import type {
+  LeadingRestResponses,
+  StrictPairResponses,
+} from './routers/restTupleRouter-heyapi/types.gen';
+import { RestTupleRouter } from './routers/restTupleRouter.router';
 import { requireEnvelopeDataSchema } from './types';
 import { validateOpenApi } from './validateOpenApi';
 
 const routersDir = path.resolve(__dirname, 'routers');
-const restTupleRouterPath = path.resolve(routersDir, 'restTupleRouter.ts');
+const restTupleRouterPath = path.resolve(
+  routersDir,
+  'restTupleRouter.router.ts',
+);
 
 describe('generateOpenAPIDocument tuple rest elements', () => {
   const getDoc = memoize(() =>
@@ -73,5 +84,38 @@ describe('generateOpenAPIDocument tuple rest elements', () => {
       minItems: 2,
       maxItems: 2,
     });
+  });
+});
+
+describe('hey-api client for tuple rest elements', () => {
+  it('types a leading rest element as an array of either element', () => {
+    expectTypeOf<LeadingRestResponses[200]['result']['data']>().toEqualTypeOf<
+      Array<string | number>
+    >();
+    expectTypeOf<StrictPairResponses[200]['result']['data']>().toEqualTypeOf<
+      [string, number]
+    >();
+  });
+
+  it('round-trips tuples of any length through the generated client', async () => {
+    await using _server = await heyApiServerResource({
+      router: RestTupleRouter,
+      client,
+    });
+    const sdk = new Sdk({ client });
+
+    expect((await sdk.trailingRest()).data?.result.data).toEqual([
+      'hello',
+      1,
+      2,
+      3,
+    ]);
+    expect((await sdk.optionalThenRest()).data?.result.data).toEqual([
+      'hello',
+      1,
+      true,
+    ]);
+    expect((await sdk.leadingRest()).data?.result.data).toEqual(['a', 'b', 1]);
+    expect((await sdk.strictPair()).data?.result.data).toEqual(['hello', 1]);
   });
 });

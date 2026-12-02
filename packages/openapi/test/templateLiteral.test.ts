@@ -1,14 +1,23 @@
 import * as path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import { generateOpenAPIDocument } from '../src/generate';
+import { heyApiServerResource } from './heyApiServer';
 import { memoize } from './memoize';
+import { client } from './routers/templateLiteralRouter-heyapi/client.gen';
+import { Sdk } from './routers/templateLiteralRouter-heyapi/sdk.gen';
+import type {
+  BrandedResponses,
+  EventNameResponses,
+  UserIdResponses,
+} from './routers/templateLiteralRouter-heyapi/types.gen';
+import { TemplateLiteralRouter } from './routers/templateLiteralRouter.router';
 import { requireEnvelopeDataSchema } from './types';
 import { validateOpenApi } from './validateOpenApi';
 
 const routersDir = path.resolve(__dirname, 'routers');
 const templateLiteralRouterPath = path.resolve(
   routersDir,
-  'templateLiteralRouter.ts',
+  'templateLiteralRouter.router.ts',
 );
 
 describe('generateOpenAPIDocument template literal outputs', () => {
@@ -50,5 +59,31 @@ describe('generateOpenAPIDocument template literal outputs', () => {
     expect(requireEnvelopeDataSchema({ doc, procPath: 'branded' })).toEqual({
       type: 'string',
     });
+  });
+});
+
+describe('hey-api client for template literal outputs', () => {
+  it('types template literal outputs as strings', () => {
+    expectTypeOf<
+      UserIdResponses[200]['result']['data']
+    >().toEqualTypeOf<string>();
+    expectTypeOf<
+      EventNameResponses[200]['result']['data']
+    >().toEqualTypeOf<string>();
+    expectTypeOf<
+      BrandedResponses[200]['result']['data']
+    >().toEqualTypeOf<string>();
+  });
+
+  it('round-trips template literal values through the generated client', async () => {
+    await using _server = await heyApiServerResource({
+      router: TemplateLiteralRouter,
+      client,
+    });
+    const sdk = new Sdk({ client });
+
+    expect((await sdk.userId()).data?.result.data).toBe('user_42');
+    expect((await sdk.eventName()).data?.result.data).toBe('a_x');
+    expect((await sdk.branded()).data?.result.data).toBe('user_42');
   });
 });

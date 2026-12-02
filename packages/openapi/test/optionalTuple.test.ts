@@ -1,14 +1,19 @@
 import * as path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import { generateOpenAPIDocument } from '../src/generate';
+import { heyApiServerResource } from './heyApiServer';
 import { memoize } from './memoize';
+import { client } from './routers/optionalTupleRouter-heyapi/client.gen';
+import { Sdk } from './routers/optionalTupleRouter-heyapi/sdk.gen';
+import type { StrictTripleResponses } from './routers/optionalTupleRouter-heyapi/types.gen';
+import { OptionalTupleRouter } from './routers/optionalTupleRouter.router';
 import { requireEnvelopeDataSchema } from './types';
 import { validateOpenApi } from './validateOpenApi';
 
 const routersDir = path.resolve(__dirname, 'routers');
 const optionalTupleRouterPath = path.resolve(
   routersDir,
-  'optionalTupleRouter.ts',
+  'optionalTupleRouter.router.ts',
 );
 
 describe('generateOpenAPIDocument optional tuple elements', () => {
@@ -73,5 +78,34 @@ describe('generateOpenAPIDocument optional tuple elements', () => {
       minItems: 3,
       maxItems: 3,
     });
+  });
+});
+
+describe('hey-api client for optional tuple elements', () => {
+  it('types a tuple without optional elements as a fixed tuple', () => {
+    expectTypeOf<StrictTripleResponses[200]['result']['data']>().toEqualTypeOf<
+      [string, number, boolean]
+    >();
+  });
+
+  it('round-trips short and full tuples through the generated client', async () => {
+    await using _server = await heyApiServerResource({
+      router: OptionalTupleRouter,
+      client,
+    });
+    const sdk = new Sdk({ client });
+
+    expect((await sdk.pairWithOptionalMeta()).data?.result.data).toEqual([
+      'hello',
+    ]);
+    expect((await sdk.pairWithExplicitUndefined()).data?.result.data).toEqual([
+      'hello',
+      42,
+    ]);
+    expect((await sdk.strictTriple()).data?.result.data).toEqual([
+      'hello',
+      42,
+      true,
+    ]);
   });
 });

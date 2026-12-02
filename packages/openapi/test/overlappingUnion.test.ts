@@ -1,14 +1,24 @@
 import * as path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import { generateOpenAPIDocument } from '../src/generate';
+import { heyApiServerResource } from './heyApiServer';
 import { memoize } from './memoize';
+import { client } from './routers/overlappingUnionRouter-heyapi/client.gen';
+import { Sdk } from './routers/overlappingUnionRouter-heyapi/sdk.gen';
+import type {
+  DeletedAtResponses,
+  LiteralOrNumberResponses,
+  SizeResponses,
+  UpdatedAtResponses,
+} from './routers/overlappingUnionRouter-heyapi/types.gen';
+import { OverlappingUnionRouter } from './routers/overlappingUnionRouter.router';
 import { requireEnvelopeDataSchema } from './types';
 import { validateOpenApi } from './validateOpenApi';
 
 const routersDir = path.resolve(__dirname, 'routers');
 const overlappingUnionRouterPath = path.resolve(
   routersDir,
-  'overlappingUnionRouter.ts',
+  'overlappingUnionRouter.router.ts',
 );
 
 describe('generateOpenAPIDocument overlapping union members', () => {
@@ -58,5 +68,37 @@ describe('generateOpenAPIDocument overlapping union members', () => {
     ).toEqual({
       oneOf: [{ type: 'number' }, { type: 'string', const: 'auto' }],
     });
+  });
+});
+
+describe('hey-api client for overlapping union members', () => {
+  it('types overlapping string members as a plain string', () => {
+    expectTypeOf<
+      UpdatedAtResponses[200]['result']['data']
+    >().toEqualTypeOf<string>();
+    expectTypeOf<DeletedAtResponses[200]['result']['data']>().toEqualTypeOf<
+      string | null
+    >();
+    expectTypeOf<
+      SizeResponses[200]['result']['data']
+    >().toEqualTypeOf<string>();
+    expectTypeOf<
+      LiteralOrNumberResponses[200]['result']['data']
+    >().toEqualTypeOf<number | 'auto'>();
+  });
+
+  it('round-trips each union through the generated client', async () => {
+    await using _server = await heyApiServerResource({
+      router: OverlappingUnionRouter,
+      client,
+    });
+    const sdk = new Sdk({ client });
+
+    const updatedAt = (await sdk.updatedAt()).data?.result.data;
+    expect(updatedAt).toBeTypeOf('string');
+    expect(Number.isNaN(Date.parse(updatedAt!))).toBe(false);
+    expect((await sdk.deletedAt()).data?.result.data).toBeNull();
+    expect((await sdk.size()).data?.result.data).toBe('small');
+    expect((await sdk.literalOrNumber()).data?.result.data).toBe('auto');
   });
 });

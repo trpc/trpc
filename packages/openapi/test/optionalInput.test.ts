@@ -1,8 +1,21 @@
 import * as path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import { generateOpenAPIDocument } from '../src/generate';
 import type { Document } from '../src/types';
+import { heyApiServerResource } from './heyApiServer';
 import { memoize } from './memoize';
+import { client } from './routers/optionalInputRouter-heyapi/client.gen';
+import { Sdk } from './routers/optionalInputRouter-heyapi/sdk.gen';
+import type {
+  NullableData,
+  NullishOutputResponses,
+  OptionalData,
+  OptionalOutputResponses,
+  RequiredData,
+  RequiredOutputResponses,
+  VoidUnionData,
+} from './routers/optionalInputRouter-heyapi/types.gen';
+import { OptionalInputRouter } from './routers/optionalInputRouter.router';
 import {
   getRequestBody,
   requireProperty,
@@ -14,7 +27,7 @@ import { validateOpenApi } from './validateOpenApi';
 const routersDir = path.resolve(__dirname, 'routers');
 const optionalInputRouterPath = path.resolve(
   routersDir,
-  'optionalInputRouter.ts',
+  'optionalInputRouter.router.ts',
 );
 
 const getDoc = memoize(() =>
@@ -99,5 +112,81 @@ describe('generateOpenAPIDocument optional procedure output', () => {
   it('still requires the data of a response whose output is not optional', async () => {
     const doc = await getDoc();
     expect(getResultObject(doc, 'requiredOutput').required).toEqual(['data']);
+  });
+});
+
+describe('hey-api client for optional procedure input and output', () => {
+  it('lets the caller omit the body only when the input accepts undefined', () => {
+    expectTypeOf<undefined>().toExtend<OptionalData['body']>();
+    expectTypeOf<undefined>().toExtend<VoidUnionData['body']>();
+    expectTypeOf<undefined>().not.toExtend<RequiredData['body']>();
+    expectTypeOf<undefined>().not.toExtend<NullableData['body']>();
+    expectTypeOf<null>().toExtend<NullableData['body']>();
+  });
+
+  it('types the data of an optional output as optional', () => {
+    expectTypeOf<OptionalOutputResponses[200]['result']>().toEqualTypeOf<{
+      data?: string;
+    }>();
+    expectTypeOf<NullishOutputResponses[200]['result']>().toEqualTypeOf<{
+      data?: string | null;
+    }>();
+    expectTypeOf<RequiredOutputResponses[200]['result']>().toEqualTypeOf<{
+      data: string;
+    }>();
+  });
+
+  it('round-trips mutations with a body through the generated client', async () => {
+    await using _server = await heyApiServerResource({
+      router: OptionalInputRouter,
+      client,
+    });
+    const sdk = new Sdk({ client });
+
+    expect(
+      (await sdk.optional({ body: { name: 'Ann' } })).data?.result.data,
+    ).toBe('Ann');
+    expect(
+      (await sdk.nullish({ body: { name: 'Ann' } })).data?.result.data,
+    ).toBe('Ann');
+    expect((await sdk.nullable({ body: null })).data?.result.data).toBe(
+      'anonymous',
+    );
+    expect(
+      (await sdk.required({ body: { name: 'Ann' } })).data?.result.data,
+    ).toBe('Ann');
+    expect((await sdk.voidUnion({ body: 'Ann' })).data?.result.data).toBe(
+      'Ann',
+    );
+    expect((await sdk.any({ body: 1 })).data?.result.data).toBe('1');
+    expect((await sdk.unknown({ body: 1 })).data?.result.data).toBe('1');
+  });
+
+  it.fails('round-trips mutations without a body through the generated client (the server answers 415 Missing content-type header)', async () => {
+    await using _server = await heyApiServerResource({
+      router: OptionalInputRouter,
+      client,
+    });
+    const sdk = new Sdk({ client });
+
+    expect((await sdk.optional()).data?.result.data).toBe('anonymous');
+    expect((await sdk.nullish()).data?.result.data).toBe('anonymous');
+    expect((await sdk.voidUnion()).data?.result.data).toBe('anonymous');
+    expect((await sdk.any()).data?.result.data).toBe('undefined');
+    expect((await sdk.unknown()).data?.result.data).toBe('undefined');
+  });
+
+  it('round-trips a response without data through the generated client', async () => {
+    await using _server = await heyApiServerResource({
+      router: OptionalInputRouter,
+      client,
+    });
+    const sdk = new Sdk({ client });
+
+    expect((await sdk.optionalOutput()).data?.result).toStrictEqual({});
+    expect((await sdk.nullishOutput()).data?.result).toStrictEqual({});
+    expect((await sdk.requiredOutput()).data?.result).toStrictEqual({
+      data: 'name',
+    });
   });
 });

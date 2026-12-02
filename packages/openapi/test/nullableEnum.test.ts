@@ -1,7 +1,17 @@
 import * as path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import { generateOpenAPIDocument } from '../src/generate';
+import { heyApiServerResource } from './heyApiServer';
 import { memoize } from './memoize';
+import { client } from './routers/nullableEnumRouter-heyapi/client.gen';
+import { Sdk } from './routers/nullableEnumRouter-heyapi/sdk.gen';
+import type {
+  FilterData,
+  PriorityResponses,
+  RequiredStatusResponses,
+  StatusResponses,
+} from './routers/nullableEnumRouter-heyapi/types.gen';
+import { NullableEnumRouter } from './routers/nullableEnumRouter.router';
 import {
   requireEnvelopeDataSchema,
   requireInputSchema,
@@ -13,7 +23,7 @@ import { validateOpenApi } from './validateOpenApi';
 const routersDir = path.resolve(__dirname, 'routers');
 const nullableEnumRouterPath = path.resolve(
   routersDir,
-  'nullableEnumRouter.ts',
+  'nullableEnumRouter.router.ts',
 );
 
 describe('generateOpenAPIDocument nullable literal unions', () => {
@@ -72,5 +82,45 @@ describe('generateOpenAPIDocument nullable literal unions', () => {
       type: 'string',
       enum: ['active', 'archived'],
     });
+  });
+});
+
+describe('hey-api client for nullable literal unions', () => {
+  it('types a nullable literal union output as the literals or null', () => {
+    expectTypeOf<StatusResponses[200]['result']['data']>().toEqualTypeOf<
+      'active' | 'archived' | null
+    >();
+    expectTypeOf<PriorityResponses[200]['result']['data']>().toEqualTypeOf<
+      1 | 2 | 3 | null
+    >();
+    expectTypeOf<
+      RequiredStatusResponses[200]['result']['data']
+    >().toEqualTypeOf<'active' | 'archived'>();
+  });
+
+  it('types a nullable enum input as the literals or null', () => {
+    expectTypeOf<FilterData['query']['input']['status']>().toEqualTypeOf<
+      'active' | 'archived' | null
+    >();
+  });
+
+  it('round-trips null and literal values through the generated client', async () => {
+    await using _server = await heyApiServerResource({
+      router: NullableEnumRouter,
+      client,
+    });
+    const sdk = new Sdk({ client });
+
+    expect((await sdk.status()).data?.result.data).toBeNull();
+    expect((await sdk.priority()).data?.result.data).toBeNull();
+    expect((await sdk.requiredStatus()).data?.result.data).toBe('active');
+    expect(
+      (await sdk.filter({ query: { input: { status: null } } })).data?.result
+        .data,
+    ).toBeNull();
+    expect(
+      (await sdk.filter({ query: { input: { status: 'archived' } } })).data
+        ?.result.data,
+    ).toBe('archived');
   });
 });

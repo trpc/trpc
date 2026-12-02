@@ -1,14 +1,22 @@
 import * as path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import { generateOpenAPIDocument } from '../src/generate';
+import { heyApiServerResource } from './heyApiServer';
 import { memoize } from './memoize';
+import { client } from './routers/undefinedPropertyRouter-heyapi/client.gen';
+import { Sdk } from './routers/undefinedPropertyRouter-heyapi/sdk.gen';
+import type {
+  UserWithOptionalNickname,
+  UserWithUndefinedNickname,
+} from './routers/undefinedPropertyRouter-heyapi/types.gen';
+import { UndefinedPropertyRouter } from './routers/undefinedPropertyRouter.router';
 import { requireOutputData } from './types';
 import { validateOpenApi } from './validateOpenApi';
 
 const routersDir = path.resolve(__dirname, 'routers');
 const undefinedPropertyRouterPath = path.resolve(
   routersDir,
-  'undefinedPropertyRouter.ts',
+  'undefinedPropertyRouter.router.ts',
 );
 
 describe('generateOpenAPIDocument properties that accept undefined', () => {
@@ -49,5 +57,30 @@ describe('generateOpenAPIDocument properties that accept undefined', () => {
     expect(
       requireOutputData({ doc, procPath: 'userWithUndefinedNickname' }),
     ).toEqual(requireOutputData({ doc, procPath: 'userWithOptionalNickname' }));
+  });
+});
+
+describe('hey-api client for properties that accept undefined', () => {
+  it('types a property that accepts undefined as optional', () => {
+    expectTypeOf<UserWithUndefinedNickname>().toEqualTypeOf<{
+      id: string;
+      nickname?: string;
+    }>();
+    expectTypeOf<UserWithUndefinedNickname>().toEqualTypeOf<UserWithOptionalNickname>();
+  });
+
+  it('round-trips an object without the undefined property through the generated client', async () => {
+    await using _server = await heyApiServerResource({
+      router: UndefinedPropertyRouter,
+      client,
+    });
+    const sdk = new Sdk({ client });
+
+    expect(
+      (await sdk.userWithUndefinedNickname()).data?.result.data,
+    ).toStrictEqual({ id: '1' });
+    expect(
+      (await sdk.userWithOptionalNickname()).data?.result.data,
+    ).toStrictEqual({ id: '1' });
   });
 });
