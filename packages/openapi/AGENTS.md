@@ -4,8 +4,10 @@
 
 - `test/routers/<name>.router.ts` exports `<Name>` (stem, first letter upper case). Codegen skips any other filename.
 - Codegen writes `<name>.openapi.json` and `<name>-heyapi/`. Commit both, never edit them. CI fails if they're stale.
-- One small router per feature: one procedure per case, plus a control case.
-- It's preferable to extend an existing router with new relevant cases rather than create a new one
+- Add cases to the closest existing router, not a new one. Type-conversion fixes go in `edgeCaseRouter` as a sub-router named after the feature, such as `nullableEnum: t.router({...})`.
+- Add a router only if it needs its own `initTRPC` config, as `pathSeparatorRouter` does.
+- Use one procedure per case, plus a control case.
+- Tests can stay in their own `<feature>.test.ts` file and use the shared router.
 
 ## Each test checks three things
 

@@ -67,6 +67,42 @@ type NullableFunction = {
   maybeHook?: (() => void) | null;
 };
 
+type Status = 'active' | 'archived';
+
+// Tuples whose tail elements may be absent at runtime
+type PairWithOptionalMeta = [string, number?];
+type PairWithExplicitUndefined = [string | undefined, number];
+type StrictTriple = [string, number, boolean];
+
+// The `string & {}` member keeps editor autocomplete for the literals
+type Size = 'small' | 'large' | (string & {});
+
+// A rest element repeats after the fixed prefix.
+type TrailingRest = [string, ...number[]];
+// An optional fixed element before a rest stays optional.
+type OptionalThenRest = [string, number?, ...boolean[]];
+// A leading rest cannot be expressed as a position in JSON Schema.
+type LeadingRest = [...string[], number];
+// Control: a tuple without rest keeps its exact length.
+type StrictPair = [string, number];
+
+// Event-name style IDs built from template literal types
+type UserId = `user_${string}`;
+type EventName = `a_${string}` | `b_${number}`;
+
+declare const brand: unique symbol;
+type BrandedUserId = UserId & { readonly [brand]: 'UserId' };
+
+// JSON drops a property set to `undefined`, so these may arrive without `nickname`
+type UserWithUndefinedNickname = {
+  id: string;
+  nickname: string | undefined;
+};
+type UserWithOptionalNickname = {
+  id: string;
+  nickname?: string;
+};
+
 export const EdgeCaseRouter = t.router({
   // --- BigInt type ---
   bigint: t.procedure.query((): WithBigInt => ({
@@ -203,6 +239,111 @@ export const EdgeCaseRouter = t.router({
     id: 'nullable-function',
     hook: null,
   })),
+
+  nullableEnum: t.router({
+    status: t.procedure.query((): Status | null => null),
+
+    priority: t.procedure.query((): 1 | 2 | 3 | null => null),
+
+    requiredStatus: t.procedure.query((): Status => 'active'),
+
+    filter: t.procedure
+      .input(z.object({ status: z.enum(['active', 'archived']).nullable() }))
+      .query(({ input }) => input.status),
+  }),
+
+  optionalInput: t.router({
+    optional: t.procedure
+      .input(z.object({ name: z.string() }).optional())
+      .mutation(({ input }) => input?.name ?? 'anonymous'),
+
+    nullish: t.procedure
+      .input(z.object({ name: z.string() }).nullish())
+      .mutation(({ input }) => input?.name ?? 'anonymous'),
+
+    required: t.procedure
+      .input(z.object({ name: z.string() }))
+      .mutation(({ input }) => input.name),
+
+    nullable: t.procedure
+      .input(z.object({ name: z.string() }).nullable())
+      .mutation(({ input }) => input?.name ?? 'anonymous'),
+
+    voidUnion: t.procedure
+      .input(z.string().or(z.void()))
+      .mutation(({ input }) => input ?? 'anonymous'),
+
+    any: t.procedure.input(z.any()).mutation(({ input }) => String(input)),
+
+    unknown: t.procedure
+      .input(z.unknown())
+      .mutation(({ input }) => String(input)),
+
+    requiredOutput: t.procedure.output(z.string()).query(() => 'name'),
+
+    optionalOutput: t.procedure
+      .output(z.string().optional())
+      .query(() => undefined),
+
+    nullishOutput: t.procedure
+      .output(z.string().nullish())
+      .query(() => undefined),
+  }),
+
+  optionalTuple: t.router({
+    pairWithOptionalMeta: t.procedure.query((): PairWithOptionalMeta => [
+      'hello',
+    ]),
+
+    pairWithExplicitUndefined: t.procedure.query(
+      (): PairWithExplicitUndefined => ['hello', 42],
+    ),
+
+    strictTriple: t.procedure.query((): StrictTriple => ['hello', 42, true]),
+  }),
+
+  overlappingUnion: t.router({
+    updatedAt: t.procedure.query((): Date | string => new Date()),
+
+    deletedAt: t.procedure.query((): Date | string | null => null),
+
+    size: t.procedure.query((): Size => 'small'),
+
+    literalOrNumber: t.procedure.query((): 'auto' | number => 'auto'),
+  }),
+
+  restTuple: t.router({
+    trailingRest: t.procedure.query((): TrailingRest => ['hello', 1, 2, 3]),
+
+    optionalThenRest: t.procedure.query((): OptionalThenRest => [
+      'hello',
+      1,
+      true,
+    ]),
+
+    leadingRest: t.procedure.query((): LeadingRest => ['a', 'b', 1]),
+
+    strictPair: t.procedure.query((): StrictPair => ['hello', 1]),
+  }),
+
+  templateLiteral: t.router({
+    userId: t.procedure.query((): UserId => 'user_42'),
+
+    eventName: t.procedure.query((): EventName => 'a_x'),
+
+    branded: t.procedure.query((): BrandedUserId => 'user_42' as BrandedUserId),
+  }),
+
+  undefinedProperty: t.router({
+    userWithUndefinedNickname: t.procedure.query(
+      (): UserWithUndefinedNickname => ({ id: '1', nickname: undefined }),
+    ),
+    userWithOptionalNickname: t.procedure.query(
+      (): UserWithOptionalNickname => ({
+        id: '1',
+      }),
+    ),
+  }),
 });
 
 export type EdgeCaseRouter = typeof EdgeCaseRouter;
