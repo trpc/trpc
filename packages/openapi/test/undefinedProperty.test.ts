@@ -266,6 +266,23 @@ describe('generateOpenAPIDocument undefined array and tuple elements', () => {
     });
   });
 
+  it('keeps one component when the only undefined element is in a brand', async () => {
+    const doc = await getDoc();
+    // The brand object never reaches the wire, so the schema doesn't change.
+    expect(
+      requireEnvelopeDataSchema({
+        doc,
+        procPath: 'undefinedProperty.brandedOutput',
+      }),
+    ).toEqual({ $ref: '#/components/schemas/BrandedShared' });
+    expect(
+      getRequestBody(doc, 'undefinedProperty.brandedInput')?.content[
+        'application/json'
+      ]?.schema,
+    ).toEqual({ $ref: '#/components/schemas/BrandedShared' });
+    expect(Object.keys(getSchemas(doc))).not.toContain('BrandedShared2');
+  });
+
   it('keeps one component for a shared type without undefined elements', async () => {
     const doc = await getDoc();
     expect(

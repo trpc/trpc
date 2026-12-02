@@ -79,6 +79,10 @@ export type Plain = {
   id: string;
 };
 
+export type BrandedShared = {
+  id: string;
+};
+
 export type DefaultErrorShape = {
   message: string;
   /**
@@ -2275,3 +2279,65 @@ export type UndefinedPropertyOptionalElementInputResponses = {
 };
 
 export type UndefinedPropertyOptionalElementInputResponse = UndefinedPropertyOptionalElementInputResponses[keyof UndefinedPropertyOptionalElementInputResponses];
+
+export type UndefinedPropertyBrandedOutputData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/undefinedProperty.brandedOutput';
+};
+
+export type UndefinedPropertyBrandedOutputErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type UndefinedPropertyBrandedOutputError = UndefinedPropertyBrandedOutputErrors[keyof UndefinedPropertyBrandedOutputErrors];
+
+export type UndefinedPropertyBrandedOutputResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: BrandedShared;
+    };
+  };
+};
+
+export type UndefinedPropertyBrandedOutputResponse = UndefinedPropertyBrandedOutputResponses[keyof UndefinedPropertyBrandedOutputResponses];
+
+export type UndefinedPropertyBrandedInputData = {
+  body: BrandedShared;
+  path?: never;
+  query?: never;
+  url: '/undefinedProperty.brandedInput';
+};
+
+export type UndefinedPropertyBrandedInputErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type UndefinedPropertyBrandedInputError = UndefinedPropertyBrandedInputErrors[keyof UndefinedPropertyBrandedInputErrors];
+
+export type UndefinedPropertyBrandedInputResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: number;
+    };
+  };
+};
+
+export type UndefinedPropertyBrandedInputResponse = UndefinedPropertyBrandedInputResponses[keyof UndefinedPropertyBrandedInputResponses];

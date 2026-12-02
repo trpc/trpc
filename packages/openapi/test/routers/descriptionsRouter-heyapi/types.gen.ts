@@ -217,6 +217,66 @@ export type DirectArrayResponses = {
 
 export type DirectArrayResponse = DirectArrayResponses[keyof DirectArrayResponses];
 
+export type OptionalItemsOutputData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/optionalItemsOutput';
+};
+
+export type OptionalItemsOutputErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: {
+      message: string;
+      /**
+       * A JSON-RPC 2.0 error code tRPC sends, such as `-32004`.
+       */
+      code: -32700 | -32603 | -32600 | -32099 | -32029 | -32028 | -32022 | -32015 | -32013 | -32012 | -32009 | -32008 | -32005 | -32004 | -32003 | -32002 | -32001;
+      data: {
+        code: 'BAD_GATEWAY' | 'BAD_REQUEST' | 'CLIENT_CLOSED_REQUEST' | 'CONFLICT' | 'FORBIDDEN' | 'GATEWAY_TIMEOUT' | 'INTERNAL_SERVER_ERROR' | 'METHOD_NOT_SUPPORTED' | 'NOT_FOUND' | 'NOT_IMPLEMENTED' | 'PARSE_ERROR' | 'PAYLOAD_TOO_LARGE' | 'PAYMENT_REQUIRED' | 'PRECONDITION_FAILED' | 'PRECONDITION_REQUIRED' | 'SERVICE_UNAVAILABLE' | 'TIMEOUT' | 'TOO_MANY_REQUESTS' | 'UNAUTHORIZED' | 'UNPROCESSABLE_CONTENT' | 'UNSUPPORTED_MEDIA_TYPE';
+        httpStatus: number;
+        /**
+         * The path of the procedure that threw.
+         */
+        path?: string;
+        /**
+         * The error's stack trace, only when `isDev` is set.
+         */
+        stack?: string;
+        zodError: Array<{
+          message: string;
+          path: Array<string | number>;
+        }> | null;
+      };
+    };
+  };
+};
+
+export type OptionalItemsOutputError = OptionalItemsOutputErrors[keyof OptionalItemsOutputErrors];
+
+export type OptionalItemsOutputResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: {
+        items: Array<{
+          /**
+           * Item ID
+           */
+          id: string;
+        } | null>;
+      };
+    };
+  };
+};
+
+export type OptionalItemsOutputResponse = OptionalItemsOutputResponses[keyof OptionalItemsOutputResponses];
+
 export type ReferencedChildrenData = {
   body?: never;
   path?: never;

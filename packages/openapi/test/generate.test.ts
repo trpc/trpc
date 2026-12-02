@@ -806,6 +806,29 @@ describe('generateOpenAPIDocument', () => {
       expect(childNameSchema.description).toBe('Child name');
     });
 
+    it('overlays Zod .describe() strings through nullable array items', async () => {
+      const doc = await getDoc();
+      const outputSchema = requireOutputData({
+        doc,
+        procPath: 'optionalItemsOutput',
+      });
+
+      expect(requireProperty(outputSchema, 'items')).toEqual({
+        type: 'array',
+        items: {
+          anyOf: [
+            {
+              type: 'object',
+              properties: { id: { type: 'string', description: 'Item ID' } },
+              required: ['id'],
+              additionalProperties: false,
+            },
+            { type: 'null' },
+          ],
+        },
+      });
+    });
+
     it('wraps referenced property leaf descriptions using allOf in generated output schema', async () => {
       const doc = await getDoc();
       const outputSchema = requireOutputData({

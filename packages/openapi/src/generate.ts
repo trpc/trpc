@@ -232,6 +232,10 @@ function reachesUndefinedElement(
     return false;
   }
   seen.add(type);
+  const unbranded = unwrapBrand(type);
+  if (unbranded !== type) {
+    return reachesUndefinedElement(unbranded, checker, seen);
+  }
   const reaches = (member: Type) =>
     reachesUndefinedElement(member, checker, seen);
   if (type.isUnionType() || type.isIntersectionType()) {

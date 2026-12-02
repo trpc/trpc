@@ -133,6 +133,19 @@ export const descriptionsRouter = t.router({
     .mutation((opts) => opts.input),
 
   /**
+   * Nullable array item descriptions
+   */
+  optionalItemsOutput: t.procedure
+    .output(
+      z.object({
+        items: z.array(
+          z.object({ id: z.string().describe('Item ID') }).optional(),
+        ),
+      }),
+    )
+    .query(() => ({ items: [{ id: '1' }, undefined] })),
+
+  /**
    * Referenced child descriptions
    */
   referencedChildren: t.procedure

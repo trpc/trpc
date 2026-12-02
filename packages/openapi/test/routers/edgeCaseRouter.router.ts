@@ -109,6 +109,8 @@ type Value = string | null | Value[] | undefined;
 type OutputFirst = { items: Array<string | undefined> };
 type InputFirst = { items: Array<string | undefined> };
 type Plain = { id: string };
+type BrandedId = string & { __brand: Array<string | undefined> };
+type BrandedShared = { id: BrandedId };
 
 export const EdgeCaseRouter = t.router({
   // --- BigInt type ---
@@ -406,6 +408,14 @@ export const EdgeCaseRouter = t.router({
     optionalElementInput: t.procedure
       .input(z.array(z.string().optional()))
       .mutation(({ input }) => input.length),
+
+    brandedOutput: t.procedure.query((): BrandedShared => ({
+      id: 'a' as BrandedId,
+    })),
+
+    brandedInput: t.procedure
+      .input(z.custom<BrandedShared>())
+      .mutation(() => 1),
   }),
 });
 
