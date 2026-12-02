@@ -162,19 +162,24 @@ describe('hey-api client for optional procedure input and output', () => {
     expect((await sdk.unknown({ body: 1 })).data?.result.data).toBe('1');
   });
 
-  it.fails('round-trips mutations without a body through the generated client (the server answers 415 Missing content-type header)', async () => {
-    await using _server = await heyApiServerResource({
-      router: OptionalInputRouter,
-      client,
-    });
-    const sdk = new Sdk({ client });
+  it.fails.each([
+    ['optional', 'anonymous'],
+    ['nullish', 'anonymous'],
+    ['voidUnion', 'anonymous'],
+    ['any', 'undefined'],
+    ['unknown', 'undefined'],
+  ] as const)(
+    'round-trips %s without a body through the generated client (the server answers 415 Missing content-type header)',
+    async (procedure, expected) => {
+      await using _server = await heyApiServerResource({
+        router: OptionalInputRouter,
+        client,
+      });
+      const sdk = new Sdk({ client });
 
-    expect((await sdk.optional()).data?.result.data).toBe('anonymous');
-    expect((await sdk.nullish()).data?.result.data).toBe('anonymous');
-    expect((await sdk.voidUnion()).data?.result.data).toBe('anonymous');
-    expect((await sdk.any()).data?.result.data).toBe('undefined');
-    expect((await sdk.unknown()).data?.result.data).toBe('undefined');
-  });
+      expect((await sdk[procedure]()).data?.result.data).toBe(expected);
+    },
+  );
 
   it('round-trips a response without data through the generated client', async () => {
     await using _server = await heyApiServerResource({

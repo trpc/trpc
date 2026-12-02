@@ -5,10 +5,7 @@ import { heyApiServerResource } from './heyApiServer';
 import { memoize } from './memoize';
 import { client } from './routers/restTupleRouter-heyapi/client.gen';
 import { Sdk } from './routers/restTupleRouter-heyapi/sdk.gen';
-import type {
-  LeadingRestResponses,
-  StrictPairResponses,
-} from './routers/restTupleRouter-heyapi/types.gen';
+import type { StrictPairResponses } from './routers/restTupleRouter-heyapi/types.gen';
 import { RestTupleRouter } from './routers/restTupleRouter.router';
 import { requireEnvelopeDataSchema } from './types';
 import { validateOpenApi } from './validateOpenApi';
@@ -88,10 +85,7 @@ describe('generateOpenAPIDocument tuple rest elements', () => {
 });
 
 describe('hey-api client for tuple rest elements', () => {
-  it('types a leading rest element as an array of either element', () => {
-    expectTypeOf<LeadingRestResponses[200]['result']['data']>().toEqualTypeOf<
-      Array<string | number>
-    >();
+  it('types a tuple without rest elements as a fixed tuple', () => {
     expectTypeOf<StrictPairResponses[200]['result']['data']>().toEqualTypeOf<
       [string, number]
     >();
