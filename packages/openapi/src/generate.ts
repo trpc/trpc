@@ -865,20 +865,36 @@ function convertTupleType(
   };
 }
 
+/**
+ * The value type of the object's index signature. JSON keys are strings, so a
+ * `number` key (`Record<number, T>`) or a template literal key such as
+ * `user_${string}` adds keys just like a `string` one. Symbol keys are never
+ * serialised. When there are several non-string index signatures, the first
+ * one wins.
+ */
+function getIndexValueType(type: Type): Type | undefined {
+  return (
+    type.getStringIndexType() ??
+    type
+      .getIndexInfos()
+      .find((info) => !hasFlag(info.keyType, TypeFlags.ESSymbolLike))?.valueType
+  );
+}
+
 function convertPlainObject(
   type: Type,
   ctx: SchemaCtx,
   depth: number,
 ): SchemaObject {
   const { checker } = ctx;
-  const stringIndexType = type.getStringIndexType();
+  const indexValueType = getIndexValueType(type);
   const typeProps = type.getProperties();
 
   // Pure index-signature Record type (no named props)
-  if (typeProps.length === 0 && stringIndexType) {
+  if (typeProps.length === 0 && indexValueType) {
     return {
       type: 'object',
-      additionalProperties: typeToJsonSchema(stringIndexType, ctx, depth + 1),
+      additionalProperties: typeToJsonSchema(indexValueType, ctx, depth + 1),
     };
   }
 
@@ -935,9 +951,9 @@ function convertPlainObject(
   if (required.length > 0) {
     result.required = required;
   }
-  if (stringIndexType) {
+  if (indexValueType) {
     result.additionalProperties = typeToJsonSchema(
-      stringIndexType,
+      indexValueType,
       ctx,
       depth + 1,
     );
