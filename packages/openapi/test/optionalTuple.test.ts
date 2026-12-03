@@ -5,9 +5,13 @@ import { heyApiServerResource } from './heyApiServer';
 import { memoize } from './memoize';
 import { client } from './routers/edgeCaseRouter-heyapi/client.gen';
 import { Sdk } from './routers/edgeCaseRouter-heyapi/sdk.gen';
-import type { OptionalTupleStrictTripleResponses } from './routers/edgeCaseRouter-heyapi/types.gen';
+import type {
+  OptionalTuplePairWithExplicitUndefinedResponses,
+  OptionalTupleStrictTripleResponses,
+} from './routers/edgeCaseRouter-heyapi/types.gen';
 import { EdgeCaseRouter } from './routers/edgeCaseRouter.router';
 import { requireEnvelopeDataSchema } from './types';
+import { validateOpenApi } from './validateOpenApi';
 
 const routersDir = path.resolve(__dirname, 'routers');
 const optionalTupleRouterPath = path.resolve(
@@ -23,6 +27,13 @@ describe('generateOpenAPIDocument optional tuple elements', () => {
       version: '1.0.0',
     }),
   );
+
+  it('produces a valid OpenAPI document', async () => {
+    const doc = await getDoc();
+    const problems = await validateOpenApi(JSON.stringify(doc, null, 2));
+
+    expect(JSON.stringify(problems, null, 2)).toEqual('[]');
+  });
 
   it('only requires the elements before the first optional one', async () => {
     const doc = await getDoc();
@@ -86,6 +97,9 @@ describe('hey-api client for optional tuple elements', () => {
     expectTypeOf<
       OptionalTupleStrictTripleResponses[200]['result']['data']
     >().toEqualTypeOf<[string, number, boolean]>();
+    expectTypeOf<
+      OptionalTuplePairWithExplicitUndefinedResponses[200]['result']['data']
+    >().toEqualTypeOf<[string, number]>();
   });
 
   it('round-trips short and full tuples through the generated client', async () => {

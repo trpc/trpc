@@ -11,6 +11,7 @@ import type {
 } from './routers/edgeCaseRouter-heyapi/types.gen';
 import { EdgeCaseRouter } from './routers/edgeCaseRouter.router';
 import { requireOutputData } from './types';
+import { validateOpenApi } from './validateOpenApi';
 
 const routersDir = path.resolve(__dirname, 'routers');
 const undefinedPropertyRouterPath = path.resolve(
@@ -26,6 +27,13 @@ describe('generateOpenAPIDocument properties that accept undefined', () => {
       version: '1.0.0',
     }),
   );
+
+  it('produces a valid OpenAPI document', async () => {
+    const doc = await getDoc();
+    const problems = await validateOpenApi(JSON.stringify(doc, null, 2));
+
+    expect(JSON.stringify(problems, null, 2)).toEqual('[]');
+  });
 
   it('does not require a property whose type includes undefined', async () => {
     const doc = await getDoc();

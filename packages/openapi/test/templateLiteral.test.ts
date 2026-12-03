@@ -12,6 +12,7 @@ import type {
 } from './routers/edgeCaseRouter-heyapi/types.gen';
 import { EdgeCaseRouter } from './routers/edgeCaseRouter.router';
 import { requireEnvelopeDataSchema } from './types';
+import { validateOpenApi } from './validateOpenApi';
 
 const routersDir = path.resolve(__dirname, 'routers');
 const templateLiteralRouterPath = path.resolve(
@@ -27,6 +28,13 @@ describe('generateOpenAPIDocument template literal outputs', () => {
       version: '1.0.0',
     }),
   );
+
+  it('produces a valid OpenAPI document', async () => {
+    const doc = await getDoc();
+    const problems = await validateOpenApi(JSON.stringify(doc, null, 2));
+
+    expect(JSON.stringify(problems, null, 2)).toEqual('[]');
+  });
 
   it('documents a template literal output as a string in result.data', async () => {
     const doc = await getDoc();

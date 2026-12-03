@@ -8,6 +8,7 @@ import { Sdk } from './routers/edgeCaseRouter-heyapi/sdk.gen';
 import type { RestTupleStrictPairResponses } from './routers/edgeCaseRouter-heyapi/types.gen';
 import { EdgeCaseRouter } from './routers/edgeCaseRouter.router';
 import { requireEnvelopeDataSchema } from './types';
+import { validateOpenApi } from './validateOpenApi';
 
 const routersDir = path.resolve(__dirname, 'routers');
 const restTupleRouterPath = path.resolve(
@@ -23,6 +24,13 @@ describe('generateOpenAPIDocument tuple rest elements', () => {
       version: '1.0.0',
     }),
   );
+
+  it('produces a valid OpenAPI document', async () => {
+    const doc = await getDoc();
+    const problems = await validateOpenApi(JSON.stringify(doc, null, 2));
+
+    expect(JSON.stringify(problems, null, 2)).toEqual('[]');
+  });
 
   it('turns a trailing rest element into repeated items without a length cap', async () => {
     const doc = await getDoc();

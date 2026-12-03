@@ -18,6 +18,7 @@ import {
   requireProperty,
   requireSchemaObject,
 } from './types';
+import { validateOpenApi } from './validateOpenApi';
 
 const routersDir = path.resolve(__dirname, 'routers');
 const nullableEnumRouterPath = path.resolve(
@@ -33,6 +34,13 @@ describe('generateOpenAPIDocument nullable literal unions', () => {
       version: '1.0.0',
     }),
   );
+
+  it('produces a valid OpenAPI document', async () => {
+    const doc = await getDoc();
+    const problems = await validateOpenApi(JSON.stringify(doc, null, 2));
+
+    expect(JSON.stringify(problems, null, 2)).toEqual('[]');
+  });
 
   it('lists null in the enum of a nullable string literal union', async () => {
     const doc = await getDoc();

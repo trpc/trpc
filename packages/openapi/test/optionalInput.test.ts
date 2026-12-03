@@ -1,7 +1,7 @@
 import * as path from 'node:path';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { generateOpenAPIDocument } from '../src/generate';
-import type { Document } from '../src/types';
+import type { Document, SchemaObject } from '../src/types';
 import { heyApiServerResource } from './heyApiServer';
 import { memoize } from './memoize';
 import { client } from './routers/edgeCaseRouter-heyapi/client.gen';
@@ -22,6 +22,7 @@ import {
   requireResponseSchema,
   requireSchemaObject,
 } from './types';
+import { validateOpenApi } from './validateOpenApi';
 
 const routersDir = path.resolve(__dirname, 'routers');
 const optionalInputRouterPath = path.resolve(
@@ -37,6 +38,17 @@ const getDoc = memoize(() =>
   }),
 );
 
+const nameObject = {
+  type: 'object',
+  properties: { name: { type: 'string' } },
+  required: ['name'],
+  additionalProperties: false,
+};
+
+function jsonBody(required: boolean, schema: SchemaObject) {
+  return { required, content: { 'application/json': { schema } } };
+}
+
 function getResultObject(doc: Document, procPath: string) {
   const envelope = requireSchemaObject(
     requireResponseSchema({ doc, procPath }),
@@ -46,46 +58,67 @@ function getResultObject(doc: Document, procPath: string) {
 }
 
 describe('generateOpenAPIDocument optional procedure input', () => {
+  it('produces a valid OpenAPI document', async () => {
+    const doc = await getDoc();
+    const problems = await validateOpenApi(JSON.stringify(doc, null, 2));
+
+    expect(JSON.stringify(problems, null, 2)).toEqual('[]');
+  });
+
   it('does not require the body of a mutation whose input is optional', async () => {
     const doc = await getDoc();
     // A client may omit the input; it then sends no body at all.
-    expect(getRequestBody(doc, 'optionalInput.optional')?.required).toBe(false);
+    expect(getRequestBody(doc, 'optionalInput.optional')).toEqual(
+      jsonBody(false, nameObject),
+    );
   });
 
   it('does not require the body of a mutation whose input is nullish', async () => {
     const doc = await getDoc();
-    expect(getRequestBody(doc, 'optionalInput.nullish')?.required).toBe(false);
+    expect(getRequestBody(doc, 'optionalInput.nullish')).toEqual(
+      jsonBody(false, { oneOf: [nameObject, { type: 'null' }] }),
+    );
   });
 
   it('does not require the body of a mutation whose input is any', async () => {
     const doc = await getDoc();
     // `any` accepts `undefined` without an explicit `undefined` union member.
-    expect(getRequestBody(doc, 'optionalInput.any')?.required).toBe(false);
+    expect(getRequestBody(doc, 'optionalInput.any')).toEqual(
+      jsonBody(false, { $ref: '#/components/schemas/OptionalInputAnyInput' }),
+    );
   });
 
   it('does not require the body of a mutation whose input is unknown', async () => {
     const doc = await getDoc();
     // `unknown` accepts `undefined` without an explicit `undefined` union member.
-    expect(getRequestBody(doc, 'optionalInput.unknown')?.required).toBe(false);
+    expect(getRequestBody(doc, 'optionalInput.unknown')).toEqual(
+      jsonBody(false, {
+        $ref: '#/components/schemas/OptionalInputUnknownInput',
+      }),
+    );
   });
 
   it('still requires the body of a mutation whose input is not optional', async () => {
     const doc = await getDoc();
-    expect(getRequestBody(doc, 'optionalInput.required')?.required).toBe(true);
+    expect(getRequestBody(doc, 'optionalInput.required')).toEqual(
+      jsonBody(true, nameObject),
+    );
   });
 
   it('does not require the body of a mutation whose input is a union with void', async () => {
     const doc = await getDoc();
     // `void` is `undefined` as far as the wire is concerned.
-    expect(getRequestBody(doc, 'optionalInput.voidUnion')?.required).toBe(
-      false,
+    expect(getRequestBody(doc, 'optionalInput.voidUnion')).toEqual(
+      jsonBody(false, { type: 'string' }),
     );
   });
 
   it('still requires the body of a mutation whose input only accepts null', async () => {
     const doc = await getDoc();
     // `null` is sent as a body, so only `undefined` can make the input optional.
-    expect(getRequestBody(doc, 'optionalInput.nullable')?.required).toBe(true);
+    expect(getRequestBody(doc, 'optionalInput.nullable')).toEqual(
+      jsonBody(true, { oneOf: [nameObject, { type: 'null' }] }),
+    );
   });
 });
 
@@ -94,23 +127,27 @@ describe('generateOpenAPIDocument optional procedure output', () => {
     const doc = await getDoc();
     // JSON drops a property set to `undefined`, so a procedure that returns
     // nothing answers `{ "result": {} }`.
-    expect(
-      getResultObject(doc, 'optionalInput.optionalOutput').required,
-    ).toBeUndefined();
+    expect(getResultObject(doc, 'optionalInput.optionalOutput')).toEqual({
+      type: 'object',
+      properties: { data: { type: 'string' } },
+    });
   });
 
   it('does not require the data of a response whose output is nullish', async () => {
     const doc = await getDoc();
-    expect(
-      getResultObject(doc, 'optionalInput.nullishOutput').required,
-    ).toBeUndefined();
+    expect(getResultObject(doc, 'optionalInput.nullishOutput')).toEqual({
+      type: 'object',
+      properties: { data: { type: ['string', 'null'] } },
+    });
   });
 
   it('still requires the data of a response whose output is not optional', async () => {
     const doc = await getDoc();
-    expect(
-      getResultObject(doc, 'optionalInput.requiredOutput').required,
-    ).toEqual(['data']);
+    expect(getResultObject(doc, 'optionalInput.requiredOutput')).toEqual({
+      type: 'object',
+      properties: { data: { type: 'string' } },
+      required: ['data'],
+    });
   });
 });
 
