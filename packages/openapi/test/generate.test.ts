@@ -10,6 +10,7 @@ import {
   createTRPCHeyApiClientConfig,
 } from '../src/heyapi';
 import type { Document } from '../src/types';
+import { heyApiServerResource } from './heyApiServer';
 import { memoize } from './memoize';
 import { client as heyapiClient } from './routers/appRouter-heyapi/client.gen';
 import { Sdk as HeyapiSdk } from './routers/appRouter-heyapi/sdk.gen';
@@ -23,6 +24,10 @@ import type {
   UserProfile as HeyApiUserProfile,
 } from './routers/appRouter-heyapi/types.gen';
 import { AppRouter } from './routers/appRouter.router';
+import { client as pathSeparatorClient } from './routers/pathSeparatorRouter-heyapi/client.gen';
+import { Sdk as PathSeparatorSdk } from './routers/pathSeparatorRouter-heyapi/sdk.gen';
+import type { PostByIdData } from './routers/pathSeparatorRouter-heyapi/types.gen';
+import { PathSeparatorRouter } from './routers/pathSeparatorRouter.router';
 import { client as superjsonClient } from './routers/superjsonRouter-heyapi/client.gen';
 import { Sdk as SuperjsonSdk } from './routers/superjsonRouter-heyapi/sdk.gen';
 import { SuperjsonRouter } from './routers/superjsonRouter.router';
@@ -415,10 +420,25 @@ describe('generateOpenAPIDocument', () => {
 
     it("reads the router's separator when the option is omitted", async () => {
       const doc = await generateOpenAPIDocument(
-        path.resolve(routersDir, 'pathSeparatorRouter.ts'),
+        path.resolve(routersDir, 'pathSeparatorRouter.router.ts'),
+        { exportName: 'PathSeparatorRouter' },
       );
 
       expect(Object.keys(doc.paths ?? {})).toEqual(['/post~byId']);
+    });
+
+    it('generates a client that calls the separated path', async () => {
+      expectTypeOf<PostByIdData['url']>().toEqualTypeOf<'/post~byId'>();
+
+      await using _server = await heyApiServerResource({
+        router: PathSeparatorRouter,
+        client: pathSeparatorClient,
+      });
+      const sdk = new PathSeparatorSdk({ client: pathSeparatorClient });
+
+      const result = await sdk.post.byId({ query: { input: { id: 1 } } });
+
+      expect(result.data?.result.data).toEqual({ id: 1 });
     });
   });
 

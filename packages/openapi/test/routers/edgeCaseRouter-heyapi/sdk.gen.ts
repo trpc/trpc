@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AsyncReturnData, AsyncReturnErrors, AsyncReturnResponses, BigintData, BigintErrors, BigintResponses, BinaryData, BinaryErrors, BinaryResponses, BoolNullableData, BoolNullableErrors, BoolNullableResponses, BoolUnionData, BoolUnionErrors, BoolUnionResponses, ComplexNullableData, ComplexNullableErrors, ComplexNullableResponses, ConflictingIntersectionData, ConflictingIntersectionErrors, ConflictingIntersectionResponses, DisjointIntersectionData, DisjointIntersectionErrors, DisjointIntersectionResponses, FunctionUnionData, FunctionUnionErrors, FunctionUnionResponses, Level1Level2Level3DeepData, Level1Level2Level3DeepErrors, Level1Level2Level3DeepResponses, LiteralComputedKeyData, LiteralComputedKeyErrors, LiteralComputedKeyResponses, NeverFieldData, NeverFieldErrors, NeverFieldResponses, NoInputMutationData, NoInputMutationErrors, NoInputMutationResponses, NullableFunctionData, NullableFunctionErrors, NullableFunctionResponses, NullableObjectData, NullableObjectErrors, NullableObjectResponses, NullOnlyData, NullOnlyErrors, NullOnlyResponses, OnlyFunctionsData, OnlyFunctionsErrors, OnlyFunctionsResponses, SimpleQueryData, SimpleQueryErrors, SimpleQueryResponses, StandardFunctionInterfacesData, StandardFunctionInterfacesErrors, StandardFunctionInterfacesResponses, TopLevelFunctionData, TopLevelFunctionErrors, TopLevelFunctionResponses, UndefinedInputData, UndefinedInputErrors, UndefinedInputResponses, VoidExplicitData, VoidExplicitErrors, VoidExplicitResponses, VoidInputData, VoidInputErrors, VoidInputResponses, WithFunctionsData, WithFunctionsErrors, WithFunctionsResponses } from './types.gen';
+import type { AsyncReturnData, AsyncReturnErrors, AsyncReturnResponses, BigintData, BigintErrors, BigintResponses, BinaryData, BinaryErrors, BinaryResponses, BoolNullableData, BoolNullableErrors, BoolNullableResponses, BoolUnionData, BoolUnionErrors, BoolUnionResponses, ComplexNullableData, ComplexNullableErrors, ComplexNullableResponses, ConflictingIntersectionData, ConflictingIntersectionErrors, ConflictingIntersectionResponses, DisjointIntersectionData, DisjointIntersectionErrors, DisjointIntersectionResponses, FunctionUnionData, FunctionUnionErrors, FunctionUnionResponses, Level1Level2Level3DeepData, Level1Level2Level3DeepErrors, Level1Level2Level3DeepResponses, LiteralComputedKeyData, LiteralComputedKeyErrors, LiteralComputedKeyResponses, NeverFieldData, NeverFieldErrors, NeverFieldResponses, NoInputMutationData, NoInputMutationErrors, NoInputMutationResponses, NullableEnumFilterData, NullableEnumFilterErrors, NullableEnumFilterResponses, NullableEnumPriorityData, NullableEnumPriorityErrors, NullableEnumPriorityResponses, NullableEnumRequiredStatusData, NullableEnumRequiredStatusErrors, NullableEnumRequiredStatusResponses, NullableEnumStatusData, NullableEnumStatusErrors, NullableEnumStatusResponses, NullableFunctionData, NullableFunctionErrors, NullableFunctionResponses, NullableObjectData, NullableObjectErrors, NullableObjectResponses, NullOnlyData, NullOnlyErrors, NullOnlyResponses, OnlyFunctionsData, OnlyFunctionsErrors, OnlyFunctionsResponses, OptionalInputAnyData, OptionalInputAnyErrors, OptionalInputAnyResponses, OptionalInputNullableData, OptionalInputNullableErrors, OptionalInputNullableResponses, OptionalInputNullishData, OptionalInputNullishErrors, OptionalInputNullishOutputData, OptionalInputNullishOutputErrors, OptionalInputNullishOutputResponses, OptionalInputNullishResponses, OptionalInputOptionalData, OptionalInputOptionalErrors, OptionalInputOptionalOutputData, OptionalInputOptionalOutputErrors, OptionalInputOptionalOutputResponses, OptionalInputOptionalResponses, OptionalInputRequiredData, OptionalInputRequiredErrors, OptionalInputRequiredOutputData, OptionalInputRequiredOutputErrors, OptionalInputRequiredOutputResponses, OptionalInputRequiredResponses, OptionalInputUnknownData, OptionalInputUnknownErrors, OptionalInputUnknownResponses, OptionalInputVoidUnionData, OptionalInputVoidUnionErrors, OptionalInputVoidUnionResponses, OptionalTuplePairWithExplicitUndefinedData, OptionalTuplePairWithExplicitUndefinedErrors, OptionalTuplePairWithExplicitUndefinedResponses, OptionalTuplePairWithOptionalMetaData, OptionalTuplePairWithOptionalMetaErrors, OptionalTuplePairWithOptionalMetaResponses, OptionalTupleStrictTripleData, OptionalTupleStrictTripleErrors, OptionalTupleStrictTripleResponses, OverlappingUnionDeletedAtData, OverlappingUnionDeletedAtErrors, OverlappingUnionDeletedAtResponses, OverlappingUnionLiteralOrNumberData, OverlappingUnionLiteralOrNumberErrors, OverlappingUnionLiteralOrNumberResponses, OverlappingUnionSizeData, OverlappingUnionSizeErrors, OverlappingUnionSizeResponses, OverlappingUnionUpdatedAtData, OverlappingUnionUpdatedAtErrors, OverlappingUnionUpdatedAtResponses, RestTupleLeadingRestData, RestTupleLeadingRestErrors, RestTupleLeadingRestResponses, RestTupleOptionalThenRestData, RestTupleOptionalThenRestErrors, RestTupleOptionalThenRestResponses, RestTupleStrictPairData, RestTupleStrictPairErrors, RestTupleStrictPairResponses, RestTupleTrailingRestData, RestTupleTrailingRestErrors, RestTupleTrailingRestResponses, SimpleQueryData, SimpleQueryErrors, SimpleQueryResponses, StandardFunctionInterfacesData, StandardFunctionInterfacesErrors, StandardFunctionInterfacesResponses, TemplateLiteralBrandedData, TemplateLiteralBrandedErrors, TemplateLiteralBrandedResponses, TemplateLiteralEventNameData, TemplateLiteralEventNameErrors, TemplateLiteralEventNameResponses, TemplateLiteralUserIdData, TemplateLiteralUserIdErrors, TemplateLiteralUserIdResponses, TopLevelFunctionData, TopLevelFunctionErrors, TopLevelFunctionResponses, UndefinedInputData, UndefinedInputErrors, UndefinedInputResponses, UndefinedPropertyUserWithOptionalNicknameData, UndefinedPropertyUserWithOptionalNicknameErrors, UndefinedPropertyUserWithOptionalNicknameResponses, UndefinedPropertyUserWithUndefinedNicknameData, UndefinedPropertyUserWithUndefinedNicknameErrors, UndefinedPropertyUserWithUndefinedNicknameResponses, VoidExplicitData, VoidExplicitErrors, VoidExplicitResponses, VoidInputData, VoidInputErrors, VoidInputResponses, WithFunctionsData, WithFunctionsErrors, WithFunctionsResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
   /**
@@ -63,6 +63,189 @@ export class Level1 extends HeyApiClient {
   private _level2?: Level2;
   get level2(): Level2 {
     return this._level2 ??= new Level2({ client: this.client });
+  }
+}
+
+export class NullableEnum extends HeyApiClient {
+  public status<ThrowOnError extends boolean = false>(options?: Options<NullableEnumStatusData, ThrowOnError>): RequestResult<NullableEnumStatusResponses, NullableEnumStatusErrors, ThrowOnError> {
+    return (options?.client ?? this.client).get<NullableEnumStatusResponses, NullableEnumStatusErrors, ThrowOnError>({ url: '/nullableEnum.status', ...options });
+  }
+
+  public priority<ThrowOnError extends boolean = false>(options?: Options<NullableEnumPriorityData, ThrowOnError>): RequestResult<NullableEnumPriorityResponses, NullableEnumPriorityErrors, ThrowOnError> {
+    return (options?.client ?? this.client).get<NullableEnumPriorityResponses, NullableEnumPriorityErrors, ThrowOnError>({ url: '/nullableEnum.priority', ...options });
+  }
+
+  public requiredStatus<ThrowOnError extends boolean = false>(options?: Options<NullableEnumRequiredStatusData, ThrowOnError>): RequestResult<NullableEnumRequiredStatusResponses, NullableEnumRequiredStatusErrors, ThrowOnError> {
+    return (options?.client ?? this.client).get<NullableEnumRequiredStatusResponses, NullableEnumRequiredStatusErrors, ThrowOnError>({ url: '/nullableEnum.requiredStatus', ...options });
+  }
+
+  public filter<ThrowOnError extends boolean = false>(options: Options<NullableEnumFilterData, ThrowOnError>): RequestResult<NullableEnumFilterResponses, NullableEnumFilterErrors, ThrowOnError> {
+    return (options.client ?? this.client).get<NullableEnumFilterResponses, NullableEnumFilterErrors, ThrowOnError>({ url: '/nullableEnum.filter', ...options });
+  }
+}
+
+export class OptionalInput extends HeyApiClient {
+  public optional<ThrowOnError extends boolean = false>(options?: Options<OptionalInputOptionalData, ThrowOnError>): RequestResult<OptionalInputOptionalResponses, OptionalInputOptionalErrors, ThrowOnError> {
+    return (options?.client ?? this.client).post<OptionalInputOptionalResponses, OptionalInputOptionalErrors, ThrowOnError>({
+      url: '/optionalInput.optional',
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...options?.headers
+      }
+    });
+  }
+
+  public nullish<ThrowOnError extends boolean = false>(options?: Options<OptionalInputNullishData, ThrowOnError>): RequestResult<OptionalInputNullishResponses, OptionalInputNullishErrors, ThrowOnError> {
+    return (options?.client ?? this.client).post<OptionalInputNullishResponses, OptionalInputNullishErrors, ThrowOnError>({
+      url: '/optionalInput.nullish',
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...options?.headers
+      }
+    });
+  }
+
+  public required<ThrowOnError extends boolean = false>(options: Options<OptionalInputRequiredData, ThrowOnError>): RequestResult<OptionalInputRequiredResponses, OptionalInputRequiredErrors, ThrowOnError> {
+    return (options.client ?? this.client).post<OptionalInputRequiredResponses, OptionalInputRequiredErrors, ThrowOnError>({
+      url: '/optionalInput.required',
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+      }
+    });
+  }
+
+  public nullable<ThrowOnError extends boolean = false>(options: Options<OptionalInputNullableData, ThrowOnError>): RequestResult<OptionalInputNullableResponses, OptionalInputNullableErrors, ThrowOnError> {
+    return (options.client ?? this.client).post<OptionalInputNullableResponses, OptionalInputNullableErrors, ThrowOnError>({
+      url: '/optionalInput.nullable',
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+      }
+    });
+  }
+
+  public voidUnion<ThrowOnError extends boolean = false>(options?: Options<OptionalInputVoidUnionData, ThrowOnError>): RequestResult<OptionalInputVoidUnionResponses, OptionalInputVoidUnionErrors, ThrowOnError> {
+    return (options?.client ?? this.client).post<OptionalInputVoidUnionResponses, OptionalInputVoidUnionErrors, ThrowOnError>({
+      url: '/optionalInput.voidUnion',
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...options?.headers
+      }
+    });
+  }
+
+  public any<ThrowOnError extends boolean = false>(options?: Options<OptionalInputAnyData, ThrowOnError>): RequestResult<OptionalInputAnyResponses, OptionalInputAnyErrors, ThrowOnError> {
+    return (options?.client ?? this.client).post<OptionalInputAnyResponses, OptionalInputAnyErrors, ThrowOnError>({
+      url: '/optionalInput.any',
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...options?.headers
+      }
+    });
+  }
+
+  public unknown<ThrowOnError extends boolean = false>(options?: Options<OptionalInputUnknownData, ThrowOnError>): RequestResult<OptionalInputUnknownResponses, OptionalInputUnknownErrors, ThrowOnError> {
+    return (options?.client ?? this.client).post<OptionalInputUnknownResponses, OptionalInputUnknownErrors, ThrowOnError>({
+      url: '/optionalInput.unknown',
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...options?.headers
+      }
+    });
+  }
+
+  public requiredOutput<ThrowOnError extends boolean = false>(options?: Options<OptionalInputRequiredOutputData, ThrowOnError>): RequestResult<OptionalInputRequiredOutputResponses, OptionalInputRequiredOutputErrors, ThrowOnError> {
+    return (options?.client ?? this.client).get<OptionalInputRequiredOutputResponses, OptionalInputRequiredOutputErrors, ThrowOnError>({ url: '/optionalInput.requiredOutput', ...options });
+  }
+
+  public optionalOutput<ThrowOnError extends boolean = false>(options?: Options<OptionalInputOptionalOutputData, ThrowOnError>): RequestResult<OptionalInputOptionalOutputResponses, OptionalInputOptionalOutputErrors, ThrowOnError> {
+    return (options?.client ?? this.client).get<OptionalInputOptionalOutputResponses, OptionalInputOptionalOutputErrors, ThrowOnError>({ url: '/optionalInput.optionalOutput', ...options });
+  }
+
+  public nullishOutput<ThrowOnError extends boolean = false>(options?: Options<OptionalInputNullishOutputData, ThrowOnError>): RequestResult<OptionalInputNullishOutputResponses, OptionalInputNullishOutputErrors, ThrowOnError> {
+    return (options?.client ?? this.client).get<OptionalInputNullishOutputResponses, OptionalInputNullishOutputErrors, ThrowOnError>({ url: '/optionalInput.nullishOutput', ...options });
+  }
+}
+
+export class OptionalTuple extends HeyApiClient {
+  public pairWithOptionalMeta<ThrowOnError extends boolean = false>(options?: Options<OptionalTuplePairWithOptionalMetaData, ThrowOnError>): RequestResult<OptionalTuplePairWithOptionalMetaResponses, OptionalTuplePairWithOptionalMetaErrors, ThrowOnError> {
+    return (options?.client ?? this.client).get<OptionalTuplePairWithOptionalMetaResponses, OptionalTuplePairWithOptionalMetaErrors, ThrowOnError>({ url: '/optionalTuple.pairWithOptionalMeta', ...options });
+  }
+
+  public pairWithExplicitUndefined<ThrowOnError extends boolean = false>(options?: Options<OptionalTuplePairWithExplicitUndefinedData, ThrowOnError>): RequestResult<OptionalTuplePairWithExplicitUndefinedResponses, OptionalTuplePairWithExplicitUndefinedErrors, ThrowOnError> {
+    return (options?.client ?? this.client).get<OptionalTuplePairWithExplicitUndefinedResponses, OptionalTuplePairWithExplicitUndefinedErrors, ThrowOnError>({ url: '/optionalTuple.pairWithExplicitUndefined', ...options });
+  }
+
+  public strictTriple<ThrowOnError extends boolean = false>(options?: Options<OptionalTupleStrictTripleData, ThrowOnError>): RequestResult<OptionalTupleStrictTripleResponses, OptionalTupleStrictTripleErrors, ThrowOnError> {
+    return (options?.client ?? this.client).get<OptionalTupleStrictTripleResponses, OptionalTupleStrictTripleErrors, ThrowOnError>({ url: '/optionalTuple.strictTriple', ...options });
+  }
+}
+
+export class OverlappingUnion extends HeyApiClient {
+  public updatedAt<ThrowOnError extends boolean = false>(options?: Options<OverlappingUnionUpdatedAtData, ThrowOnError>): RequestResult<OverlappingUnionUpdatedAtResponses, OverlappingUnionUpdatedAtErrors, ThrowOnError> {
+    return (options?.client ?? this.client).get<OverlappingUnionUpdatedAtResponses, OverlappingUnionUpdatedAtErrors, ThrowOnError>({ url: '/overlappingUnion.updatedAt', ...options });
+  }
+
+  public deletedAt<ThrowOnError extends boolean = false>(options?: Options<OverlappingUnionDeletedAtData, ThrowOnError>): RequestResult<OverlappingUnionDeletedAtResponses, OverlappingUnionDeletedAtErrors, ThrowOnError> {
+    return (options?.client ?? this.client).get<OverlappingUnionDeletedAtResponses, OverlappingUnionDeletedAtErrors, ThrowOnError>({ url: '/overlappingUnion.deletedAt', ...options });
+  }
+
+  public size<ThrowOnError extends boolean = false>(options?: Options<OverlappingUnionSizeData, ThrowOnError>): RequestResult<OverlappingUnionSizeResponses, OverlappingUnionSizeErrors, ThrowOnError> {
+    return (options?.client ?? this.client).get<OverlappingUnionSizeResponses, OverlappingUnionSizeErrors, ThrowOnError>({ url: '/overlappingUnion.size', ...options });
+  }
+
+  public literalOrNumber<ThrowOnError extends boolean = false>(options?: Options<OverlappingUnionLiteralOrNumberData, ThrowOnError>): RequestResult<OverlappingUnionLiteralOrNumberResponses, OverlappingUnionLiteralOrNumberErrors, ThrowOnError> {
+    return (options?.client ?? this.client).get<OverlappingUnionLiteralOrNumberResponses, OverlappingUnionLiteralOrNumberErrors, ThrowOnError>({ url: '/overlappingUnion.literalOrNumber', ...options });
+  }
+}
+
+export class RestTuple extends HeyApiClient {
+  public trailingRest<ThrowOnError extends boolean = false>(options?: Options<RestTupleTrailingRestData, ThrowOnError>): RequestResult<RestTupleTrailingRestResponses, RestTupleTrailingRestErrors, ThrowOnError> {
+    return (options?.client ?? this.client).get<RestTupleTrailingRestResponses, RestTupleTrailingRestErrors, ThrowOnError>({ url: '/restTuple.trailingRest', ...options });
+  }
+
+  public optionalThenRest<ThrowOnError extends boolean = false>(options?: Options<RestTupleOptionalThenRestData, ThrowOnError>): RequestResult<RestTupleOptionalThenRestResponses, RestTupleOptionalThenRestErrors, ThrowOnError> {
+    return (options?.client ?? this.client).get<RestTupleOptionalThenRestResponses, RestTupleOptionalThenRestErrors, ThrowOnError>({ url: '/restTuple.optionalThenRest', ...options });
+  }
+
+  public leadingRest<ThrowOnError extends boolean = false>(options?: Options<RestTupleLeadingRestData, ThrowOnError>): RequestResult<RestTupleLeadingRestResponses, RestTupleLeadingRestErrors, ThrowOnError> {
+    return (options?.client ?? this.client).get<RestTupleLeadingRestResponses, RestTupleLeadingRestErrors, ThrowOnError>({ url: '/restTuple.leadingRest', ...options });
+  }
+
+  public strictPair<ThrowOnError extends boolean = false>(options?: Options<RestTupleStrictPairData, ThrowOnError>): RequestResult<RestTupleStrictPairResponses, RestTupleStrictPairErrors, ThrowOnError> {
+    return (options?.client ?? this.client).get<RestTupleStrictPairResponses, RestTupleStrictPairErrors, ThrowOnError>({ url: '/restTuple.strictPair', ...options });
+  }
+}
+
+export class TemplateLiteral extends HeyApiClient {
+  public userId<ThrowOnError extends boolean = false>(options?: Options<TemplateLiteralUserIdData, ThrowOnError>): RequestResult<TemplateLiteralUserIdResponses, TemplateLiteralUserIdErrors, ThrowOnError> {
+    return (options?.client ?? this.client).get<TemplateLiteralUserIdResponses, TemplateLiteralUserIdErrors, ThrowOnError>({ url: '/templateLiteral.userId', ...options });
+  }
+
+  public eventName<ThrowOnError extends boolean = false>(options?: Options<TemplateLiteralEventNameData, ThrowOnError>): RequestResult<TemplateLiteralEventNameResponses, TemplateLiteralEventNameErrors, ThrowOnError> {
+    return (options?.client ?? this.client).get<TemplateLiteralEventNameResponses, TemplateLiteralEventNameErrors, ThrowOnError>({ url: '/templateLiteral.eventName', ...options });
+  }
+
+  public branded<ThrowOnError extends boolean = false>(options?: Options<TemplateLiteralBrandedData, ThrowOnError>): RequestResult<TemplateLiteralBrandedResponses, TemplateLiteralBrandedErrors, ThrowOnError> {
+    return (options?.client ?? this.client).get<TemplateLiteralBrandedResponses, TemplateLiteralBrandedErrors, ThrowOnError>({ url: '/templateLiteral.branded', ...options });
+  }
+}
+
+export class UndefinedProperty extends HeyApiClient {
+  public userWithUndefinedNickname<ThrowOnError extends boolean = false>(options?: Options<UndefinedPropertyUserWithUndefinedNicknameData, ThrowOnError>): RequestResult<UndefinedPropertyUserWithUndefinedNicknameResponses, UndefinedPropertyUserWithUndefinedNicknameErrors, ThrowOnError> {
+    return (options?.client ?? this.client).get<UndefinedPropertyUserWithUndefinedNicknameResponses, UndefinedPropertyUserWithUndefinedNicknameErrors, ThrowOnError>({ url: '/undefinedProperty.userWithUndefinedNickname', ...options });
+  }
+
+  public userWithOptionalNickname<ThrowOnError extends boolean = false>(options?: Options<UndefinedPropertyUserWithOptionalNicknameData, ThrowOnError>): RequestResult<UndefinedPropertyUserWithOptionalNicknameResponses, UndefinedPropertyUserWithOptionalNicknameErrors, ThrowOnError> {
+    return (options?.client ?? this.client).get<UndefinedPropertyUserWithOptionalNicknameResponses, UndefinedPropertyUserWithOptionalNicknameErrors, ThrowOnError>({ url: '/undefinedProperty.userWithOptionalNickname', ...options });
   }
 }
 
@@ -172,5 +355,40 @@ export class Sdk extends HeyApiClient {
   private _level1?: Level1;
   get level1(): Level1 {
     return this._level1 ??= new Level1({ client: this.client });
+  }
+
+  private _nullableEnum?: NullableEnum;
+  get nullableEnum(): NullableEnum {
+    return this._nullableEnum ??= new NullableEnum({ client: this.client });
+  }
+
+  private _optionalInput?: OptionalInput;
+  get optionalInput(): OptionalInput {
+    return this._optionalInput ??= new OptionalInput({ client: this.client });
+  }
+
+  private _optionalTuple?: OptionalTuple;
+  get optionalTuple(): OptionalTuple {
+    return this._optionalTuple ??= new OptionalTuple({ client: this.client });
+  }
+
+  private _overlappingUnion?: OverlappingUnion;
+  get overlappingUnion(): OverlappingUnion {
+    return this._overlappingUnion ??= new OverlappingUnion({ client: this.client });
+  }
+
+  private _restTuple?: RestTuple;
+  get restTuple(): RestTuple {
+    return this._restTuple ??= new RestTuple({ client: this.client });
+  }
+
+  private _templateLiteral?: TemplateLiteral;
+  get templateLiteral(): TemplateLiteral {
+    return this._templateLiteral ??= new TemplateLiteral({ client: this.client });
+  }
+
+  private _undefinedProperty?: UndefinedProperty;
+  get undefinedProperty(): UndefinedProperty {
+    return this._undefinedProperty ??= new UndefinedProperty({ client: this.client });
   }
 }
