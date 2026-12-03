@@ -804,11 +804,15 @@ function mergeObjectSchemas(schemas: SchemaObject[]): SchemaObject {
 
   const properties: Record<string, SchemaObject> = {};
   const required: string[] = [];
+  const patternProperties: Record<string, SchemaObject> = {};
   let additionalProperties: SchemaObject | boolean | undefined;
 
   for (const s of schemas) {
     if (s.properties) {
       Object.assign(properties, s.properties);
+    }
+    if (s.patternProperties) {
+      Object.assign(patternProperties, s.patternProperties);
     }
     if (s.required) {
       required.push(...s.required);
@@ -824,6 +828,9 @@ function mergeObjectSchemas(schemas: SchemaObject[]): SchemaObject {
   }
   if (required.length > 0) {
     result.required = required;
+  }
+  if (Object.keys(patternProperties).length > 0) {
+    result.patternProperties = patternProperties;
   }
   if (additionalProperties !== undefined) {
     result.additionalProperties = additionalProperties;
@@ -957,38 +964,92 @@ function convertTupleType(
 }
 
 /**
- * `additionalProperties` for the object's index signatures, or null without
- * one. JSON keys are strings, so a `number` key (`Record<number, T>`) or a
- * template literal key such as `user_${string}` adds keys just like a `string`
- * one, which already covers the others. Symbol keys are never serialised.
- * Several non-string signatures accept any of their value types, since the key
- * pattern is not checked.
+ * Every key `String(n)` gives for a number, such as `1`, `-1.5`, `1e+21`,
+ * `Infinity` and `NaN`. Unanchored, so a template literal can embed it.
+ */
+const NUMBER_KEY_PATTERN = '-?(?:\\d+(?:\\.\\d+)?(?:e[+-]\\d+)?|Infinity)|NaN';
+
+/**
+ * An unanchored regex for the keys of an index signature, or null when there
+ * is none, such as for `Uppercase<string>`.
+ */
+function getKeyPattern(keyType: Type): string | null {
+  if (hasFlag(keyType, TypeFlags.String)) {
+    return '[\\s\\S]*';
+  }
+  if (hasFlag(keyType, TypeFlags.Number)) {
+    return NUMBER_KEY_PATTERN;
+  }
+  if (hasFlag(keyType, TypeFlags.BigInt)) {
+    return '-?\\d+';
+  }
+  if (!keyType.isTemplateLiteralType()) {
+    return null;
+  }
+  // `texts` has one more entry than the types between them.
+  const spans = keyType.getTypes().map(getKeyPattern);
+  if (spans.includes(null)) {
+    return null;
+  }
+  return keyType.texts
+    .map((text, i) => {
+      const literal = text.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
+      const span = spans[i];
+      return span === undefined ? literal : `${literal}(?:${span})`;
+    })
+    .join('');
+}
+
+/**
+ * The keywords for the object's index signatures, or null without one. JSON
+ * keys are strings, so a `string` signature covers the others. Each `number`
+ * or template literal signature becomes its own `patternProperties` entry, so
+ * a key is checked against its own value type, and other keys are rejected.
+ * A key type with no regex keeps its value type in `additionalProperties`.
+ * Symbol keys are never serialised.
  */
 function convertIndexSignatures(
   type: Type,
   ctx: SchemaCtx,
   depth: number,
-): SchemaObject | null {
+): Pick<SchemaObject, 'patternProperties' | 'additionalProperties'> | null {
   const stringIndexType = type.getStringIndexType();
-  const valueTypes = stringIndexType
-    ? [stringIndexType]
-    : type
-        .getIndexInfos()
-        .filter((info) => !hasFlag(info.keyType, TypeFlags.ESSymbolLike))
-        .map((info) => info.valueType);
-  if (valueTypes.length === 0) {
+  const infos = type
+    .getIndexInfos()
+    .filter((info) => !hasFlag(info.keyType, TypeFlags.ESSymbolLike));
+  if (infos.length === 0) {
     return null;
   }
 
   // Visiting `type` lets a recursive value (`{ [id: number]: Tree }`) become a
   // $ref instead of recursing forever.
   ctx.visited.add(type);
-  const schemas = valueTypes.map((t) => typeToJsonSchema(t, ctx, depth + 1));
-  ctx.visited.delete(type);
-  const [onlySchema] = schemas;
-  return schemas.length === 1 && onlySchema !== undefined
-    ? onlySchema
-    : { anyOf: schemas };
+  try {
+    if (stringIndexType) {
+      return {
+        additionalProperties: typeToJsonSchema(stringIndexType, ctx, depth + 1),
+      };
+    }
+    const patternProperties: Record<string, SchemaObject> = {};
+    const unmatched: SchemaObject[] = [];
+    for (const info of infos) {
+      const schema = typeToJsonSchema(info.valueType, ctx, depth + 1);
+      const pattern = getKeyPattern(info.keyType);
+      if (pattern === null) {
+        unmatched.push(schema);
+      } else {
+        patternProperties[`^(?:${pattern})$`] = schema;
+      }
+    }
+    const [onlyUnmatched] = unmatched;
+    const additionalProperties =
+      unmatched.length > 1 ? { anyOf: unmatched } : (onlyUnmatched ?? false);
+    return Object.keys(patternProperties).length > 0
+      ? { patternProperties, additionalProperties }
+      : { additionalProperties };
+  } finally {
+    ctx.visited.delete(type);
+  }
 }
 
 function convertPlainObject(
@@ -1000,10 +1061,10 @@ function convertPlainObject(
   const typeProps = type.getProperties();
 
   // Pure index-signature Record type (no named props)
-  const indexSchema =
+  const indexSchemas =
     typeProps.length === 0 ? convertIndexSignatures(type, ctx, depth) : null;
-  if (indexSchema) {
-    return { type: 'object', additionalProperties: indexSchema };
+  if (indexSchemas) {
+    return { type: 'object', ...indexSchemas };
   }
 
   // Auto-register types with a meaningful TS name BEFORE converting
@@ -1059,10 +1120,10 @@ function convertPlainObject(
   if (required.length > 0) {
     result.required = required;
   }
-  const namedIndexSchema =
+  const namedIndexSchemas =
     typeProps.length > 0 ? convertIndexSignatures(type, ctx, depth) : null;
-  if (namedIndexSchema) {
-    result.additionalProperties = namedIndexSchema;
+  if (namedIndexSchemas) {
+    Object.assign(result, namedIndexSchemas);
   } else if (typeProps.length > 0) {
     // Closed shape.  Stays closed even when every property was filtered out,
     // so the result reads as "no keys" rather than "any keys".

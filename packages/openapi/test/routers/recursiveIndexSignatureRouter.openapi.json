@@ -89,9 +89,12 @@
     "schemas": {
       "NumericTree": {
         "type": "object",
-        "additionalProperties": {
-          "$ref": "#/components/schemas/NumericTree"
-        }
+        "patternProperties": {
+          "^(?:-?(?:\\d+(?:\\.\\d+)?(?:e[+-]\\d+)?|Infinity)|NaN)$": {
+            "$ref": "#/components/schemas/NumericTree"
+          }
+        },
+        "additionalProperties": false
       },
       "StringTree": {
         "type": "object",

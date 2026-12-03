@@ -33,6 +33,7 @@ export type SchemaObject = Replace<
     $schema?: string;
     type?: string | string[];
     properties?: Record<string, SchemaObject>;
+    patternProperties?: Record<string, SchemaObject>;
     required?: string[];
     items?: SchemaObject | false;
     prefixItems?: SchemaObject[];

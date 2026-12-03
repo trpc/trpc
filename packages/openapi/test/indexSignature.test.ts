@@ -9,6 +9,9 @@ import type {
   IndexSignatureByIdResponses,
   IndexSignatureByKeyResponses,
   IndexSignatureByPrefixResponses,
+  IndexSignatureByUpperKeyResponses,
+  IndexSignatureByVersionResponses,
+  IndexSignatureIdsThenNameResponses,
   IndexSignatureNestedRecordInputData,
   IndexSignatureNumberOrPrefixedResponses,
   IndexSignatureTopLevelRecordInputData,
@@ -31,6 +34,10 @@ import {
 import { validateOpenApi } from './validateOpenApi';
 
 const routersDir = path.resolve(__dirname, 'routers');
+
+// The keys `String(n)` gives for any number, and `user_${string}` keys.
+const NUMBER_KEY = '^(?:-?(?:\\d+(?:\\.\\d+)?(?:e[+-]\\d+)?|Infinity)|NaN)$';
+const USER_KEY = '^(?:user_(?:[\\s\\S]*))$';
 
 describe('generateOpenAPIDocument index signatures', () => {
   const getDoc = memoize(() =>
@@ -57,7 +64,8 @@ describe('generateOpenAPIDocument index signatures', () => {
       requireEnvelopeDataSchema({ doc, procPath: 'indexSignature.byId' }),
     ).toEqual({
       type: 'object',
-      additionalProperties: { type: 'string' },
+      patternProperties: { [NUMBER_KEY]: { type: 'string' } },
+      additionalProperties: false,
     });
   });
 
@@ -67,7 +75,8 @@ describe('generateOpenAPIDocument index signatures', () => {
       requireEnvelopeDataSchema({ doc, procPath: 'indexSignature.byPrefix' }),
     ).toEqual({
       type: 'object',
-      additionalProperties: { type: 'number' },
+      patternProperties: { [USER_KEY]: { type: 'number' } },
+      additionalProperties: false,
     });
   });
 
@@ -79,11 +88,12 @@ describe('generateOpenAPIDocument index signatures', () => {
       type: 'object',
       properties: { name: { type: 'string' } },
       required: ['name'],
-      additionalProperties: { type: 'boolean' },
+      patternProperties: { [NUMBER_KEY]: { type: 'boolean' } },
+      additionalProperties: false,
     });
   });
 
-  it('accepts the value type of every non-string index signature', async () => {
+  it('ties each non-string index signature to its own value type', async () => {
     const doc = await getDoc();
     expect(
       requireEnvelopeDataSchema({
@@ -92,9 +102,53 @@ describe('generateOpenAPIDocument index signatures', () => {
       }),
     ).toEqual({
       type: 'object',
-      additionalProperties: {
-        anyOf: [{ type: 'string' }, { type: 'number' }],
+      patternProperties: {
+        [NUMBER_KEY]: { type: 'string' },
+        [USER_KEY]: { type: 'number' },
       },
+      additionalProperties: false,
+    });
+  });
+
+  it('escapes the text of a template literal key', async () => {
+    const doc = await getDoc();
+    const versionKey =
+      '^(?:v1\\.(?:-?(?:\\d+(?:\\.\\d+)?(?:e[+-]\\d+)?|Infinity)|NaN))$';
+    expect(
+      requireEnvelopeDataSchema({ doc, procPath: 'indexSignature.byVersion' }),
+    ).toEqual({
+      type: 'object',
+      patternProperties: { [versionKey]: { type: 'string' } },
+      additionalProperties: false,
+    });
+    const versionPattern = new RegExp(versionKey, 'u');
+    expect(versionPattern.test('v1.2')).toBe(true);
+    expect(versionPattern.test('v1x2')).toBe(false);
+  });
+
+  it('keeps any key for a key type with no regex', async () => {
+    const doc = await getDoc();
+    expect(
+      requireEnvelopeDataSchema({ doc, procPath: 'indexSignature.byUpperKey' }),
+    ).toEqual({
+      type: 'object',
+      additionalProperties: { type: 'number' },
+    });
+  });
+
+  it('keeps number keys when a closed member comes last in an intersection', async () => {
+    const doc = await getDoc();
+    expect(
+      requireEnvelopeDataSchema({
+        doc,
+        procPath: 'indexSignature.idsThenName',
+      }),
+    ).toEqual({
+      type: 'object',
+      properties: { name: { type: 'string' } },
+      required: ['name'],
+      patternProperties: { [NUMBER_KEY]: { type: 'boolean' } },
+      additionalProperties: false,
     });
   });
 
@@ -117,7 +171,8 @@ describe('generateOpenAPIDocument index signatures', () => {
     );
     expect(requireProperty(input, 'scores')).toEqual({
       type: 'object',
-      additionalProperties: { type: 'string' },
+      patternProperties: { [NUMBER_KEY]: { type: 'string' } },
+      additionalProperties: false,
     });
   });
 
@@ -131,8 +186,26 @@ describe('generateOpenAPIDocument index signatures', () => {
       ),
     ).toEqual({
       type: 'object',
-      additionalProperties: { type: 'string' },
+      patternProperties: { [NUMBER_KEY]: { type: 'string' } },
+      additionalProperties: false,
     });
+  });
+
+  it('matches every key String(n) gives, and only those', () => {
+    const numberKey = new RegExp(NUMBER_KEY, 'u');
+    const numbers = [0, -0, 1, -1.5, 0.1, 1e21, 1e-7, -2.5e-8];
+    for (const n of [...numbers, Infinity, -Infinity, NaN]) {
+      expect(numberKey.test(String(n))).toBe(true);
+    }
+    for (const key of ['foo', '', '1a', '0x10', 'user_1']) {
+      expect(numberKey.test(key)).toBe(false);
+    }
+
+    const userKey = new RegExp(USER_KEY, 'u');
+    expect(userKey.test('user_')).toBe(true);
+    expect(userKey.test('user_a\nb')).toBe(true);
+    expect(userKey.test('foo')).toBe(false);
+    expect(userKey.test('xuser_a')).toBe(false);
   });
 });
 
@@ -150,7 +223,16 @@ describe('hey-api client for index signatures', () => {
     >().toEqualTypeOf<{ name: string; [key: string]: boolean | string }>();
     expectTypeOf<
       IndexSignatureNumberOrPrefixedResponses[200]['result']['data']
-    >().toEqualTypeOf<{ [key: string]: string | number }>();
+    >().toEqualTypeOf<{ [key: string]: number | string }>();
+    expectTypeOf<
+      IndexSignatureByVersionResponses[200]['result']['data']
+    >().toEqualTypeOf<{ [key: string]: string }>();
+    expectTypeOf<
+      IndexSignatureByUpperKeyResponses[200]['result']['data']
+    >().toEqualTypeOf<{ [key: string]: number }>();
+    expectTypeOf<
+      IndexSignatureIdsThenNameResponses[200]['result']['data']
+    >().toEqualTypeOf<{ name: string; [key: string]: boolean | string }>();
     expectTypeOf<
       IndexSignatureByKeyResponses[200]['result']['data']
     >().toEqualTypeOf<{ [key: string]: string }>();
@@ -184,6 +266,16 @@ describe('hey-api client for index signatures', () => {
     expect(
       (await sdk.indexSignature.numberOrPrefixed()).data?.result.data,
     ).toEqual({ 1: 'one', user_a: 1 });
+    expect((await sdk.indexSignature.byVersion()).data?.result.data).toEqual({
+      'v1.2': 'b',
+    });
+    expect((await sdk.indexSignature.byUpperKey()).data?.result.data).toEqual({
+      A: 1,
+    });
+    expect((await sdk.indexSignature.idsThenName()).data?.result.data).toEqual({
+      name: 'a',
+      1: true,
+    });
     expect((await sdk.indexSignature.byKey()).data?.result.data).toEqual({
       a: 'b',
     });
@@ -222,7 +314,10 @@ describe('generateOpenAPIDocument recursive index signatures', () => {
     );
     expect(doc.components?.schemas?.['NumericTree']).toEqual({
       type: 'object',
-      additionalProperties: { $ref: '#/components/schemas/NumericTree' },
+      patternProperties: {
+        [NUMBER_KEY]: { $ref: '#/components/schemas/NumericTree' },
+      },
+      additionalProperties: false,
     });
   });
 

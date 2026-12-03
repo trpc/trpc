@@ -441,6 +441,24 @@ export const EdgeCaseRouter = t.router({
       user_a: 1,
     })),
 
+    // The `.` is escaped in the key pattern, and `${number}` matches numbers.
+    byVersion: t.procedure.query((): Record<`v1.${number}`, string> => ({
+      'v1.2': 'b',
+    })),
+
+    // No regex for `Uppercase<string>`, so any key may hold its value type.
+    byUpperKey: t.procedure.query((): Record<Uppercase<string>, number> => ({
+      A: 1,
+    })),
+
+    // The named member closes the object, which must still allow number keys.
+    idsThenName: t.procedure.query(
+      (): Record<number, boolean> & { name: string } => ({
+        name: 'a',
+        1: true,
+      }),
+    ),
+
     // Control: a string index signature was already right on main.
     byKey: t.procedure.query((): Record<string, string> => ({ a: 'b' })),
 

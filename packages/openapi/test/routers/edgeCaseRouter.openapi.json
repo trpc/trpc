@@ -3295,9 +3295,12 @@
                       "properties": {
                         "data": {
                           "type": "object",
-                          "additionalProperties": {
-                            "type": "string"
-                          }
+                          "patternProperties": {
+                            "^(?:-?(?:\\d+(?:\\.\\d+)?(?:e[+-]\\d+)?|Infinity)|NaN)$": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -3337,9 +3340,12 @@
                       "properties": {
                         "data": {
                           "type": "object",
-                          "additionalProperties": {
-                            "type": "number"
-                          }
+                          "patternProperties": {
+                            "^(?:user_(?:[\\s\\S]*))$": {
+                              "type": "number"
+                            }
+                          },
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -3387,9 +3393,12 @@
                           "required": [
                             "name"
                           ],
-                          "additionalProperties": {
-                            "type": "boolean"
-                          }
+                          "patternProperties": {
+                            "^(?:-?(?:\\d+(?:\\.\\d+)?(?:e[+-]\\d+)?|Infinity)|NaN)$": {
+                              "type": "boolean"
+                            }
+                          },
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -3429,16 +3438,155 @@
                       "properties": {
                         "data": {
                           "type": "object",
+                          "patternProperties": {
+                            "^(?:-?(?:\\d+(?:\\.\\d+)?(?:e[+-]\\d+)?|Infinity)|NaN)$": {
+                              "type": "string"
+                            },
+                            "^(?:user_(?:[\\s\\S]*))$": {
+                              "type": "number"
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/indexSignature.byVersion": {
+      "get": {
+        "operationId": "indexSignature.byVersion",
+        "tags": [
+          "indexSignature"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(?:v1\\.(?:-?(?:\\d+(?:\\.\\d+)?(?:e[+-]\\d+)?|Infinity)|NaN))$": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/indexSignature.byUpperKey": {
+      "get": {
+        "operationId": "indexSignature.byUpperKey",
+        "tags": [
+          "indexSignature"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
                           "additionalProperties": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "number"
-                              }
-                            ]
+                            "type": "number"
                           }
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/indexSignature.idsThenName": {
+      "get": {
+        "operationId": "indexSignature.idsThenName",
+        "tags": [
+          "indexSignature"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "name"
+                          ],
+                          "patternProperties": {
+                            "^(?:-?(?:\\d+(?:\\.\\d+)?(?:e[+-]\\d+)?|Infinity)|NaN)$": {
+                              "type": "boolean"
+                            }
+                          },
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -3520,9 +3668,12 @@
                       "properties": {
                         "data": {
                           "type": "object",
-                          "additionalProperties": {
-                            "type": "string"
-                          }
+                          "patternProperties": {
+                            "^(?:-?(?:\\d+(?:\\.\\d+)?(?:e[+-]\\d+)?|Infinity)|NaN)$": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -3550,9 +3701,12 @@
                 "properties": {
                   "scores": {
                     "type": "object",
-                    "additionalProperties": {
-                      "type": "string"
-                    }
+                    "patternProperties": {
+                      "^(?:-?(?:\\d+(?:\\.\\d+)?(?:e[+-]\\d+)?|Infinity)|NaN)$": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": false
                   }
                 },
                 "required": [
@@ -3584,9 +3738,12 @@
                       "properties": {
                         "data": {
                           "type": "object",
-                          "additionalProperties": {
-                            "type": "string"
-                          }
+                          "patternProperties": {
+                            "^(?:-?(?:\\d+(?:\\.\\d+)?(?:e[+-]\\d+)?|Infinity)|NaN)$": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -3611,9 +3768,12 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "additionalProperties": {
-                  "type": "string"
-                }
+                "patternProperties": {
+                  "^(?:-?(?:\\d+(?:\\.\\d+)?(?:e[+-]\\d+)?|Infinity)|NaN)$": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
               }
             }
           }
