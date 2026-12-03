@@ -2341,3 +2341,241 @@ export type UndefinedPropertyBrandedInputResponses = {
 };
 
 export type UndefinedPropertyBrandedInputResponse = UndefinedPropertyBrandedInputResponses[keyof UndefinedPropertyBrandedInputResponses];
+
+export type IndexSignatureByIdData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/indexSignature.byId';
+};
+
+export type IndexSignatureByIdErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type IndexSignatureByIdError = IndexSignatureByIdErrors[keyof IndexSignatureByIdErrors];
+
+export type IndexSignatureByIdResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: {
+        [key: string]: string;
+      };
+    };
+  };
+};
+
+export type IndexSignatureByIdResponse = IndexSignatureByIdResponses[keyof IndexSignatureByIdResponses];
+
+export type IndexSignatureByPrefixData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/indexSignature.byPrefix';
+};
+
+export type IndexSignatureByPrefixErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type IndexSignatureByPrefixError = IndexSignatureByPrefixErrors[keyof IndexSignatureByPrefixErrors];
+
+export type IndexSignatureByPrefixResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: {
+        [key: string]: number;
+      };
+    };
+  };
+};
+
+export type IndexSignatureByPrefixResponse = IndexSignatureByPrefixResponses[keyof IndexSignatureByPrefixResponses];
+
+export type IndexSignatureWithNameData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/indexSignature.withName';
+};
+
+export type IndexSignatureWithNameErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type IndexSignatureWithNameError = IndexSignatureWithNameErrors[keyof IndexSignatureWithNameErrors];
+
+export type IndexSignatureWithNameResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: {
+        name: string;
+        [key: string]: boolean | string;
+      };
+    };
+  };
+};
+
+export type IndexSignatureWithNameResponse = IndexSignatureWithNameResponses[keyof IndexSignatureWithNameResponses];
+
+export type IndexSignatureNumberOrPrefixedData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/indexSignature.numberOrPrefixed';
+};
+
+export type IndexSignatureNumberOrPrefixedErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type IndexSignatureNumberOrPrefixedError = IndexSignatureNumberOrPrefixedErrors[keyof IndexSignatureNumberOrPrefixedErrors];
+
+export type IndexSignatureNumberOrPrefixedResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: {
+        [key: string]: string | number;
+      };
+    };
+  };
+};
+
+export type IndexSignatureNumberOrPrefixedResponse = IndexSignatureNumberOrPrefixedResponses[keyof IndexSignatureNumberOrPrefixedResponses];
+
+export type IndexSignatureByKeyData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/indexSignature.byKey';
+};
+
+export type IndexSignatureByKeyErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type IndexSignatureByKeyError = IndexSignatureByKeyErrors[keyof IndexSignatureByKeyErrors];
+
+export type IndexSignatureByKeyResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: {
+        [key: string]: string;
+      };
+    };
+  };
+};
+
+export type IndexSignatureByKeyResponse = IndexSignatureByKeyResponses[keyof IndexSignatureByKeyResponses];
+
+export type IndexSignatureNestedRecordInputData = {
+  body: {
+    scores: {
+      [key: string]: string;
+    };
+  };
+  path?: never;
+  query?: never;
+  url: '/indexSignature.nestedRecordInput';
+};
+
+export type IndexSignatureNestedRecordInputErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type IndexSignatureNestedRecordInputError = IndexSignatureNestedRecordInputErrors[keyof IndexSignatureNestedRecordInputErrors];
+
+export type IndexSignatureNestedRecordInputResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: {
+        [key: string]: string;
+      };
+    };
+  };
+};
+
+export type IndexSignatureNestedRecordInputResponse = IndexSignatureNestedRecordInputResponses[keyof IndexSignatureNestedRecordInputResponses];
+
+export type IndexSignatureTopLevelRecordInputData = {
+  body: {
+    [key: string]: string;
+  };
+  path?: never;
+  query?: never;
+  url: '/indexSignature.topLevelRecordInput';
+};
+
+export type IndexSignatureTopLevelRecordInputErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type IndexSignatureTopLevelRecordInputError = IndexSignatureTopLevelRecordInputErrors[keyof IndexSignatureTopLevelRecordInputErrors];
+
+export type IndexSignatureTopLevelRecordInputResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: {
+        [key: string]: string;
+      };
+    };
+  };
+};
+
+export type IndexSignatureTopLevelRecordInputResponse = IndexSignatureTopLevelRecordInputResponses[keyof IndexSignatureTopLevelRecordInputResponses];

@@ -112,6 +112,13 @@ type Plain = { id: string };
 type BrandedId = string & { __brand: Array<string | undefined> };
 type BrandedShared = { id: BrandedId };
 
+// JSON object keys are strings, so `{ "1": "one" }` is how a
+// `Record<number, string>` goes over the wire.
+interface NumberOrPrefixed {
+  [id: number]: string;
+  [key: `user_${string}`]: number;
+}
+
 export const EdgeCaseRouter = t.router({
   // --- BigInt type ---
   bigint: t.procedure.query((): WithBigInt => ({
@@ -416,6 +423,34 @@ export const EdgeCaseRouter = t.router({
     brandedInput: t.procedure
       .input(z.custom<BrandedShared>())
       .mutation(() => 1),
+  }),
+
+  indexSignature: t.router({
+    byId: t.procedure.query((): Record<number, string> => ({ 1: 'one' })),
+
+    byPrefix: t.procedure.query((): Record<`user_${string}`, number> => ({
+      user_1: 1,
+    })),
+
+    withName: t.procedure.query(
+      (): { name: string; [id: number]: boolean } => ({ name: 'a', 1: true }),
+    ),
+
+    numberOrPrefixed: t.procedure.query((): NumberOrPrefixed => ({
+      1: 'one',
+      user_a: 1,
+    })),
+
+    // Control: a string index signature was already right on main.
+    byKey: t.procedure.query((): Record<string, string> => ({ a: 'b' })),
+
+    nestedRecordInput: t.procedure
+      .input(z.object({ scores: z.record(z.number(), z.string()) }))
+      .mutation(({ input }) => input.scores),
+
+    topLevelRecordInput: t.procedure
+      .input(z.record(z.number(), z.string()))
+      .mutation(({ input }) => input),
   }),
 });
 
