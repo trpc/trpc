@@ -99,7 +99,7 @@ describe('hey-api client for optional tuple elements', () => {
     >().toEqualTypeOf<[string, number, boolean]>();
     expectTypeOf<
       OptionalTuplePairWithExplicitUndefinedResponses[200]['result']['data']
-    >().toEqualTypeOf<[string, number]>();
+    >().toEqualTypeOf<[string | null, number]>();
   });
 
   it('round-trips short and full tuples through the generated client', async () => {
