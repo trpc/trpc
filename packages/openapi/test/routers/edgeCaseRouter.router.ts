@@ -103,6 +103,15 @@ type UserWithOptionalNickname = {
   nickname?: string;
 };
 
+// JSON turns an `undefined` array element into `null`
+type Item = { id: string };
+type Value = string | null | Value[] | undefined;
+type OutputFirst = { items: Array<string | undefined> };
+type InputFirst = { items: Array<string | undefined> };
+type Plain = { id: string };
+type BrandedId = string & { __brand: Array<string | undefined> };
+type BrandedShared = { id: BrandedId };
+
 export const EdgeCaseRouter = t.router({
   // --- BigInt type ---
   bigint: t.procedure.query((): WithBigInt => ({
@@ -343,6 +352,70 @@ export const EdgeCaseRouter = t.router({
         id: '1',
       }),
     ),
+
+    array: t.procedure.query((): Array<string | undefined> => ['a', undefined]),
+
+    enumArray: t.procedure.query((): Array<Status | undefined> => [
+      'active',
+      undefined,
+    ]),
+
+    objectArray: t.procedure.query((): Array<Item | undefined> => [
+      { id: '1' },
+      undefined,
+    ]),
+
+    tuple: t.procedure.query((): [string | undefined, number] => [
+      undefined,
+      42,
+    ]),
+
+    optionalTuple: t.procedure.query((): [string, number?] => [
+      'hello',
+      undefined,
+    ]),
+
+    restTuple: t.procedure.query((): [string, ...(number | undefined)[]] => [
+      'hello',
+      1,
+      undefined,
+    ]),
+
+    recursive: t.procedure.query((): Value[] => ['a', null, ['b']]),
+
+    definedArray: t.procedure.query((): string[] => ['a']),
+
+    outputFirstOutput: t.procedure.query((): OutputFirst => ({
+      items: ['a', undefined],
+    })),
+
+    outputFirstInput: t.procedure
+      .input(z.custom<OutputFirst>())
+      .mutation(({ input }) => input.items.length),
+
+    inputFirstInput: t.procedure
+      .input(z.custom<InputFirst>())
+      .mutation(({ input }) => input.items.length),
+
+    inputFirstOutput: t.procedure.query((): InputFirst => ({
+      items: ['a', undefined],
+    })),
+
+    plain: t.procedure
+      .input(z.custom<Plain>())
+      .mutation(({ input }): Plain => input),
+
+    optionalElementInput: t.procedure
+      .input(z.array(z.string().optional()))
+      .mutation(({ input }) => input.length),
+
+    brandedOutput: t.procedure.query((): BrandedShared => ({
+      id: 'a' as BrandedId,
+    })),
+
+    brandedInput: t.procedure
+      .input(z.custom<BrandedShared>())
+      .mutation(() => 1),
   }),
 });
 

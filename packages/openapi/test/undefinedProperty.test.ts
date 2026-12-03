@@ -6,11 +6,31 @@ import { memoize } from './memoize';
 import { client } from './routers/edgeCaseRouter-heyapi/client.gen';
 import { Sdk } from './routers/edgeCaseRouter-heyapi/sdk.gen';
 import type {
+  InputFirst,
+  InputFirst2,
+  Item,
+  OutputFirst,
+  OutputFirst2,
+  UndefinedPropertyInputFirstInputData,
+  UndefinedPropertyInputFirstOutputResponses,
+  UndefinedPropertyOutputFirstInputData,
+  UndefinedPropertyOutputFirstOutputResponses,
+  UndefinedPropertyArrayResponses,
+  UndefinedPropertyDefinedArrayResponses,
+  UndefinedPropertyEnumArrayResponses,
+  UndefinedPropertyObjectArrayResponses,
+  UndefinedPropertyTupleResponses,
   UserWithOptionalNickname,
   UserWithUndefinedNickname,
 } from './routers/edgeCaseRouter-heyapi/types.gen';
 import { EdgeCaseRouter } from './routers/edgeCaseRouter.router';
-import { requireOutputData } from './types';
+import {
+  getRequestBody,
+  getSchemas,
+  requireEnvelopeDataSchema,
+  requireOutputData,
+  requireSchema,
+} from './types';
 import { validateOpenApi } from './validateOpenApi';
 
 const routersDir = path.resolve(__dirname, 'routers');
@@ -19,15 +39,15 @@ const undefinedPropertyRouterPath = path.resolve(
   'edgeCaseRouter.router.ts',
 );
 
-describe('generateOpenAPIDocument properties that accept undefined', () => {
-  const getDoc = memoize(() =>
-    generateOpenAPIDocument(undefinedPropertyRouterPath, {
-      exportName: 'EdgeCaseRouter',
-      title: 'Undefined Property API',
-      version: '1.0.0',
-    }),
-  );
+const getDoc = memoize(() =>
+  generateOpenAPIDocument(undefinedPropertyRouterPath, {
+    exportName: 'EdgeCaseRouter',
+    title: 'Undefined Property API',
+    version: '1.0.0',
+  }),
+);
 
+describe('generateOpenAPIDocument properties that accept undefined', () => {
   it('produces a valid OpenAPI document', async () => {
     const doc = await getDoc();
     const problems = await validateOpenApi(JSON.stringify(doc, null, 2));
@@ -94,5 +114,335 @@ describe('hey-api client for properties that accept undefined', () => {
       (await sdk.undefinedProperty.userWithOptionalNickname()).data?.result
         .data,
     ).toStrictEqual({ id: '1' });
+  });
+});
+
+describe('generateOpenAPIDocument undefined array and tuple elements', () => {
+  it('allows null for an array element that may be undefined', async () => {
+    const doc = await getDoc();
+    // `JSON.stringify(['a', undefined])` is `["a",null]`
+    expect(
+      requireEnvelopeDataSchema({ doc, procPath: 'undefinedProperty.array' }),
+    ).toEqual({
+      type: 'array',
+      items: { type: ['string', 'null'] },
+    });
+  });
+
+  it('adds null to the enum of a literal union element', async () => {
+    const doc = await getDoc();
+    expect(
+      requireEnvelopeDataSchema({
+        doc,
+        procPath: 'undefinedProperty.enumArray',
+      }),
+    ).toEqual({
+      type: 'array',
+      items: { type: ['string', 'null'], enum: ['active', 'archived', null] },
+    });
+  });
+
+  it('allows null beside a referenced object element', async () => {
+    const doc = await getDoc();
+    expect(
+      requireEnvelopeDataSchema({
+        doc,
+        procPath: 'undefinedProperty.objectArray',
+      }),
+    ).toEqual({
+      type: 'array',
+      items: {
+        anyOf: [{ $ref: '#/components/schemas/Item' }, { type: 'null' }],
+      },
+    });
+  });
+
+  it('allows null for a tuple element that may be undefined', async () => {
+    const doc = await getDoc();
+    expect(
+      requireEnvelopeDataSchema({ doc, procPath: 'undefinedProperty.tuple' }),
+    ).toEqual({
+      type: 'array',
+      prefixItems: [{ type: ['string', 'null'] }, { type: 'number' }],
+      items: false,
+      minItems: 2,
+      maxItems: 2,
+    });
+  });
+
+  it('allows null for an optional tuple element set to undefined', async () => {
+    const doc = await getDoc();
+    expect(
+      requireEnvelopeDataSchema({
+        doc,
+        procPath: 'undefinedProperty.optionalTuple',
+      }),
+    ).toEqual({
+      type: 'array',
+      prefixItems: [{ type: 'string' }, { type: ['number', 'null'] }],
+      items: false,
+      minItems: 1,
+      maxItems: 2,
+    });
+  });
+
+  it('allows null for a rest element that may be undefined', async () => {
+    const doc = await getDoc();
+    expect(
+      requireEnvelopeDataSchema({
+        doc,
+        procPath: 'undefinedProperty.restTuple',
+      }),
+    ).toEqual({
+      type: 'array',
+      prefixItems: [{ type: 'string' }],
+      items: { type: ['number', 'null'] },
+      minItems: 1,
+    });
+  });
+
+  it('keeps null inclusive beside a referenced element that may accept null itself', async () => {
+    const doc = await getDoc();
+    // `Value` already accepts null, so `oneOf` would reject null for
+    // matching both members.
+    expect(
+      requireEnvelopeDataSchema({
+        doc,
+        procPath: 'undefinedProperty.recursive',
+      }),
+    ).toEqual({
+      type: 'array',
+      items: {
+        anyOf: [{ $ref: '#/components/schemas/Value' }, { type: 'null' }],
+      },
+    });
+  });
+
+  it('does not allow null for an input element that may be undefined', async () => {
+    const doc = await getDoc();
+    // Requests are not serialised by tRPC, and the input parser rejects null.
+    expect(
+      getRequestBody(doc, 'undefinedProperty.optionalElementInput')?.content[
+        'application/json'
+      ]?.schema,
+    ).toEqual({ type: 'array', items: { type: 'string' } });
+  });
+
+  it('gives a type shared by an output and a later input a component per direction', async () => {
+    const doc = await getDoc();
+    expect(
+      requireEnvelopeDataSchema({
+        doc,
+        procPath: 'undefinedProperty.outputFirstOutput',
+      }),
+    ).toEqual({ $ref: '#/components/schemas/OutputFirst' });
+    expect(
+      getRequestBody(doc, 'undefinedProperty.outputFirstInput')?.content[
+        'application/json'
+      ]?.schema,
+    ).toEqual({ $ref: '#/components/schemas/OutputFirst2' });
+    expect(requireSchema(doc, 'OutputFirst').properties?.['items']).toEqual({
+      type: 'array',
+      items: { type: ['string', 'null'] },
+    });
+    expect(requireSchema(doc, 'OutputFirst2').properties?.['items']).toEqual({
+      type: 'array',
+      items: { type: 'string' },
+    });
+  });
+
+  it('gives a type shared by an input and a later output a component per direction', async () => {
+    const doc = await getDoc();
+    expect(
+      getRequestBody(doc, 'undefinedProperty.inputFirstInput')?.content[
+        'application/json'
+      ]?.schema,
+    ).toEqual({ $ref: '#/components/schemas/InputFirst' });
+    expect(
+      requireEnvelopeDataSchema({
+        doc,
+        procPath: 'undefinedProperty.inputFirstOutput',
+      }),
+    ).toEqual({ $ref: '#/components/schemas/InputFirst2' });
+    expect(requireSchema(doc, 'InputFirst').properties?.['items']).toEqual({
+      type: 'array',
+      items: { type: 'string' },
+    });
+    expect(requireSchema(doc, 'InputFirst2').properties?.['items']).toEqual({
+      type: 'array',
+      items: { type: ['string', 'null'] },
+    });
+  });
+
+  it('keeps one component when the only undefined element is in a brand', async () => {
+    const doc = await getDoc();
+    // The brand object never reaches the wire, so the schema doesn't change.
+    expect(
+      requireEnvelopeDataSchema({
+        doc,
+        procPath: 'undefinedProperty.brandedOutput',
+      }),
+    ).toEqual({ $ref: '#/components/schemas/BrandedShared' });
+    expect(
+      getRequestBody(doc, 'undefinedProperty.brandedInput')?.content[
+        'application/json'
+      ]?.schema,
+    ).toEqual({ $ref: '#/components/schemas/BrandedShared' });
+    expect(Object.keys(getSchemas(doc))).not.toContain('BrandedShared2');
+  });
+
+  it('keeps one component for a shared type without undefined elements', async () => {
+    const doc = await getDoc();
+    expect(
+      getRequestBody(doc, 'undefinedProperty.plain')?.content[
+        'application/json'
+      ]?.schema,
+    ).toEqual({ $ref: '#/components/schemas/Plain' });
+    expect(
+      requireEnvelopeDataSchema({
+        doc,
+        procPath: 'undefinedProperty.plain',
+        method: 'post',
+      }),
+    ).toEqual({
+      $ref: '#/components/schemas/Plain',
+    });
+    expect(Object.keys(getSchemas(doc))).not.toContain('Plain2');
+  });
+
+  it('keeps elements that cannot be undefined non-nullable', async () => {
+    const doc = await getDoc();
+    expect(
+      requireEnvelopeDataSchema({
+        doc,
+        procPath: 'undefinedProperty.definedArray',
+      }),
+    ).toEqual({
+      type: 'array',
+      items: { type: 'string' },
+    });
+  });
+});
+
+describe('hey-api client for undefined array and tuple elements', () => {
+  it('types elements that may be undefined as nullable', () => {
+    expectTypeOf<
+      UndefinedPropertyArrayResponses[200]['result']['data']
+    >().toEqualTypeOf<Array<string | null>>();
+    expectTypeOf<
+      UndefinedPropertyEnumArrayResponses[200]['result']['data']
+    >().toEqualTypeOf<Array<'active' | 'archived' | null>>();
+    expectTypeOf<
+      UndefinedPropertyObjectArrayResponses[200]['result']['data']
+    >().toEqualTypeOf<Array<Item | null>>();
+    expectTypeOf<
+      UndefinedPropertyTupleResponses[200]['result']['data']
+    >().toEqualTypeOf<[string | null, number]>();
+    expectTypeOf<
+      UndefinedPropertyDefinedArrayResponses[200]['result']['data']
+    >().toEqualTypeOf<Array<string>>();
+  });
+
+  it('types a shared type with nullable items for outputs and string items for inputs', () => {
+    expectTypeOf<
+      UndefinedPropertyOutputFirstOutputResponses[200]['result']['data']
+    >().toEqualTypeOf<OutputFirst>();
+    expectTypeOf<OutputFirst>().toEqualTypeOf<{
+      items: Array<string | null>;
+    }>();
+    expectTypeOf<
+      UndefinedPropertyOutputFirstInputData['body']
+    >().toEqualTypeOf<OutputFirst2>();
+    expectTypeOf<OutputFirst2>().toEqualTypeOf<{ items: Array<string> }>();
+
+    expectTypeOf<
+      UndefinedPropertyInputFirstInputData['body']
+    >().toEqualTypeOf<InputFirst>();
+    expectTypeOf<InputFirst>().toEqualTypeOf<{ items: Array<string> }>();
+    expectTypeOf<
+      UndefinedPropertyInputFirstOutputResponses[200]['result']['data']
+    >().toEqualTypeOf<InputFirst2>();
+    expectTypeOf<InputFirst2>().toEqualTypeOf<{
+      items: Array<string | null>;
+    }>();
+  });
+
+  it('round-trips undefined elements as null through the generated client', async () => {
+    await using _server = await heyApiServerResource({
+      router: EdgeCaseRouter,
+      client,
+    });
+    const sdk = new Sdk({ client });
+
+    expect((await sdk.undefinedProperty.array()).data?.result.data).toEqual([
+      'a',
+      null,
+    ]);
+    expect((await sdk.undefinedProperty.enumArray()).data?.result.data).toEqual(
+      ['active', null],
+    );
+    expect(
+      (await sdk.undefinedProperty.objectArray()).data?.result.data,
+    ).toEqual([{ id: '1' }, null]);
+    expect((await sdk.undefinedProperty.tuple()).data?.result.data).toEqual([
+      null,
+      42,
+    ]);
+    expect(
+      (await sdk.undefinedProperty.optionalTuple()).data?.result.data,
+    ).toEqual(['hello', null]);
+    expect((await sdk.undefinedProperty.restTuple()).data?.result.data).toEqual(
+      ['hello', 1, null],
+    );
+    expect((await sdk.undefinedProperty.recursive()).data?.result.data).toEqual(
+      ['a', null, ['b']],
+    );
+    expect(
+      (await sdk.undefinedProperty.definedArray()).data?.result.data,
+    ).toEqual(['a']);
+  });
+
+  it('round-trips a shared type in each direction through the generated client', async () => {
+    await using _server = await heyApiServerResource({
+      router: EdgeCaseRouter,
+      client,
+    });
+    const sdk = new Sdk({ client });
+
+    expect(
+      (await sdk.undefinedProperty.outputFirstOutput()).data?.result.data,
+    ).toEqual({
+      items: ['a', null],
+    });
+    expect(
+      (await sdk.undefinedProperty.outputFirstInput({ body: { items: ['a'] } }))
+        .data?.result.data,
+    ).toBe(1);
+    expect(
+      (await sdk.undefinedProperty.plain({ body: { id: '1' } })).data?.result
+        .data,
+    ).toEqual({
+      id: '1',
+    });
+  });
+
+  it('rejects a null input element the schema does not allow', async () => {
+    await using _server = await heyApiServerResource({
+      router: EdgeCaseRouter,
+      client,
+    });
+    const sdk = new Sdk({ client });
+
+    expect(
+      (await sdk.undefinedProperty.optionalElementInput({ body: ['a'] })).data
+        ?.result.data,
+    ).toBe(1);
+    expect(
+      (
+        await sdk.undefinedProperty.optionalElementInput({
+          body: [null as unknown as string],
+        })
+      ).error?.error.data.code,
+    ).toBe('BAD_REQUEST');
   });
 });
