@@ -352,6 +352,23 @@ test('test v1 can find procedure even if resource is not proxied', async () => {
   `);
 });
 
+test('test v1 accepts a trailing slash when resource is not proxied', async () => {
+  const { body, statusCode } = await handler(
+    mockAPIGatewayProxyEventV1({
+      headers: { 'Content-Type': 'application/json', 'X-USER': 'Robin' },
+      method: 'GET',
+      path: 'leading/prefix/hello/',
+      queryStringParameters: {},
+      resource: '/leading/prefix/hello',
+    }),
+    mockAPIGatewayContext(),
+  );
+  expect(statusCode).toBe(200);
+  expect(JSON.parse(body)).toEqual({
+    result: { data: { text: 'hello Robin' } },
+  });
+});
+
 test('bad type', async () => {
   const { body, ...result } = await handler(
     mockAPIGatewayProxyEventV1({
@@ -446,6 +463,27 @@ test('test v2 format', async () => {
       },
     }
   `);
+});
+
+test('test v2 format accepts a trailing slash', async () => {
+  const handler2 = trpcLambda.awsLambdaRequestHandler({
+    router,
+    createContext: ({ info }) => ({ user: 'Lilja', info }),
+  });
+  const { body, statusCode } = await handler2(
+    mockAPIGatewayProxyEventV2({
+      headers: { 'Content-Type': 'application/json' },
+      method: 'GET',
+      path: 'hello/',
+      queryStringParameters: {},
+      routeKey: '$default',
+    }),
+    mockAPIGatewayContext(),
+  );
+  expect(statusCode).toBe(200);
+  expect(JSON.parse(body ?? '')).toEqual({
+    result: { data: { text: 'hello Lilja' } },
+  });
 });
 
 test('test v2 format with multiple / in query key', async () => {
