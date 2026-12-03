@@ -319,6 +319,24 @@ test('test v1 with leading prefix', async () => {
   `);
 });
 
+test('test v1 with leading prefix accepts a trailing slash', async () => {
+  const { body, statusCode } = await handler(
+    mockAPIGatewayProxyEventV1({
+      headers: { 'Content-Type': 'application/json', 'X-USER': 'Lilja' },
+      method: 'GET',
+      path: 'leading/prefix/hello/',
+      queryStringParameters: {},
+      pathParameters: { proxy: 'hello/' },
+      resource: '/leading/prefix/{proxy+}',
+    }),
+    mockAPIGatewayContext(),
+  );
+  expect(statusCode).toBe(200);
+  expect(JSON.parse(body)).toEqual({
+    result: { data: { text: 'hello Lilja' } },
+  });
+});
+
 test('test v1 can find procedure even if resource is not proxied', async () => {
   const { body, ...result } = await handler(
     mockAPIGatewayProxyEventV1({
