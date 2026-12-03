@@ -39,6 +39,50 @@ export type NullableFunction = {
   id: string;
 };
 
+export type OptionalInputAnyInput = unknown;
+
+export type OptionalInputUnknownInput = unknown;
+
+export type UserWithUndefinedNickname = {
+  id: string;
+  nickname?: string;
+};
+
+export type UserWithOptionalNickname = {
+  id: string;
+  nickname?: string;
+};
+
+export type Item = {
+  id: string;
+};
+
+export type Value = string | Array<Value | null> | null;
+
+export type OutputFirst = {
+  items: Array<string | null>;
+};
+
+export type OutputFirst2 = {
+  items: Array<string>;
+};
+
+export type InputFirst = {
+  items: Array<string>;
+};
+
+export type InputFirst2 = {
+  items: Array<string | null>;
+};
+
+export type Plain = {
+  id: string;
+};
+
+export type BrandedShared = {
+  id: string;
+};
+
 export type DefaultErrorShape = {
   message: string;
   /**
@@ -830,3 +874,1470 @@ export type NullableFunctionResponses = {
 };
 
 export type NullableFunctionResponse = NullableFunctionResponses[keyof NullableFunctionResponses];
+
+export type NullableEnumStatusData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/nullableEnum.status';
+};
+
+export type NullableEnumStatusErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type NullableEnumStatusError = NullableEnumStatusErrors[keyof NullableEnumStatusErrors];
+
+export type NullableEnumStatusResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: 'active' | 'archived' | null;
+    };
+  };
+};
+
+export type NullableEnumStatusResponse = NullableEnumStatusResponses[keyof NullableEnumStatusResponses];
+
+export type NullableEnumPriorityData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/nullableEnum.priority';
+};
+
+export type NullableEnumPriorityErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type NullableEnumPriorityError = NullableEnumPriorityErrors[keyof NullableEnumPriorityErrors];
+
+export type NullableEnumPriorityResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: 1 | 2 | 3 | null;
+    };
+  };
+};
+
+export type NullableEnumPriorityResponse = NullableEnumPriorityResponses[keyof NullableEnumPriorityResponses];
+
+export type NullableEnumRequiredStatusData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/nullableEnum.requiredStatus';
+};
+
+export type NullableEnumRequiredStatusErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type NullableEnumRequiredStatusError = NullableEnumRequiredStatusErrors[keyof NullableEnumRequiredStatusErrors];
+
+export type NullableEnumRequiredStatusResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: 'active' | 'archived';
+    };
+  };
+};
+
+export type NullableEnumRequiredStatusResponse = NullableEnumRequiredStatusResponses[keyof NullableEnumRequiredStatusResponses];
+
+export type NullableEnumFilterData = {
+  body?: never;
+  path?: never;
+  query: {
+    input: {
+      status: 'active' | 'archived' | null;
+    };
+  };
+  url: '/nullableEnum.filter';
+};
+
+export type NullableEnumFilterErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type NullableEnumFilterError = NullableEnumFilterErrors[keyof NullableEnumFilterErrors];
+
+export type NullableEnumFilterResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: 'active' | 'archived' | null;
+    };
+  };
+};
+
+export type NullableEnumFilterResponse = NullableEnumFilterResponses[keyof NullableEnumFilterResponses];
+
+export type OptionalInputOptionalData = {
+  body?: {
+    name: string;
+  };
+  path?: never;
+  query?: never;
+  url: '/optionalInput.optional';
+};
+
+export type OptionalInputOptionalErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type OptionalInputOptionalError = OptionalInputOptionalErrors[keyof OptionalInputOptionalErrors];
+
+export type OptionalInputOptionalResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: string;
+    };
+  };
+};
+
+export type OptionalInputOptionalResponse = OptionalInputOptionalResponses[keyof OptionalInputOptionalResponses];
+
+export type OptionalInputNullishData = {
+  body?: {
+    name: string;
+  } | null;
+  path?: never;
+  query?: never;
+  url: '/optionalInput.nullish';
+};
+
+export type OptionalInputNullishErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type OptionalInputNullishError = OptionalInputNullishErrors[keyof OptionalInputNullishErrors];
+
+export type OptionalInputNullishResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: string;
+    };
+  };
+};
+
+export type OptionalInputNullishResponse = OptionalInputNullishResponses[keyof OptionalInputNullishResponses];
+
+export type OptionalInputRequiredData = {
+  body: {
+    name: string;
+  };
+  path?: never;
+  query?: never;
+  url: '/optionalInput.required';
+};
+
+export type OptionalInputRequiredErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type OptionalInputRequiredError = OptionalInputRequiredErrors[keyof OptionalInputRequiredErrors];
+
+export type OptionalInputRequiredResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: string;
+    };
+  };
+};
+
+export type OptionalInputRequiredResponse = OptionalInputRequiredResponses[keyof OptionalInputRequiredResponses];
+
+export type OptionalInputNullableData = {
+  body: {
+    name: string;
+  } | null;
+  path?: never;
+  query?: never;
+  url: '/optionalInput.nullable';
+};
+
+export type OptionalInputNullableErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type OptionalInputNullableError = OptionalInputNullableErrors[keyof OptionalInputNullableErrors];
+
+export type OptionalInputNullableResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: string;
+    };
+  };
+};
+
+export type OptionalInputNullableResponse = OptionalInputNullableResponses[keyof OptionalInputNullableResponses];
+
+export type OptionalInputVoidUnionData = {
+  body?: string;
+  path?: never;
+  query?: never;
+  url: '/optionalInput.voidUnion';
+};
+
+export type OptionalInputVoidUnionErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type OptionalInputVoidUnionError = OptionalInputVoidUnionErrors[keyof OptionalInputVoidUnionErrors];
+
+export type OptionalInputVoidUnionResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: string;
+    };
+  };
+};
+
+export type OptionalInputVoidUnionResponse = OptionalInputVoidUnionResponses[keyof OptionalInputVoidUnionResponses];
+
+export type OptionalInputAnyData = {
+  body?: OptionalInputAnyInput;
+  path?: never;
+  query?: never;
+  url: '/optionalInput.any';
+};
+
+export type OptionalInputAnyErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type OptionalInputAnyError = OptionalInputAnyErrors[keyof OptionalInputAnyErrors];
+
+export type OptionalInputAnyResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: string;
+    };
+  };
+};
+
+export type OptionalInputAnyResponse = OptionalInputAnyResponses[keyof OptionalInputAnyResponses];
+
+export type OptionalInputUnknownData = {
+  body?: OptionalInputUnknownInput;
+  path?: never;
+  query?: never;
+  url: '/optionalInput.unknown';
+};
+
+export type OptionalInputUnknownErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type OptionalInputUnknownError = OptionalInputUnknownErrors[keyof OptionalInputUnknownErrors];
+
+export type OptionalInputUnknownResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: string;
+    };
+  };
+};
+
+export type OptionalInputUnknownResponse = OptionalInputUnknownResponses[keyof OptionalInputUnknownResponses];
+
+export type OptionalInputRequiredOutputData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/optionalInput.requiredOutput';
+};
+
+export type OptionalInputRequiredOutputErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type OptionalInputRequiredOutputError = OptionalInputRequiredOutputErrors[keyof OptionalInputRequiredOutputErrors];
+
+export type OptionalInputRequiredOutputResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: string;
+    };
+  };
+};
+
+export type OptionalInputRequiredOutputResponse = OptionalInputRequiredOutputResponses[keyof OptionalInputRequiredOutputResponses];
+
+export type OptionalInputOptionalOutputData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/optionalInput.optionalOutput';
+};
+
+export type OptionalInputOptionalOutputErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type OptionalInputOptionalOutputError = OptionalInputOptionalOutputErrors[keyof OptionalInputOptionalOutputErrors];
+
+export type OptionalInputOptionalOutputResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data?: string;
+    };
+  };
+};
+
+export type OptionalInputOptionalOutputResponse = OptionalInputOptionalOutputResponses[keyof OptionalInputOptionalOutputResponses];
+
+export type OptionalInputNullishOutputData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/optionalInput.nullishOutput';
+};
+
+export type OptionalInputNullishOutputErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type OptionalInputNullishOutputError = OptionalInputNullishOutputErrors[keyof OptionalInputNullishOutputErrors];
+
+export type OptionalInputNullishOutputResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data?: string | null;
+    };
+  };
+};
+
+export type OptionalInputNullishOutputResponse = OptionalInputNullishOutputResponses[keyof OptionalInputNullishOutputResponses];
+
+export type OptionalTuplePairWithOptionalMetaData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/optionalTuple.pairWithOptionalMeta';
+};
+
+export type OptionalTuplePairWithOptionalMetaErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type OptionalTuplePairWithOptionalMetaError = OptionalTuplePairWithOptionalMetaErrors[keyof OptionalTuplePairWithOptionalMetaErrors];
+
+export type OptionalTuplePairWithOptionalMetaResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: [
+        string,
+        number | null
+      ];
+    };
+  };
+};
+
+export type OptionalTuplePairWithOptionalMetaResponse = OptionalTuplePairWithOptionalMetaResponses[keyof OptionalTuplePairWithOptionalMetaResponses];
+
+export type OptionalTuplePairWithExplicitUndefinedData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/optionalTuple.pairWithExplicitUndefined';
+};
+
+export type OptionalTuplePairWithExplicitUndefinedErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type OptionalTuplePairWithExplicitUndefinedError = OptionalTuplePairWithExplicitUndefinedErrors[keyof OptionalTuplePairWithExplicitUndefinedErrors];
+
+export type OptionalTuplePairWithExplicitUndefinedResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: [
+        string | null,
+        number
+      ];
+    };
+  };
+};
+
+export type OptionalTuplePairWithExplicitUndefinedResponse = OptionalTuplePairWithExplicitUndefinedResponses[keyof OptionalTuplePairWithExplicitUndefinedResponses];
+
+export type OptionalTupleStrictTripleData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/optionalTuple.strictTriple';
+};
+
+export type OptionalTupleStrictTripleErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type OptionalTupleStrictTripleError = OptionalTupleStrictTripleErrors[keyof OptionalTupleStrictTripleErrors];
+
+export type OptionalTupleStrictTripleResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: [
+        string,
+        number,
+        boolean
+      ];
+    };
+  };
+};
+
+export type OptionalTupleStrictTripleResponse = OptionalTupleStrictTripleResponses[keyof OptionalTupleStrictTripleResponses];
+
+export type OverlappingUnionUpdatedAtData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/overlappingUnion.updatedAt';
+};
+
+export type OverlappingUnionUpdatedAtErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type OverlappingUnionUpdatedAtError = OverlappingUnionUpdatedAtErrors[keyof OverlappingUnionUpdatedAtErrors];
+
+export type OverlappingUnionUpdatedAtResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: string;
+    };
+  };
+};
+
+export type OverlappingUnionUpdatedAtResponse = OverlappingUnionUpdatedAtResponses[keyof OverlappingUnionUpdatedAtResponses];
+
+export type OverlappingUnionDeletedAtData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/overlappingUnion.deletedAt';
+};
+
+export type OverlappingUnionDeletedAtErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type OverlappingUnionDeletedAtError = OverlappingUnionDeletedAtErrors[keyof OverlappingUnionDeletedAtErrors];
+
+export type OverlappingUnionDeletedAtResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: string | null;
+    };
+  };
+};
+
+export type OverlappingUnionDeletedAtResponse = OverlappingUnionDeletedAtResponses[keyof OverlappingUnionDeletedAtResponses];
+
+export type OverlappingUnionSizeData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/overlappingUnion.size';
+};
+
+export type OverlappingUnionSizeErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type OverlappingUnionSizeError = OverlappingUnionSizeErrors[keyof OverlappingUnionSizeErrors];
+
+export type OverlappingUnionSizeResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: string;
+    };
+  };
+};
+
+export type OverlappingUnionSizeResponse = OverlappingUnionSizeResponses[keyof OverlappingUnionSizeResponses];
+
+export type OverlappingUnionLiteralOrNumberData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/overlappingUnion.literalOrNumber';
+};
+
+export type OverlappingUnionLiteralOrNumberErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type OverlappingUnionLiteralOrNumberError = OverlappingUnionLiteralOrNumberErrors[keyof OverlappingUnionLiteralOrNumberErrors];
+
+export type OverlappingUnionLiteralOrNumberResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: number | 'auto';
+    };
+  };
+};
+
+export type OverlappingUnionLiteralOrNumberResponse = OverlappingUnionLiteralOrNumberResponses[keyof OverlappingUnionLiteralOrNumberResponses];
+
+export type RestTupleTrailingRestData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/restTuple.trailingRest';
+};
+
+export type RestTupleTrailingRestErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type RestTupleTrailingRestError = RestTupleTrailingRestErrors[keyof RestTupleTrailingRestErrors];
+
+export type RestTupleTrailingRestResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: [
+        string,
+        number
+      ];
+    };
+  };
+};
+
+export type RestTupleTrailingRestResponse = RestTupleTrailingRestResponses[keyof RestTupleTrailingRestResponses];
+
+export type RestTupleOptionalThenRestData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/restTuple.optionalThenRest';
+};
+
+export type RestTupleOptionalThenRestErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type RestTupleOptionalThenRestError = RestTupleOptionalThenRestErrors[keyof RestTupleOptionalThenRestErrors];
+
+export type RestTupleOptionalThenRestResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: [
+        string,
+        number | null,
+        boolean
+      ];
+    };
+  };
+};
+
+export type RestTupleOptionalThenRestResponse = RestTupleOptionalThenRestResponses[keyof RestTupleOptionalThenRestResponses];
+
+export type RestTupleLeadingRestData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/restTuple.leadingRest';
+};
+
+export type RestTupleLeadingRestErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type RestTupleLeadingRestError = RestTupleLeadingRestErrors[keyof RestTupleLeadingRestErrors];
+
+export type RestTupleLeadingRestResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: Array<string | number>;
+    };
+  };
+};
+
+export type RestTupleLeadingRestResponse = RestTupleLeadingRestResponses[keyof RestTupleLeadingRestResponses];
+
+export type RestTupleStrictPairData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/restTuple.strictPair';
+};
+
+export type RestTupleStrictPairErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type RestTupleStrictPairError = RestTupleStrictPairErrors[keyof RestTupleStrictPairErrors];
+
+export type RestTupleStrictPairResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: [
+        string,
+        number
+      ];
+    };
+  };
+};
+
+export type RestTupleStrictPairResponse = RestTupleStrictPairResponses[keyof RestTupleStrictPairResponses];
+
+export type TemplateLiteralUserIdData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/templateLiteral.userId';
+};
+
+export type TemplateLiteralUserIdErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type TemplateLiteralUserIdError = TemplateLiteralUserIdErrors[keyof TemplateLiteralUserIdErrors];
+
+export type TemplateLiteralUserIdResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: string;
+    };
+  };
+};
+
+export type TemplateLiteralUserIdResponse = TemplateLiteralUserIdResponses[keyof TemplateLiteralUserIdResponses];
+
+export type TemplateLiteralEventNameData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/templateLiteral.eventName';
+};
+
+export type TemplateLiteralEventNameErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type TemplateLiteralEventNameError = TemplateLiteralEventNameErrors[keyof TemplateLiteralEventNameErrors];
+
+export type TemplateLiteralEventNameResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: string;
+    };
+  };
+};
+
+export type TemplateLiteralEventNameResponse = TemplateLiteralEventNameResponses[keyof TemplateLiteralEventNameResponses];
+
+export type TemplateLiteralBrandedData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/templateLiteral.branded';
+};
+
+export type TemplateLiteralBrandedErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type TemplateLiteralBrandedError = TemplateLiteralBrandedErrors[keyof TemplateLiteralBrandedErrors];
+
+export type TemplateLiteralBrandedResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: string;
+    };
+  };
+};
+
+export type TemplateLiteralBrandedResponse = TemplateLiteralBrandedResponses[keyof TemplateLiteralBrandedResponses];
+
+export type UndefinedPropertyUserWithUndefinedNicknameData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/undefinedProperty.userWithUndefinedNickname';
+};
+
+export type UndefinedPropertyUserWithUndefinedNicknameErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type UndefinedPropertyUserWithUndefinedNicknameError = UndefinedPropertyUserWithUndefinedNicknameErrors[keyof UndefinedPropertyUserWithUndefinedNicknameErrors];
+
+export type UndefinedPropertyUserWithUndefinedNicknameResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: UserWithUndefinedNickname;
+    };
+  };
+};
+
+export type UndefinedPropertyUserWithUndefinedNicknameResponse = UndefinedPropertyUserWithUndefinedNicknameResponses[keyof UndefinedPropertyUserWithUndefinedNicknameResponses];
+
+export type UndefinedPropertyUserWithOptionalNicknameData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/undefinedProperty.userWithOptionalNickname';
+};
+
+export type UndefinedPropertyUserWithOptionalNicknameErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type UndefinedPropertyUserWithOptionalNicknameError = UndefinedPropertyUserWithOptionalNicknameErrors[keyof UndefinedPropertyUserWithOptionalNicknameErrors];
+
+export type UndefinedPropertyUserWithOptionalNicknameResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: UserWithOptionalNickname;
+    };
+  };
+};
+
+export type UndefinedPropertyUserWithOptionalNicknameResponse = UndefinedPropertyUserWithOptionalNicknameResponses[keyof UndefinedPropertyUserWithOptionalNicknameResponses];
+
+export type UndefinedPropertyArrayData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/undefinedProperty.array';
+};
+
+export type UndefinedPropertyArrayErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type UndefinedPropertyArrayError = UndefinedPropertyArrayErrors[keyof UndefinedPropertyArrayErrors];
+
+export type UndefinedPropertyArrayResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: Array<string | null>;
+    };
+  };
+};
+
+export type UndefinedPropertyArrayResponse = UndefinedPropertyArrayResponses[keyof UndefinedPropertyArrayResponses];
+
+export type UndefinedPropertyEnumArrayData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/undefinedProperty.enumArray';
+};
+
+export type UndefinedPropertyEnumArrayErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type UndefinedPropertyEnumArrayError = UndefinedPropertyEnumArrayErrors[keyof UndefinedPropertyEnumArrayErrors];
+
+export type UndefinedPropertyEnumArrayResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: Array<'active' | 'archived' | null>;
+    };
+  };
+};
+
+export type UndefinedPropertyEnumArrayResponse = UndefinedPropertyEnumArrayResponses[keyof UndefinedPropertyEnumArrayResponses];
+
+export type UndefinedPropertyObjectArrayData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/undefinedProperty.objectArray';
+};
+
+export type UndefinedPropertyObjectArrayErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type UndefinedPropertyObjectArrayError = UndefinedPropertyObjectArrayErrors[keyof UndefinedPropertyObjectArrayErrors];
+
+export type UndefinedPropertyObjectArrayResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: Array<Item | null>;
+    };
+  };
+};
+
+export type UndefinedPropertyObjectArrayResponse = UndefinedPropertyObjectArrayResponses[keyof UndefinedPropertyObjectArrayResponses];
+
+export type UndefinedPropertyTupleData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/undefinedProperty.tuple';
+};
+
+export type UndefinedPropertyTupleErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type UndefinedPropertyTupleError = UndefinedPropertyTupleErrors[keyof UndefinedPropertyTupleErrors];
+
+export type UndefinedPropertyTupleResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: [
+        string | null,
+        number
+      ];
+    };
+  };
+};
+
+export type UndefinedPropertyTupleResponse = UndefinedPropertyTupleResponses[keyof UndefinedPropertyTupleResponses];
+
+export type UndefinedPropertyOptionalTupleData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/undefinedProperty.optionalTuple';
+};
+
+export type UndefinedPropertyOptionalTupleErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type UndefinedPropertyOptionalTupleError = UndefinedPropertyOptionalTupleErrors[keyof UndefinedPropertyOptionalTupleErrors];
+
+export type UndefinedPropertyOptionalTupleResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: [
+        string,
+        number | null
+      ];
+    };
+  };
+};
+
+export type UndefinedPropertyOptionalTupleResponse = UndefinedPropertyOptionalTupleResponses[keyof UndefinedPropertyOptionalTupleResponses];
+
+export type UndefinedPropertyRestTupleData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/undefinedProperty.restTuple';
+};
+
+export type UndefinedPropertyRestTupleErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type UndefinedPropertyRestTupleError = UndefinedPropertyRestTupleErrors[keyof UndefinedPropertyRestTupleErrors];
+
+export type UndefinedPropertyRestTupleResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: [
+        string,
+        number | null
+      ];
+    };
+  };
+};
+
+export type UndefinedPropertyRestTupleResponse = UndefinedPropertyRestTupleResponses[keyof UndefinedPropertyRestTupleResponses];
+
+export type UndefinedPropertyRecursiveData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/undefinedProperty.recursive';
+};
+
+export type UndefinedPropertyRecursiveErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type UndefinedPropertyRecursiveError = UndefinedPropertyRecursiveErrors[keyof UndefinedPropertyRecursiveErrors];
+
+export type UndefinedPropertyRecursiveResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: Array<Value | null>;
+    };
+  };
+};
+
+export type UndefinedPropertyRecursiveResponse = UndefinedPropertyRecursiveResponses[keyof UndefinedPropertyRecursiveResponses];
+
+export type UndefinedPropertyDefinedArrayData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/undefinedProperty.definedArray';
+};
+
+export type UndefinedPropertyDefinedArrayErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type UndefinedPropertyDefinedArrayError = UndefinedPropertyDefinedArrayErrors[keyof UndefinedPropertyDefinedArrayErrors];
+
+export type UndefinedPropertyDefinedArrayResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: Array<string>;
+    };
+  };
+};
+
+export type UndefinedPropertyDefinedArrayResponse = UndefinedPropertyDefinedArrayResponses[keyof UndefinedPropertyDefinedArrayResponses];
+
+export type UndefinedPropertyOutputFirstOutputData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/undefinedProperty.outputFirstOutput';
+};
+
+export type UndefinedPropertyOutputFirstOutputErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type UndefinedPropertyOutputFirstOutputError = UndefinedPropertyOutputFirstOutputErrors[keyof UndefinedPropertyOutputFirstOutputErrors];
+
+export type UndefinedPropertyOutputFirstOutputResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: OutputFirst;
+    };
+  };
+};
+
+export type UndefinedPropertyOutputFirstOutputResponse = UndefinedPropertyOutputFirstOutputResponses[keyof UndefinedPropertyOutputFirstOutputResponses];
+
+export type UndefinedPropertyOutputFirstInputData = {
+  body: OutputFirst2;
+  path?: never;
+  query?: never;
+  url: '/undefinedProperty.outputFirstInput';
+};
+
+export type UndefinedPropertyOutputFirstInputErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type UndefinedPropertyOutputFirstInputError = UndefinedPropertyOutputFirstInputErrors[keyof UndefinedPropertyOutputFirstInputErrors];
+
+export type UndefinedPropertyOutputFirstInputResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: number;
+    };
+  };
+};
+
+export type UndefinedPropertyOutputFirstInputResponse = UndefinedPropertyOutputFirstInputResponses[keyof UndefinedPropertyOutputFirstInputResponses];
+
+export type UndefinedPropertyInputFirstInputData = {
+  body: InputFirst;
+  path?: never;
+  query?: never;
+  url: '/undefinedProperty.inputFirstInput';
+};
+
+export type UndefinedPropertyInputFirstInputErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type UndefinedPropertyInputFirstInputError = UndefinedPropertyInputFirstInputErrors[keyof UndefinedPropertyInputFirstInputErrors];
+
+export type UndefinedPropertyInputFirstInputResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: number;
+    };
+  };
+};
+
+export type UndefinedPropertyInputFirstInputResponse = UndefinedPropertyInputFirstInputResponses[keyof UndefinedPropertyInputFirstInputResponses];
+
+export type UndefinedPropertyInputFirstOutputData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/undefinedProperty.inputFirstOutput';
+};
+
+export type UndefinedPropertyInputFirstOutputErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type UndefinedPropertyInputFirstOutputError = UndefinedPropertyInputFirstOutputErrors[keyof UndefinedPropertyInputFirstOutputErrors];
+
+export type UndefinedPropertyInputFirstOutputResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: InputFirst2;
+    };
+  };
+};
+
+export type UndefinedPropertyInputFirstOutputResponse = UndefinedPropertyInputFirstOutputResponses[keyof UndefinedPropertyInputFirstOutputResponses];
+
+export type UndefinedPropertyPlainData = {
+  body: Plain;
+  path?: never;
+  query?: never;
+  url: '/undefinedProperty.plain';
+};
+
+export type UndefinedPropertyPlainErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type UndefinedPropertyPlainError = UndefinedPropertyPlainErrors[keyof UndefinedPropertyPlainErrors];
+
+export type UndefinedPropertyPlainResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: Plain;
+    };
+  };
+};
+
+export type UndefinedPropertyPlainResponse = UndefinedPropertyPlainResponses[keyof UndefinedPropertyPlainResponses];
+
+export type UndefinedPropertyOptionalElementInputData = {
+  body: Array<string>;
+  path?: never;
+  query?: never;
+  url: '/undefinedProperty.optionalElementInput';
+};
+
+export type UndefinedPropertyOptionalElementInputErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type UndefinedPropertyOptionalElementInputError = UndefinedPropertyOptionalElementInputErrors[keyof UndefinedPropertyOptionalElementInputErrors];
+
+export type UndefinedPropertyOptionalElementInputResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: number;
+    };
+  };
+};
+
+export type UndefinedPropertyOptionalElementInputResponse = UndefinedPropertyOptionalElementInputResponses[keyof UndefinedPropertyOptionalElementInputResponses];
+
+export type UndefinedPropertyBrandedOutputData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/undefinedProperty.brandedOutput';
+};
+
+export type UndefinedPropertyBrandedOutputErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type UndefinedPropertyBrandedOutputError = UndefinedPropertyBrandedOutputErrors[keyof UndefinedPropertyBrandedOutputErrors];
+
+export type UndefinedPropertyBrandedOutputResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: BrandedShared;
+    };
+  };
+};
+
+export type UndefinedPropertyBrandedOutputResponse = UndefinedPropertyBrandedOutputResponses[keyof UndefinedPropertyBrandedOutputResponses];
+
+export type UndefinedPropertyBrandedInputData = {
+  body: BrandedShared;
+  path?: never;
+  query?: never;
+  url: '/undefinedProperty.brandedInput';
+};
+
+export type UndefinedPropertyBrandedInputErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type UndefinedPropertyBrandedInputError = UndefinedPropertyBrandedInputErrors[keyof UndefinedPropertyBrandedInputErrors];
+
+export type UndefinedPropertyBrandedInputResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: number;
+    };
+  };
+};
+
+export type UndefinedPropertyBrandedInputResponse = UndefinedPropertyBrandedInputResponses[keyof UndefinedPropertyBrandedInputResponses];
