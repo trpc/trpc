@@ -6,7 +6,15 @@ import { memoize } from './memoize';
 import { client } from './routers/edgeCaseRouter-heyapi/client.gen';
 import { Sdk } from './routers/edgeCaseRouter-heyapi/sdk.gen';
 import type {
+  InputFirst,
+  InputFirst2,
   Item,
+  OutputFirst,
+  OutputFirst2,
+  UndefinedPropertyInputFirstInputData,
+  UndefinedPropertyInputFirstOutputResponses,
+  UndefinedPropertyOutputFirstInputData,
+  UndefinedPropertyOutputFirstOutputResponses,
   UndefinedPropertyArrayResponses,
   UndefinedPropertyDefinedArrayResponses,
   UndefinedPropertyEnumArrayResponses,
@@ -333,6 +341,30 @@ describe('hey-api client for undefined array and tuple elements', () => {
     expectTypeOf<
       UndefinedPropertyDefinedArrayResponses[200]['result']['data']
     >().toEqualTypeOf<Array<string>>();
+  });
+
+  it('types a shared type with nullable items for outputs and string items for inputs', () => {
+    expectTypeOf<
+      UndefinedPropertyOutputFirstOutputResponses[200]['result']['data']
+    >().toEqualTypeOf<OutputFirst>();
+    expectTypeOf<OutputFirst>().toEqualTypeOf<{
+      items: Array<string | null>;
+    }>();
+    expectTypeOf<
+      UndefinedPropertyOutputFirstInputData['body']
+    >().toEqualTypeOf<OutputFirst2>();
+    expectTypeOf<OutputFirst2>().toEqualTypeOf<{ items: Array<string> }>();
+
+    expectTypeOf<
+      UndefinedPropertyInputFirstInputData['body']
+    >().toEqualTypeOf<InputFirst>();
+    expectTypeOf<InputFirst>().toEqualTypeOf<{ items: Array<string> }>();
+    expectTypeOf<
+      UndefinedPropertyInputFirstOutputResponses[200]['result']['data']
+    >().toEqualTypeOf<InputFirst2>();
+    expectTypeOf<InputFirst2>().toEqualTypeOf<{
+      items: Array<string | null>;
+    }>();
   });
 
   it('round-trips undefined elements as null through the generated client', async () => {
