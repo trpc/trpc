@@ -1,6 +1,6 @@
 {
   "name": "@trpc/tests",
-  "version": "11.36.0",
+  "version": "11.36.1",
   "private": true,
   "scripts": {
     "lint": "oxlint .",
