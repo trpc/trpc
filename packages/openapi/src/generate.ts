@@ -199,7 +199,64 @@ interface SchemaCtx {
   /** Collected named schemas for components/schemas. */
   schemas: Record<string, SchemaObject>;
   /** Map from TS type identity to its registered schema name. */
-  typeToRef: Map<Type, string>;
+  typeToRef: TypeToRef;
+  direction: 'input' | 'output';
+}
+
+type TypeToRef = Pick<Map<Type, string>, 'get' | 'has' | 'set'>;
+
+function createInputTypeToRef(shared: TypeToRef, checker: Checker): TypeToRef {
+  const own = new Map<Type, string>();
+  const directional = new Map<Type, boolean>();
+  const refsFor = (type: Type): TypeToRef => {
+    let isDirectional = directional.get(type);
+    if (isDirectional === undefined) {
+      isDirectional = reachesUndefinedElement(type, checker, new Set());
+      directional.set(type, isDirectional);
+    }
+    return isDirectional ? own : shared;
+  };
+  return {
+    get: (type) => refsFor(type).get(type),
+    has: (type) => refsFor(type).has(type),
+    set: (type, name) => refsFor(type).set(type, name),
+  };
+}
+
+function reachesUndefinedElement(
+  type: Type,
+  checker: Checker,
+  seen: Set<Type>,
+): boolean {
+  if (seen.has(type) || isFunctionType(type)) {
+    return false;
+  }
+  seen.add(type);
+  const unbranded = unwrapBrand(type);
+  if (unbranded !== type) {
+    return reachesUndefinedElement(unbranded, checker, seen);
+  }
+  const reaches = (member: Type) =>
+    reachesUndefinedElement(member, checker, seen);
+  if (type.isUnionType() || type.isIntersectionType()) {
+    return type.getTypes().some(reaches);
+  }
+  if (!isObjectType(type)) {
+    return false;
+  }
+  if (checker.isArrayType(type) || checker.isTupleType(type)) {
+    return checker
+      .getTypeArguments(type as TypeReference)
+      .some((elem) => includesUndefined(elem) || reaches(elem));
+  }
+  if (type.getSymbol()?.name === 'Promise') {
+    return checker.getTypeArguments(type as TypeReference).some(reaches);
+  }
+  const stringIndexType = type.getStringIndexType();
+  return (
+    (stringIndexType !== undefined && reaches(stringIndexType)) ||
+    type.getProperties().some((prop) => reaches(checker.getTypeOfSymbol(prop)))
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -808,9 +865,43 @@ function convertArrayType(
   const [elem] = ctx.checker.getTypeArguments(type as TypeReference);
   const schema: SchemaObject = { type: 'array' };
   if (elem) {
-    schema.items = typeToJsonSchema(elem, ctx, depth + 1);
+    schema.items = convertElementType(elem, ctx, depth);
   }
   return schema;
+}
+
+function convertElementType(
+  elem: Type,
+  ctx: SchemaCtx,
+  depth: number,
+): SchemaObject {
+  const schema = typeToJsonSchema(elem, ctx, depth + 1);
+  return ctx.direction === 'output' && includesUndefined(elem)
+    ? withNull(schema)
+    : schema;
+}
+
+function withNull(schema: SchemaObject): SchemaObject {
+  if (!isNonEmptySchema(schema) || acceptsNull(schema)) {
+    return schema;
+  }
+  const keys = Object.keys(schema).filter((k) => k !== 'enum');
+  if (keys.length === 1 && keys[0] === 'type' && schema.type !== undefined) {
+    return {
+      type: [schema.type, 'null'].flat(),
+      ...(schema.enum ? { enum: [...schema.enum, null] } : {}),
+    };
+  }
+  return { anyOf: [schema, { type: 'null' }] };
+}
+
+function acceptsNull(schema: SchemaObject): boolean {
+  const types = [schema.type].flat();
+  const members = schema.oneOf ?? schema.anyOf ?? [];
+  return (
+    types.includes('null') ||
+    members.some((member) => [member.type].flat().includes('null'))
+  );
 }
 
 function convertTupleType(
@@ -819,7 +910,7 @@ function convertTupleType(
   depth: number,
 ): SchemaObject {
   const args = ctx.checker.getTypeArguments(type as TypeReference);
-  const schemas = args.map((a) => typeToJsonSchema(a, ctx, depth + 1));
+  const schemas = args.map((a) => convertElementType(a, ctx, depth));
   // Optional elements (`[string, number?]`) are marked in the tuple target's
   // element flags, not by their type (a required `T | undefined` member must
   // not lower the bound), and only an element flagged Required must be
@@ -1031,6 +1122,7 @@ interface WalkCtx {
   procedures: ProcedureInfo[];
   seen: Set<Type>;
   schemaCtx: SchemaCtx;
+  inputSchemaCtx: SchemaCtx;
   /** Runtime descriptions keyed by procedure path (when a router instance is available). */
   runtimeDescriptions: Map<string, RuntimeDescriptions>;
   /** The router-wide error shape, used to spot procedures that differ from it. */
@@ -1249,6 +1341,7 @@ function extractProcedure(def: ProcedureDef, ctx: WalkCtx): void {
       ? (recoverProcedureInputType(def, checker) ?? inputType)
       : inputType;
 
+  const inputCtx = ctx.inputSchemaCtx;
   let inputSchema: SchemaObject | null = null;
   if (!resolvedInputType || isVoidLikeInput(resolvedInputType)) {
     // null is fine
@@ -1256,7 +1349,7 @@ function extractProcedure(def: ProcedureDef, ctx: WalkCtx): void {
     // Pre-register recovered parser output types so recursive edges resolve to a
     // stable component ref instead of collapsing into `{}`.
     const ensureRecoveredInputRegistration = (type: Type): void => {
-      if (schemaCtx.typeToRef.has(type)) {
+      if (inputCtx.typeToRef.has(type)) {
         return;
       }
 
@@ -1264,21 +1357,21 @@ function extractProcedure(def: ProcedureDef, ctx: WalkCtx): void {
         getProcedureInputTypeName(type, def.path),
         schemaCtx.schemas,
       );
-      schemaCtx.typeToRef.set(type, refName);
-      schemaCtx.schemas[refName] = {};
+      inputCtx.typeToRef.set(type, refName);
+      inputCtx.schemas[refName] = {};
     };
 
     if (resolvedInputType !== inputType) {
       ensureRecoveredInputRegistration(resolvedInputType);
     }
 
-    const initialSchema = typeToJsonSchema(resolvedInputType, schemaCtx);
+    const initialSchema = typeToJsonSchema(resolvedInputType, inputCtx);
     if (
       !isNonEmptySchema(initialSchema) &&
-      !schemaCtx.typeToRef.has(resolvedInputType)
+      !inputCtx.typeToRef.has(resolvedInputType)
     ) {
       ensureRecoveredInputRegistration(resolvedInputType);
-      inputSchema = typeToJsonSchema(resolvedInputType, schemaCtx);
+      inputSchema = typeToJsonSchema(resolvedInputType, inputCtx);
     } else {
       inputSchema = initialSchema;
     }
@@ -1398,6 +1491,7 @@ function getShapeKey(type: Type, checker: Checker): string {
     visited: new Set(),
     schemas: {},
     typeToRef: new Map(),
+    direction: 'output',
   };
   const inline = (
     schema: SchemaObject | boolean,
@@ -1934,6 +2028,7 @@ export async function generateOpenAPIDocument(
     visited: new Set(),
     schemas: {},
     typeToRef: new Map(),
+    direction: 'output',
   };
 
   // Try to dynamically import the router to extract schema descriptions
@@ -1947,6 +2042,11 @@ export async function generateOpenAPIDocument(
     procedures: [],
     seen: new Set(),
     schemaCtx,
+    inputSchemaCtx: {
+      ...schemaCtx,
+      direction: 'input',
+      typeToRef: createInputTypeToRef(schemaCtx.typeToRef, checker),
+    },
     runtimeDescriptions,
     routerErrorType: getRouterErrorType(routerType, checker),
   };
