@@ -53,6 +53,28 @@ export type CreateFastifyContextOptions = NodeHTTPCreateContextFnOptions<
   FastifyReply
 >;
 
+// https://github.com/fastify/fastify/blob/v4.29.1/lib/httpMethods.js
+const fastify4Methods = [
+  'DELETE',
+  'GET',
+  'HEAD',
+  'PATCH',
+  'POST',
+  'PUT',
+  'OPTIONS',
+  'PROPFIND',
+  'PROPPATCH',
+  'MKCOL',
+  'COPY',
+  'MOVE',
+  'LOCK',
+  'UNLOCK',
+  'TRACE',
+  'SEARCH',
+  'REPORT',
+  'MKCALENDAR',
+];
+
 /**
  * A Fastify plugin that serves a router over HTTP, and over WebSockets
  * with `useWSS`.
@@ -116,8 +138,12 @@ export function fastifyTRPCPlugin<TRouter extends AnyRouter>(
   // `/trpc/hello/` asks for `hello`, as in the fetch and standalone adapters.
   // One method at a time, so a duplicate method doesn't leave the others
   // half registered
+  // Fastify 4 has no `supportedMethods`, so use the list its `all()` uses
+  const methods =
+    (fastify as { supportedMethods?: string[] }).supportedMethods ??
+    fastify4Methods;
   const duplicates: unknown[] = [];
-  for (const method of fastify.supportedMethods) {
+  for (const method of methods) {
     try {
       fastify.route({
         method,
@@ -134,10 +160,7 @@ export function fastifyTRPCPlugin<TRouter extends AnyRouter>(
   }
   // Every method is a duplicate if fastify already ignores trailing slashes,
   // since `/:path` covers `/:path/`. Only some means another route clashes
-  if (
-    duplicates.length > 0 &&
-    duplicates.length < fastify.supportedMethods.length
-  ) {
+  if (duplicates.length > 0 && duplicates.length < methods.length) {
     done(duplicates[0] as Error);
     return;
   }
