@@ -195,7 +195,10 @@ export async function fetchHTTPResponse(opts: HTTPRequestOptions) {
     if (Symbol.iterator in heads) {
       return Object.fromEntries(heads);
     }
-    return heads;
+    // `fetch` would send a header set to `undefined` as the string "undefined"
+    return Object.fromEntries(
+      Object.entries(heads).filter(([, value]) => value !== undefined),
+    );
   })();
   // Header names are case-insensitive, so a `Content-Type` set by the caller
   // replaces ours instead of being sent alongside it

@@ -44,6 +44,11 @@ interface Processor<TEvent extends LambdaEvent> {
   toStream: (response: Response, stream: Writable) => Promise<void>;
 }
 
+// `/trpc/hello/` asks for `hello`, as in the fetch and standalone adapters
+function dropTrailingSlash(path: string) {
+  return path.endsWith('/') ? path.slice(0, -1) : path;
+}
+
 function getHeadersAndCookiesFromResponse(response: Response) {
   const headers = Object.fromEntries(response.headers.entries());
 
@@ -61,7 +66,7 @@ const v1Processor: Processor<APIGatewayProxyEvent> = {
   getTRPCPath: (event) => {
     if (!event.pathParameters) {
       // Then this event was not triggered by a resource denoted with {proxy+}
-      return event.path.split('/').pop() ?? '';
+      return dropTrailingSlash(event.path).split('/').pop() ?? '';
     }
     const matches = event.resource.matchAll(/\{(.*?)\}/g);
     for (const match of matches) {
@@ -246,7 +251,7 @@ export function getPlanner<TEvent extends LambdaEvent>(event: TEvent) {
   const request = new Request(url, init);
 
   return {
-    path: processor.getTRPCPath(event),
+    path: dropTrailingSlash(processor.getTRPCPath(event)),
     request,
     toResult: processor.toResult,
     toStream: processor.toStream,
