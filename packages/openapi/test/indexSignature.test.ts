@@ -11,7 +11,10 @@ import type {
   IndexSignatureByPrefixResponses,
   IndexSignatureByUpperKeyResponses,
   IndexSignatureByVersionResponses,
+  IndexSignatureIdsAndNamedRefResponses,
   IndexSignatureIdsThenNameResponses,
+  IndexSignatureNamed,
+  IndexSignatureNamedRefAndIdsResponses,
   IndexSignatureNestedRecordInputData,
   IndexSignatureNumberOrPrefixedResponses,
   IndexSignatureNumberThenStringIndexResponses,
@@ -205,6 +208,29 @@ describe('generateOpenAPIDocument index signatures', () => {
     },
   );
 
+  // `allOf` applies `additionalProperties: false` per member, so it would
+  // reject the `name` that the $ref declares.
+  it('leaves the number record open beside a $ref member', async () => {
+    const doc = await getDoc();
+    const ids = {
+      type: 'object',
+      patternProperties: { [NUMBER_KEY]: { type: 'boolean' } },
+    };
+    const named = { $ref: '#/components/schemas/IndexSignatureNamed' };
+    expect(
+      requireEnvelopeDataSchema({
+        doc,
+        procPath: 'indexSignature.idsAndNamedRef',
+      }),
+    ).toEqual({ allOf: [ids, named] });
+    expect(
+      requireEnvelopeDataSchema({
+        doc,
+        procPath: 'indexSignature.namedRefAndIds',
+      }),
+    ).toEqual({ allOf: [named, ids] });
+  });
+
   it('keeps a string index signature unchanged', async () => {
     const doc = await getDoc();
     expect(
@@ -289,6 +315,12 @@ describe('hey-api client for index signatures', () => {
     expectTypeOf<
       IndexSignatureByKeyResponses[200]['result']['data']
     >().toEqualTypeOf<{ [key: string]: string }>();
+    expectTypeOf<
+      IndexSignatureIdsAndNamedRefResponses[200]['result']['data']
+    >().toEqualTypeOf<{ [key: string]: unknown } & IndexSignatureNamed>();
+    expectTypeOf<
+      IndexSignatureNamedRefAndIdsResponses[200]['result']['data']
+    >().toEqualTypeOf<IndexSignatureNamed & { [key: string]: unknown }>();
     // The same type in either order of the intersection.
     expectTypeOf<
       IndexSignatureStringThenNumberIndexResponses[200]['result']['data']
@@ -351,6 +383,11 @@ describe('hey-api client for index signatures', () => {
     expect((await sdk.indexSignature.byKey()).data?.result.data).toEqual({
       a: 'b',
     });
+    for (const procedure of ['idsAndNamedRef', 'namedRefAndIds'] as const) {
+      expect((await sdk.indexSignature[procedure]()).data?.result.data).toEqual(
+        { name: 'a' },
+      );
+    }
     for (const procedure of [
       'stringThenNumberIndex',
       'numberThenStringIndex',

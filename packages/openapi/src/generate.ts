@@ -775,7 +775,28 @@ function convertIntersectionType(
     return mergeObjectSchemas(schemas);
   }
 
-  return { allOf: schemas };
+  return toAllOf(schemas);
+}
+
+/**
+ * `allOf` applies `additionalProperties` to each member on its own, so the
+ * `false` that closes an index-only member would reject the keys the other
+ * members declare. Drop it there; the key patterns still apply.
+ */
+function toAllOf(schemas: SchemaObject[]): SchemaObject {
+  return {
+    allOf: schemas.map((s) => {
+      if (
+        !s.patternProperties ||
+        s.properties ||
+        s.additionalProperties !== false
+      ) {
+        return s;
+      }
+      const { additionalProperties: _closed, ...open } = s;
+      return open;
+    }),
+  };
 }
 
 /** True when the schema is an inline `{ type: "object", ... }` (not a $ref). */
@@ -795,7 +816,7 @@ function mergeObjectSchemas(schemas: SchemaObject[]): SchemaObject {
       for (const prop of Object.keys(s.properties)) {
         if (seen.has(prop)) {
           // Conflicting property — fall back to allOf to preserve both definitions.
-          return { allOf: schemas };
+          return toAllOf(schemas);
         }
         seen.add(prop);
       }

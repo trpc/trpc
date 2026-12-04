@@ -119,6 +119,11 @@ interface NumberOrPrefixed {
   [key: `user_${string}`]: number;
 }
 
+// A named interface becomes a $ref, so intersecting it gives an `allOf`.
+interface IndexSignatureNamed {
+  name: string;
+}
+
 export const EdgeCaseRouter = t.router({
   // --- BigInt type ---
   bigint: t.procedure.query((): WithBigInt => ({
@@ -496,6 +501,14 @@ export const EdgeCaseRouter = t.router({
         A: 1,
         1: 'x',
       }),
+    ),
+
+    // In an `allOf`, the number record must not reject the $ref's `name`.
+    idsAndNamedRef: t.procedure.query(
+      (): Record<number, boolean> & IndexSignatureNamed => ({ name: 'a' }),
+    ),
+    namedRefAndIds: t.procedure.query(
+      (): IndexSignatureNamed & Record<number, boolean> => ({ name: 'a' }),
     ),
 
     // Control: a string index signature was already right on main.

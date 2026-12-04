@@ -3895,6 +3895,108 @@
         }
       }
     },
+    "/indexSignature.idsAndNamedRef": {
+      "get": {
+        "operationId": "indexSignature.idsAndNamedRef",
+        "tags": [
+          "indexSignature"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "allOf": [
+                            {
+                              "type": "object",
+                              "patternProperties": {
+                                "^(?:-?(?:\\d+(?:\\.\\d+)?(?:e[+-]\\d+)?|Infinity)|NaN)$": {
+                                  "type": "boolean"
+                                }
+                              }
+                            },
+                            {
+                              "$ref": "#/components/schemas/IndexSignatureNamed"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/indexSignature.namedRefAndIds": {
+      "get": {
+        "operationId": "indexSignature.namedRefAndIds",
+        "tags": [
+          "indexSignature"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "allOf": [
+                            {
+                              "$ref": "#/components/schemas/IndexSignatureNamed"
+                            },
+                            {
+                              "type": "object",
+                              "patternProperties": {
+                                "^(?:-?(?:\\d+(?:\\.\\d+)?(?:e[+-]\\d+)?|Infinity)|NaN)$": {
+                                  "type": "boolean"
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/indexSignature.byKey": {
       "get": {
         "operationId": "indexSignature.byKey",
@@ -4328,6 +4430,18 @@
         },
         "required": [
           "id"
+        ],
+        "additionalProperties": false
+      },
+      "IndexSignatureNamed": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
         ],
         "additionalProperties": false
       },

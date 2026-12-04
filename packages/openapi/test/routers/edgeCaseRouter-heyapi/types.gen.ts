@@ -83,6 +83,10 @@ export type BrandedShared = {
   id: string;
 };
 
+export type IndexSignatureNamed = {
+  name: string;
+};
+
 export type DefaultErrorShape = {
   message: string;
   /**
@@ -2772,6 +2776,72 @@ export type IndexSignatureNumberThenUpperKeyResponses = {
 };
 
 export type IndexSignatureNumberThenUpperKeyResponse = IndexSignatureNumberThenUpperKeyResponses[keyof IndexSignatureNumberThenUpperKeyResponses];
+
+export type IndexSignatureIdsAndNamedRefData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/indexSignature.idsAndNamedRef';
+};
+
+export type IndexSignatureIdsAndNamedRefErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type IndexSignatureIdsAndNamedRefError = IndexSignatureIdsAndNamedRefErrors[keyof IndexSignatureIdsAndNamedRefErrors];
+
+export type IndexSignatureIdsAndNamedRefResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: {
+        [key: string]: unknown | boolean;
+      } & IndexSignatureNamed;
+    };
+  };
+};
+
+export type IndexSignatureIdsAndNamedRefResponse = IndexSignatureIdsAndNamedRefResponses[keyof IndexSignatureIdsAndNamedRefResponses];
+
+export type IndexSignatureNamedRefAndIdsData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/indexSignature.namedRefAndIds';
+};
+
+export type IndexSignatureNamedRefAndIdsErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type IndexSignatureNamedRefAndIdsError = IndexSignatureNamedRefAndIdsErrors[keyof IndexSignatureNamedRefAndIdsErrors];
+
+export type IndexSignatureNamedRefAndIdsResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: IndexSignatureNamed & {
+        [key: string]: unknown | boolean;
+      };
+    };
+  };
+};
+
+export type IndexSignatureNamedRefAndIdsResponse = IndexSignatureNamedRefAndIdsResponses[keyof IndexSignatureNamedRefAndIdsResponses];
 
 export type IndexSignatureByKeyData = {
   body?: never;
