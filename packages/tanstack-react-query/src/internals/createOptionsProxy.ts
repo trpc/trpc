@@ -400,8 +400,16 @@ export type TRPCOptionsProxyOptions<
     | TRPCOptionsProxyOptionsExternal<TRouter, TLinkContext>
   );
 
+/**
+ * What the requests of a proxy of a router go through, by router and `ctx`:
+ * the procedure gets the proxy's `ctx`, so a proxy with another one is
+ * another way to call it
+ */
+const routerTransports = new WeakMap<object, WeakMap<object, object>>();
+
 type UtilsMethods =
   | '~queryClient'
+  | '~transport'
   | keyof DecorateQueryProcedure<any>
   | keyof DecorateInfiniteQueryProcedure<any>
   | keyof DecorateMutationProcedure<any>
@@ -468,6 +476,30 @@ export function createTRPCOptionsProxy<
       // Untyped on purpose: the `QueryClient` this proxy uses, for code that
       // only gets the proxy, like other entry points of this package
       '~queryClient': () => unwrapLazyArg(opts.queryClient),
+      // Untyped too: what its requests go through, the same for every proxy
+      // of one client, or of one router with one `ctx`
+      '~transport': () => {
+        if (!('router' in opts)) {
+          return opts.client instanceof TRPCUntypedClient
+            ? opts.client
+            : getUntypedClient(opts.client);
+        }
+        const ctx: unknown = opts.ctx;
+        if (typeof ctx !== 'function' && (typeof ctx !== 'object' || !ctx)) {
+          return opts.router;
+        }
+        let byCtx = routerTransports.get(opts.router);
+        if (!byCtx) {
+          byCtx = new WeakMap();
+          routerTransports.set(opts.router, byCtx);
+        }
+        let transport = byCtx.get(ctx);
+        if (!transport) {
+          transport = { router: opts.router, ctx };
+          byCtx.set(ctx, transport);
+        }
+        return transport;
+      },
 
       pathKey: () => {
         return getQueryKeyInternal({
