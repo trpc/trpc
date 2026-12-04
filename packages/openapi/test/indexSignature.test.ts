@@ -130,6 +130,11 @@ describe('generateOpenAPIDocument index signatures', () => {
     const versionPattern = new RegExp(versionKey, 'u');
     expect(versionPattern.test('v1.2')).toBe(true);
     expect(versionPattern.test('v1x2')).toBe(false);
+    // Known limit: TS also accepts these `${number}` spans, which `${n}`
+    // never produces. The pattern rejects them on purpose.
+    for (const key of ['v1..5', 'v1.1e5', 'v1.0x10', 'v1.+2', 'v1. 2']) {
+      expect(versionPattern.test(key)).toBe(false);
+    }
   });
 
   it('keeps any key for a key type with no regex', async () => {
@@ -397,6 +402,13 @@ describe('generateOpenAPIDocument recursive index signatures', () => {
       },
     ),
   );
+
+  it('produces a valid OpenAPI document', async () => {
+    const doc = await getDoc();
+    const problems = await validateOpenApi(JSON.stringify(doc, null, 2));
+
+    expect(JSON.stringify(problems, null, 2)).toEqual('[]');
+  });
 
   it('refers back to a recursive number index signature value', async () => {
     const doc = await getDoc();

@@ -978,6 +978,11 @@ const NUMBER_KEY_PATTERN = '-?(?:\\d+(?:\\.\\d+)?(?:e[+-]\\d+)?|Infinity)|NaN';
 /**
  * An unanchored regex for the keys of an index signature, or null when there
  * is none, such as for `Uppercase<string>`.
+ *
+ * Known limit: inside a template literal TS accepts any string `+s` reads as
+ * a finite number, so ``Record<`${number}px`, T>`` also takes `.5px`, `1e5px`,
+ * `0x10px`, `+1px` and ` 1px`, and `${bigint}` takes `0x10`. These patterns
+ * only match what `${n}` produces, as zod's do, and reject those keys.
  */
 function getKeyPattern(keyType: Type): string | null {
   if (hasFlag(keyType, TypeFlags.String)) {
@@ -1613,17 +1618,22 @@ function getShapeKey(type: Type, checker: Checker): string {
       schemas?.map((item) => inline(item, seen));
     const inlineOne = (item: SchemaObject | boolean | undefined) =>
       item === undefined ? undefined : inline(item, seen);
-    return {
-      ...rest,
-      $ref,
-      properties: rest.properties
+    const inlineValues = (
+      schemas: Record<string, SchemaObject | boolean> | undefined,
+    ) =>
+      schemas
         ? Object.fromEntries(
-            Object.entries(rest.properties).map(([key, item]) => [
+            Object.entries(schemas).map(([key, item]) => [
               key,
               inline(item, seen),
             ]),
           )
-        : undefined,
+        : undefined;
+    return {
+      ...rest,
+      $ref,
+      properties: inlineValues(rest.properties),
+      patternProperties: inlineValues(rest.patternProperties),
       items: inlineOne(rest.items),
       additionalProperties: inlineOne(rest.additionalProperties),
       not: inlineOne(rest.not),
