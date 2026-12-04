@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { DirectArrayData, DirectArrayErrors, DirectArrayInlineData, DirectArrayInlineErrors, DirectArrayInlineResponses, DirectArrayResponses, HelloData, HelloErrors, HelloInlineData, HelloInlineErrors, HelloInlineResponses, HelloResponses, ReferencedChildLeafOutputData, ReferencedChildLeafOutputErrors, ReferencedChildLeafOutputResponses, ReferencedChildrenData, ReferencedChildrenErrors, ReferencedChildrenResponses, SubrouterHelloData, SubrouterHelloErrors, SubrouterHelloResponses, SubrouterInlineHelloData, SubrouterInlineHelloErrors, SubrouterInlineHelloResponses } from './types.gen';
+import type { DirectArrayData, DirectArrayErrors, DirectArrayInlineData, DirectArrayInlineErrors, DirectArrayInlineResponses, DirectArrayResponses, HelloData, HelloErrors, HelloInlineData, HelloInlineErrors, HelloInlineResponses, HelloResponses, OptionalItemsOutputData, OptionalItemsOutputErrors, OptionalItemsOutputResponses, ReferencedChildLeafOutputData, ReferencedChildLeafOutputErrors, ReferencedChildLeafOutputResponses, ReferencedChildrenData, ReferencedChildrenErrors, ReferencedChildrenResponses, SubrouterHelloData, SubrouterHelloErrors, SubrouterHelloResponses, SubrouterInlineHelloData, SubrouterInlineHelloErrors, SubrouterInlineHelloResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
   /**
@@ -94,6 +94,13 @@ export class Sdk extends HeyApiClient {
         ...options.headers
       }
     });
+  }
+
+  /**
+   * Nullable array item descriptions
+   */
+  public optionalItemsOutput<ThrowOnError extends boolean = false>(options?: Options<OptionalItemsOutputData, ThrowOnError>): RequestResult<OptionalItemsOutputResponses, OptionalItemsOutputErrors, ThrowOnError> {
+    return (options?.client ?? this.client).get<OptionalItemsOutputResponses, OptionalItemsOutputErrors, ThrowOnError>({ url: '/optionalItemsOutput', ...options });
   }
 
   /**

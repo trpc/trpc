@@ -383,6 +383,13 @@ function getArrayItemsSchema(schema: SchemaObject): SchemaObject | null {
   return items;
 }
 
+function unwrapNullable(schema: SchemaObject): SchemaObject {
+  const members = schema.anyOf ?? [];
+  const nonNull = members.filter((member) => member.type !== 'null');
+  const [only] = nonNull;
+  return members.length === 2 && nonNull.length === 1 && only ? only : schema;
+}
+
 function getPropertySchema(
   schema: SchemaObject,
   propertyName: string,
@@ -422,7 +429,8 @@ function setNestedDescription({
     if (rest.length === 0) {
       setLeafDescription(items, description);
     } else {
-      const target = resolveSchemaRef(items, schemas) ?? items;
+      const item = unwrapNullable(items);
+      const target = resolveSchemaRef(item, schemas) ?? item;
       setNestedDescription({
         schema: target,
         pathParts: rest,
@@ -441,7 +449,9 @@ function setNestedDescription({
     setLeafDescription(propSchema, description);
   } else {
     // For arrays, step through `items` transparently
-    const target = getArrayItemsSchema(propSchema) ?? propSchema;
+    const target = unwrapNullable(
+      getArrayItemsSchema(propSchema) ?? propSchema,
+    );
     const resolvedTarget = resolveSchemaRef(target, schemas) ?? target;
     setNestedDescription({
       schema: resolvedTarget,

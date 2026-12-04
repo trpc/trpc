@@ -269,3 +269,14 @@ test('bad url does not crash server', async () => {
     }
   `);
 });
+
+test('a trailing slash after the procedure path', async () => {
+  await using t = await startServer({});
+
+  const res = await fetch(`${t.url}/hello/`);
+
+  expect(res.status).toBe(200);
+  expect(await res.json()).toEqual({
+    result: { data: { text: 'hello world' } },
+  });
+});
