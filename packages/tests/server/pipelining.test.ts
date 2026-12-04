@@ -22,6 +22,7 @@ import {
 } from '@trpc/client/unstable-internals';
 import type {
   AnyRouter,
+  TRPCDefaultErrorShape,
   experimental_PipelineEvent,
   experimental_PipelinePolicy,
 } from '@trpc/server';
@@ -3542,6 +3543,63 @@ describe('a call for every item', () => {
       },
     });
   });
+
+  test.each<[string, (shape: TRPCDefaultErrorShape) => unknown, string]>([
+    [
+      'throws',
+      () => {
+        throw new Error('formatter broke');
+      },
+      'formatter broke',
+    ],
+    [
+      'gives a shape JSON cannot carry',
+      (shape) => ({ ...shape, big: BigInt(1) }),
+      'BigInt',
+    ],
+  ])(
+    'a run whose `errorFormatter` %s reports that failure to `onError`',
+    async (_, format, message) => {
+      const t = initTRPC.create({
+        errorFormatter: ({ shape, error }) =>
+          error.code === 'NOT_FOUND' ? format(shape) : shape,
+      });
+      const router = t.router({
+        post: t.procedure.query(() => ({ tags: [{ id: 't1' }, { id: 't2' }] })),
+        tag: t.procedure.input(z.object({ id: z.string() })).query((opts) => {
+          if (opts.input.id === 't2') {
+            throw new TRPCError({ code: 'NOT_FOUND' });
+          }
+          return { id: opts.input.id };
+        }),
+      });
+      const onError = vi.fn();
+      const res = await fetchRequestHandler({
+        endpoint: '/trpc',
+        req: pipelinedGet({
+          paths: 'post,tag',
+          pipe: {
+            1: {
+              each: { from: 0, path: ['tags'] },
+              reads: [{ to: ['id'], path: ['id'] }],
+            },
+          },
+        }),
+        router,
+        experimental_allowPipelining: true,
+        onError,
+      });
+      const json = await res.json();
+
+      expect(json[1]).toMatchObject({
+        items: { 1: { error: { data: { code: 'INTERNAL_SERVER_ERROR' } } } },
+      });
+      expect(onError.mock.calls.map(([opts]) => opts.error.message)).toEqual([
+        'NOT_FOUND',
+        expect.stringContaining(message),
+      ]);
+    },
+  );
 });
 
 describe('a call the server refuses before any of its runs ran', () => {

@@ -408,12 +408,14 @@ function sentOf(sent: SentValue | SentShape): unknown {
 /**
  * An error shape made and serialized once, or `null` if making or
  * serializing it throws, such as for a getter of the formatter's, or if JSON
- * writes nothing for it: a response has an error there
+ * writes nothing for it: a response has an error there. What it throws goes
+ * to `onFailure`
  */
 function trySendableShape(opts: {
   transformer: CombinedDataTransformer['output'];
   shape: () => unknown;
   plain: unknown;
+  onFailure: (cause: unknown) => void;
 }): SentShape | null {
   try {
     const shape = opts.shape();
@@ -421,7 +423,8 @@ function trySendableShape(opts: {
     return json === undefined
       ? null
       : { value: shape, json, plain: opts.plain };
-  } catch {
+  } catch (cause) {
+    opts.onFailure(cause);
     return null;
   }
 }
@@ -716,10 +719,27 @@ export async function resolveResponse<TRouter extends AnyRouter>(
           isDev: config.isDev,
         });
       const transformer = config.transformer.output;
+      // A formatter that throws is reported, as on a stream
+      const onFailure = (cause: unknown) => {
+        try {
+          opts.onError?.({
+            error: getTRPCErrorFromUnknown(cause),
+            path,
+            input: sending.input,
+            ctx: ctxManager.valueOrUndefined(),
+            type: sending.call?.procedure?._def.type ?? 'unknown',
+            req: opts.req,
+          });
+        } catch {
+          // A throwing `onError` doesn't fail the response: the call keeps
+          // its fallback
+        }
+      };
       const sent = trySendableShape({
         transformer,
         shape: () => shapeOf(sending.error, sending.input),
         plain: plainOf(sending.error),
+        onFailure,
       });
       if (sent) {
         return sent;
@@ -734,6 +754,7 @@ export async function resolveResponse<TRouter extends AnyRouter>(
           transformer,
           shape: () => shapeOf(error, undefined),
           plain,
+          onFailure,
         }) ?? {
           value: plain,
           // Strings and numbers only, which JSON can carry
