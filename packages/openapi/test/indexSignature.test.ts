@@ -14,7 +14,13 @@ import type {
   IndexSignatureIdsThenNameResponses,
   IndexSignatureNestedRecordInputData,
   IndexSignatureNumberOrPrefixedResponses,
+  IndexSignatureNumberThenStringIndexResponses,
+  IndexSignatureNumberThenUnknownRecordResponses,
+  IndexSignatureNumberThenUpperKeyResponses,
+  IndexSignatureStringThenNumberIndexResponses,
   IndexSignatureTopLevelRecordInputData,
+  IndexSignatureUnknownRecordThenNumberResponses,
+  IndexSignatureUpperKeyThenNumberResponses,
   IndexSignatureWithNameResponses,
 } from './routers/edgeCaseRouter-heyapi/types.gen';
 import { EdgeCaseRouter } from './routers/edgeCaseRouter.router';
@@ -152,6 +158,48 @@ describe('generateOpenAPIDocument index signatures', () => {
     });
   });
 
+  // A closed member must not replace the string index value type, whatever
+  // the order of the intersection.
+  it.each([
+    [
+      'stringThenNumberIndex',
+      { type: 'boolean' },
+      { type: ['string', 'boolean'] },
+    ],
+    [
+      'numberThenStringIndex',
+      { type: 'boolean' },
+      { type: ['string', 'boolean'] },
+    ],
+    [
+      'unknownRecordThenNumber',
+      { type: 'string' },
+      { $ref: '#/components/schemas/OptionalInputUnknownInput' },
+    ],
+    [
+      'numberThenUnknownRecord',
+      { type: 'string' },
+      { $ref: '#/components/schemas/OptionalInputUnknownInput' },
+    ],
+    ['upperKeyThenNumber', { type: 'string' }, { type: 'number' }],
+    ['numberThenUpperKey', { type: 'string' }, { type: 'number' }],
+  ])(
+    'keeps the other keys open in %s',
+    async (procedure, numberValue, otherValue) => {
+      const doc = await getDoc();
+      expect(
+        requireEnvelopeDataSchema({
+          doc,
+          procPath: `indexSignature.${procedure}`,
+        }),
+      ).toEqual({
+        type: 'object',
+        patternProperties: { [NUMBER_KEY]: numberValue },
+        additionalProperties: otherValue,
+      });
+    },
+  );
+
   it('keeps a string index signature unchanged', async () => {
     const doc = await getDoc();
     expect(
@@ -236,6 +284,25 @@ describe('hey-api client for index signatures', () => {
     expectTypeOf<
       IndexSignatureByKeyResponses[200]['result']['data']
     >().toEqualTypeOf<{ [key: string]: string }>();
+    // The same type in either order of the intersection.
+    expectTypeOf<
+      IndexSignatureStringThenNumberIndexResponses[200]['result']['data']
+    >().toEqualTypeOf<{ [key: string]: string | boolean | boolean }>();
+    expectTypeOf<
+      IndexSignatureNumberThenStringIndexResponses[200]['result']['data']
+    >().toEqualTypeOf<{ [key: string]: string | boolean | boolean }>();
+    expectTypeOf<
+      IndexSignatureUnknownRecordThenNumberResponses[200]['result']['data']
+    >().toEqualTypeOf<{ [key: string]: unknown }>();
+    expectTypeOf<
+      IndexSignatureNumberThenUnknownRecordResponses[200]['result']['data']
+    >().toEqualTypeOf<{ [key: string]: unknown }>();
+    expectTypeOf<
+      IndexSignatureUpperKeyThenNumberResponses[200]['result']['data']
+    >().toEqualTypeOf<{ [key: string]: number | string }>();
+    expectTypeOf<
+      IndexSignatureNumberThenUpperKeyResponses[200]['result']['data']
+    >().toEqualTypeOf<{ [key: string]: number | string }>();
     expectTypeOf<IndexSignatureNestedRecordInputData['body']>().toEqualTypeOf<{
       scores: { [key: string]: string };
     }>();
@@ -279,6 +346,30 @@ describe('hey-api client for index signatures', () => {
     expect((await sdk.indexSignature.byKey()).data?.result.data).toEqual({
       a: 'b',
     });
+    for (const procedure of [
+      'stringThenNumberIndex',
+      'numberThenStringIndex',
+    ] as const) {
+      expect((await sdk.indexSignature[procedure]()).data?.result.data).toEqual(
+        { a: 's', 1: true },
+      );
+    }
+    for (const procedure of [
+      'unknownRecordThenNumber',
+      'numberThenUnknownRecord',
+    ] as const) {
+      expect((await sdk.indexSignature[procedure]()).data?.result.data).toEqual(
+        { a: 1, 1: 'x' },
+      );
+    }
+    for (const procedure of [
+      'upperKeyThenNumber',
+      'numberThenUpperKey',
+    ] as const) {
+      expect((await sdk.indexSignature[procedure]()).data?.result.data).toEqual(
+        { A: 1, 1: 'x' },
+      );
+    }
     expect(
       (
         await sdk.indexSignature.nestedRecordInput({

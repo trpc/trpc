@@ -459,6 +459,45 @@ export const EdgeCaseRouter = t.router({
       }),
     ),
 
+    // A closed member must not replace the string index value type, in
+    // either order.
+    stringThenNumberIndex: t.procedure.query(
+      (): { [k: string]: string | boolean } & { [k: number]: boolean } => ({
+        a: 's',
+        1: true,
+      }),
+    ),
+    numberThenStringIndex: t.procedure.query(
+      (): { [k: number]: boolean } & { [k: string]: string | boolean } => ({
+        a: 's',
+        1: true,
+      }),
+    ),
+    unknownRecordThenNumber: t.procedure.query(
+      (): Record<string, unknown> & Record<number, string> => ({
+        a: 1,
+        1: 'x',
+      }),
+    ),
+    numberThenUnknownRecord: t.procedure.query(
+      (): Record<number, string> & Record<string, unknown> => ({
+        a: 1,
+        1: 'x',
+      }),
+    ),
+    upperKeyThenNumber: t.procedure.query(
+      (): Record<Uppercase<string>, number> & Record<number, string> => ({
+        A: 1,
+        1: 'x',
+      }),
+    ),
+    numberThenUpperKey: t.procedure.query(
+      (): Record<number, string> & Record<Uppercase<string>, number> => ({
+        A: 1,
+        1: 'x',
+      }),
+    ),
+
     // Control: a string index signature was already right on main.
     byKey: t.procedure.query((): Record<string, string> => ({ a: 'b' })),
 

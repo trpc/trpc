@@ -817,7 +817,13 @@ function mergeObjectSchemas(schemas: SchemaObject[]): SchemaObject {
     if (s.required) {
       required.push(...s.required);
     }
-    if (s.additionalProperties !== undefined) {
+    // A TS object type is never exact, so an intersection allows every extra
+    // key some member allows. `false` only closes its own member and must not
+    // replace another member's value schema, whatever the member order.
+    if (
+      s.additionalProperties !== undefined &&
+      (s.additionalProperties !== false || additionalProperties === undefined)
+    ) {
       additionalProperties = s.additionalProperties;
     }
   }
