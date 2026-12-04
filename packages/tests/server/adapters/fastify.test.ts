@@ -759,3 +759,59 @@ test('trpcOptions accepts the websocket handler options', () => {
     WSOptions['experimental_encoder']
   >();
 });
+
+describe('trailing slash', () => {
+  const t = initTRPC.create();
+  const router = t.router({
+    hello: t.procedure.query(() => 'world'),
+  });
+
+  async function createApp(opts: {
+    ignoreTrailingSlash: boolean;
+    fastifyPluginWrapper: boolean;
+  }) {
+    const app = fastify({
+      routerOptions: { ignoreTrailingSlash: opts.ignoreTrailingSlash },
+    });
+    await app.register(
+      opts.fastifyPluginWrapper ? fp(fastifyTRPCPlugin) : fastifyTRPCPlugin,
+      { prefix: '/trpc', trpcOptions: { router } },
+    );
+    await app.ready();
+    return makeAsyncResource(app, async () => {
+      await app.close();
+    });
+  }
+
+  test('accepts a trailing slash after the procedure path', async () => {
+    await using app = await createApp({
+      ignoreTrailingSlash: false,
+      fastifyPluginWrapper: false,
+    });
+    const res = await app.inject({ url: '/trpc/hello/' });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ result: { data: 'world' } });
+  });
+
+  test('accepts a trailing slash with fastify-plugin', async () => {
+    await using app = await createApp({
+      ignoreTrailingSlash: false,
+      fastifyPluginWrapper: true,
+    });
+    const res = await app.inject({ url: '/trpc/hello/' });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ result: { data: 'world' } });
+  });
+
+  test('works when fastify already ignores trailing slashes', async () => {
+    await using app = await createApp({
+      ignoreTrailingSlash: true,
+      fastifyPluginWrapper: false,
+    });
+
+    expect((await app.inject({ url: '/trpc/hello' })).statusCode).toBe(200);
+    expect((await app.inject({ url: '/trpc/hello/' })).statusCode).toBe(200);
+  });
+});
