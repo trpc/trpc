@@ -3296,7 +3296,7 @@
                         "data": {
                           "type": "object",
                           "patternProperties": {
-                            "^(?:-?(?:\\d+(?:\\.\\d+)?(?:e[+-]\\d+)?|Infinity)|NaN)$": {
+                            "^(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*))$": {
                               "type": "string"
                             }
                           },
@@ -3394,7 +3394,7 @@
                             "name"
                           ],
                           "patternProperties": {
-                            "^(?:-?(?:\\d+(?:\\.\\d+)?(?:e[+-]\\d+)?|Infinity)|NaN)$": {
+                            "^(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*))$": {
                               "type": "boolean"
                             }
                           },
@@ -3439,7 +3439,7 @@
                         "data": {
                           "type": "object",
                           "patternProperties": {
-                            "^(?:-?(?:\\d+(?:\\.\\d+)?(?:e[+-]\\d+)?|Infinity)|NaN)$": {
+                            "^(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*))$": {
                               "type": "string"
                             },
                             "^(?:user_(?:[\\s\\S]*))$": {
@@ -3487,7 +3487,7 @@
                         "data": {
                           "type": "object",
                           "patternProperties": {
-                            "^(?:v1\\.(?:-?(?:\\d+(?:\\.\\d+)?(?:e[+-]\\d+)?|Infinity)|NaN))$": {
+                            "^(?:v1\\.(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*)))$": {
                               "type": "string"
                             }
                           },
@@ -3582,7 +3582,7 @@
                             "name"
                           ],
                           "patternProperties": {
-                            "^(?:-?(?:\\d+(?:\\.\\d+)?(?:e[+-]\\d+)?|Infinity)|NaN)$": {
+                            "^(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*))$": {
                               "type": "boolean"
                             }
                           },
@@ -3627,7 +3627,7 @@
                         "data": {
                           "type": "object",
                           "patternProperties": {
-                            "^(?:-?(?:\\d+(?:\\.\\d+)?(?:e[+-]\\d+)?|Infinity)|NaN)$": {
+                            "^(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*))$": {
                               "type": "boolean"
                             }
                           },
@@ -3677,7 +3677,7 @@
                         "data": {
                           "type": "object",
                           "patternProperties": {
-                            "^(?:-?(?:\\d+(?:\\.\\d+)?(?:e[+-]\\d+)?|Infinity)|NaN)$": {
+                            "^(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*))$": {
                               "type": "boolean"
                             }
                           },
@@ -3727,7 +3727,7 @@
                         "data": {
                           "type": "object",
                           "patternProperties": {
-                            "^(?:-?(?:\\d+(?:\\.\\d+)?(?:e[+-]\\d+)?|Infinity)|NaN)$": {
+                            "^(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*))$": {
                               "type": "string"
                             }
                           },
@@ -3774,7 +3774,7 @@
                         "data": {
                           "type": "object",
                           "patternProperties": {
-                            "^(?:-?(?:\\d+(?:\\.\\d+)?(?:e[+-]\\d+)?|Infinity)|NaN)$": {
+                            "^(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*))$": {
                               "type": "string"
                             }
                           },
@@ -3821,7 +3821,7 @@
                         "data": {
                           "type": "object",
                           "patternProperties": {
-                            "^(?:-?(?:\\d+(?:\\.\\d+)?(?:e[+-]\\d+)?|Infinity)|NaN)$": {
+                            "^(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*))$": {
                               "type": "string"
                             }
                           },
@@ -3868,7 +3868,7 @@
                         "data": {
                           "type": "object",
                           "patternProperties": {
-                            "^(?:-?(?:\\d+(?:\\.\\d+)?(?:e[+-]\\d+)?|Infinity)|NaN)$": {
+                            "^(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*))$": {
                               "type": "string"
                             }
                           },
@@ -3917,7 +3917,7 @@
                             {
                               "type": "object",
                               "patternProperties": {
-                                "^(?:-?(?:\\d+(?:\\.\\d+)?(?:e[+-]\\d+)?|Infinity)|NaN)$": {
+                                "^(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*))$": {
                                   "type": "boolean"
                                 }
                               }
@@ -3971,12 +3971,123 @@
                             {
                               "type": "object",
                               "patternProperties": {
-                                "^(?:-?(?:\\d+(?:\\.\\d+)?(?:e[+-]\\d+)?|Infinity)|NaN)$": {
+                                "^(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*))$": {
                                   "type": "boolean"
                                 }
                               }
                             }
                           ]
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/indexSignature.zeroPaddedName": {
+      "get": {
+        "operationId": "indexSignature.zeroPaddedName",
+        "tags": [
+          "indexSignature"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "01": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "01"
+                          ],
+                          "patternProperties": {
+                            "^(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*))$": {
+                              "type": "boolean"
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/indexSignature.twoNumberRecords": {
+      "get": {
+        "operationId": "indexSignature.twoNumberRecords",
+        "tags": [
+          "indexSignature"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*))$": {
+                              "type": "object",
+                              "properties": {
+                                "a": {
+                                  "type": "string"
+                                },
+                                "b": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "a",
+                                "b"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -4059,7 +4170,7 @@
                         "data": {
                           "type": "object",
                           "patternProperties": {
-                            "^(?:-?(?:\\d+(?:\\.\\d+)?(?:e[+-]\\d+)?|Infinity)|NaN)$": {
+                            "^(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*))$": {
                               "type": "string"
                             }
                           },
@@ -4092,7 +4203,7 @@
                   "scores": {
                     "type": "object",
                     "patternProperties": {
-                      "^(?:-?(?:\\d+(?:\\.\\d+)?(?:e[+-]\\d+)?|Infinity)|NaN)$": {
+                      "^(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*))$": {
                         "type": "string"
                       }
                     },
@@ -4129,7 +4240,7 @@
                         "data": {
                           "type": "object",
                           "patternProperties": {
-                            "^(?:-?(?:\\d+(?:\\.\\d+)?(?:e[+-]\\d+)?|Infinity)|NaN)$": {
+                            "^(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*))$": {
                               "type": "string"
                             }
                           },
@@ -4159,7 +4270,7 @@
               "schema": {
                 "type": "object",
                 "patternProperties": {
-                  "^(?:-?(?:\\d+(?:\\.\\d+)?(?:e[+-]\\d+)?|Infinity)|NaN)$": {
+                  "^(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*))$": {
                     "type": "string"
                   }
                 },

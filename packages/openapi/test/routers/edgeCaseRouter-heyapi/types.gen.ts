@@ -2843,6 +2843,76 @@ export type IndexSignatureNamedRefAndIdsResponses = {
 
 export type IndexSignatureNamedRefAndIdsResponse = IndexSignatureNamedRefAndIdsResponses[keyof IndexSignatureNamedRefAndIdsResponses];
 
+export type IndexSignatureZeroPaddedNameData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/indexSignature.zeroPaddedName';
+};
+
+export type IndexSignatureZeroPaddedNameErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type IndexSignatureZeroPaddedNameError = IndexSignatureZeroPaddedNameErrors[keyof IndexSignatureZeroPaddedNameErrors];
+
+export type IndexSignatureZeroPaddedNameResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: {
+        1: string;
+        [key: string]: boolean | string;
+      };
+    };
+  };
+};
+
+export type IndexSignatureZeroPaddedNameResponse = IndexSignatureZeroPaddedNameResponses[keyof IndexSignatureZeroPaddedNameResponses];
+
+export type IndexSignatureTwoNumberRecordsData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/indexSignature.twoNumberRecords';
+};
+
+export type IndexSignatureTwoNumberRecordsErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type IndexSignatureTwoNumberRecordsError = IndexSignatureTwoNumberRecordsErrors[keyof IndexSignatureTwoNumberRecordsErrors];
+
+export type IndexSignatureTwoNumberRecordsResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: {
+        [key: string]: {
+          a: string;
+          b: number;
+        };
+      };
+    };
+  };
+};
+
+export type IndexSignatureTwoNumberRecordsResponse = IndexSignatureTwoNumberRecordsResponses[keyof IndexSignatureTwoNumberRecordsResponses];
+
 export type IndexSignatureByKeyData = {
   body?: never;
   path?: never;

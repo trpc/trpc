@@ -22,6 +22,7 @@ import type {
   IndexSignatureNumberThenUpperKeyResponses,
   IndexSignatureStringThenNumberIndexResponses,
   IndexSignatureTopLevelRecordInputData,
+  IndexSignatureTwoNumberRecordsResponses,
   IndexSignatureUnknownRecordThenNumberResponses,
   IndexSignatureUpperKeyThenNumberResponses,
   IndexSignatureWithNameResponses,
@@ -45,7 +46,8 @@ import { validateOpenApi } from './validateOpenApi';
 const routersDir = path.resolve(__dirname, 'routers');
 
 // The keys `String(n)` gives for any number, and `user_${string}` keys.
-const NUMBER_KEY = '^(?:-?(?:\\d+(?:\\.\\d+)?(?:e[+-]\\d+)?|Infinity)|NaN)$';
+const NUMBER_KEY =
+  '^(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*))$';
 const USER_KEY = '^(?:user_(?:[\\s\\S]*))$';
 
 describe('generateOpenAPIDocument index signatures', () => {
@@ -122,7 +124,7 @@ describe('generateOpenAPIDocument index signatures', () => {
   it('escapes the text of a template literal key', async () => {
     const doc = await getDoc();
     const versionKey =
-      '^(?:v1\\.(?:-?(?:\\d+(?:\\.\\d+)?(?:e[+-]\\d+)?|Infinity)|NaN))$';
+      '^(?:v1\\.(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*)))$';
     expect(
       requireEnvelopeDataSchema({ doc, procPath: 'indexSignature.byVersion' }),
     ).toEqual({
@@ -135,7 +137,15 @@ describe('generateOpenAPIDocument index signatures', () => {
     expect(versionPattern.test('v1x2')).toBe(false);
     // Known limit: TS also accepts these `${number}` spans, which `${n}`
     // never produces. The pattern rejects them on purpose.
-    for (const key of ['v1..5', 'v1.1e5', 'v1.0x10', 'v1.+2', 'v1. 2']) {
+    for (const key of [
+      'v1..5',
+      'v1.1e5',
+      'v1.1E+5',
+      'v1.02',
+      'v1.0x10',
+      'v1.+2',
+      'v1. 2',
+    ]) {
       expect(versionPattern.test(key)).toBe(false);
     }
   });
@@ -231,6 +241,44 @@ describe('generateOpenAPIDocument index signatures', () => {
     ).toEqual({ allOf: [named, ids] });
   });
 
+  it('leaves a named property that is not a number name to its own type', async () => {
+    const doc = await getDoc();
+    expect(
+      requireEnvelopeDataSchema({
+        doc,
+        procPath: 'indexSignature.zeroPaddedName',
+      }),
+    ).toEqual({
+      type: 'object',
+      properties: { '01': { type: 'string' } },
+      required: ['01'],
+      patternProperties: { [NUMBER_KEY]: { type: 'boolean' } },
+      additionalProperties: false,
+    });
+    expect(new RegExp(NUMBER_KEY, 'u').test('01')).toBe(false);
+  });
+
+  it('gives a key both value types when two records share its pattern', async () => {
+    const doc = await getDoc();
+    expect(
+      requireEnvelopeDataSchema({
+        doc,
+        procPath: 'indexSignature.twoNumberRecords',
+      }),
+    ).toEqual({
+      type: 'object',
+      patternProperties: {
+        [NUMBER_KEY]: {
+          type: 'object',
+          properties: { a: { type: 'string' }, b: { type: 'number' } },
+          required: ['a', 'b'],
+          additionalProperties: false,
+        },
+      },
+      additionalProperties: false,
+    });
+  });
+
   it('keeps a string index signature unchanged', async () => {
     const doc = await getDoc();
     expect(
@@ -276,7 +324,19 @@ describe('generateOpenAPIDocument index signatures', () => {
     for (const n of [...numbers, Infinity, -Infinity, NaN]) {
       expect(numberKey.test(String(n))).toBe(true);
     }
-    for (const key of ['foo', '', '1a', '0x10', 'user_1']) {
+    // TS only treats `key` as a number name when `String(+key) === key`.
+    for (const key of [
+      'foo',
+      '',
+      '1a',
+      '0x10',
+      'user_1',
+      '01',
+      '1.50',
+      '-0',
+      '1e5',
+    ]) {
+      expect(String(Number(key)) === key).toBe(false);
       expect(numberKey.test(key)).toBe(false);
     }
 
@@ -321,6 +381,10 @@ describe('hey-api client for index signatures', () => {
     expectTypeOf<
       IndexSignatureNamedRefAndIdsResponses[200]['result']['data']
     >().toEqualTypeOf<IndexSignatureNamed & { [key: string]: unknown }>();
+    // No pin for `zeroPaddedName`: hey-api writes the `"01"` property as `1`.
+    expectTypeOf<
+      IndexSignatureTwoNumberRecordsResponses[200]['result']['data']
+    >().toEqualTypeOf<{ [key: string]: { a: string; b: number } }>();
     // The same type in either order of the intersection.
     expectTypeOf<
       IndexSignatureStringThenNumberIndexResponses[200]['result']['data']
@@ -383,6 +447,12 @@ describe('hey-api client for index signatures', () => {
     expect((await sdk.indexSignature.byKey()).data?.result.data).toEqual({
       a: 'b',
     });
+    expect(
+      (await sdk.indexSignature.zeroPaddedName()).data?.result.data,
+    ).toEqual({ '01': 'label', 1: true });
+    expect(
+      (await sdk.indexSignature.twoNumberRecords()).data?.result.data,
+    ).toEqual({ 1: { a: 'x', b: 1 } });
     for (const procedure of ['idsAndNamedRef', 'namedRefAndIds'] as const) {
       expect((await sdk.indexSignature[procedure]()).data?.result.data).toEqual(
         { name: 'a' },

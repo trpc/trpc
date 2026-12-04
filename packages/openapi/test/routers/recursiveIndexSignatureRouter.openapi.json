@@ -90,7 +90,7 @@
       "NumericTree": {
         "type": "object",
         "patternProperties": {
-          "^(?:-?(?:\\d+(?:\\.\\d+)?(?:e[+-]\\d+)?|Infinity)|NaN)$": {
+          "^(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*))$": {
             "$ref": "#/components/schemas/NumericTree"
           }
         },

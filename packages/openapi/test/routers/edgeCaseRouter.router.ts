@@ -511,6 +511,21 @@ export const EdgeCaseRouter = t.router({
       (): IndexSignatureNamed & Record<number, boolean> => ({ name: 'a' }),
     ),
 
+    // `01` is not a number name in TS, so the number signature skips it.
+    zeroPaddedName: t.procedure.query(
+      (): { '01': string; [id: number]: boolean } => ({
+        '01': 'label',
+        1: true,
+      }),
+    ),
+
+    // A number key must match both records' value types.
+    twoNumberRecords: t.procedure.query(
+      (): Record<number, { a: string }> & Record<number, { b: number }> => ({
+        1: { a: 'x', b: 1 },
+      }),
+    ),
+
     // Control: a string index signature was already right on main.
     byKey: t.procedure.query((): Record<string, string> => ({ a: 'b' })),
 

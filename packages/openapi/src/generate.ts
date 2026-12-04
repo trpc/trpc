@@ -768,13 +768,18 @@ function convertIntersectionType(
   if (schemas.length === 1 && onlySchema !== undefined) {
     return onlySchema;
   }
+  return intersectSchemas(schemas);
+}
 
-  // When all members are plain inline object schemas (no $ref), merge them
-  // into a single object instead of wrapping in allOf.
+/**
+ * The schema for a value that matches every one of `schemas`. When all members
+ * are plain inline object schemas (no $ref), merge them into a single object
+ * instead of wrapping in allOf.
+ */
+function intersectSchemas(schemas: SchemaObject[]): SchemaObject {
   if (schemas.every(isInlineObjectSchema)) {
     return mergeObjectSchemas(schemas);
   }
-
   return toAllOf(schemas);
 }
 
@@ -832,8 +837,15 @@ function mergeObjectSchemas(schemas: SchemaObject[]): SchemaObject {
     if (s.properties) {
       Object.assign(properties, s.properties);
     }
-    if (s.patternProperties) {
-      Object.assign(patternProperties, s.patternProperties);
+    // Two members with the same key pattern (`Record<number, A> &
+    // Record<number, B>`) give each such key both value types.
+    for (const [pattern, value] of Object.entries(s.patternProperties ?? {})) {
+      const existing = patternProperties[pattern];
+      patternProperties[pattern] =
+        existing === undefined ||
+        JSON.stringify(existing) === JSON.stringify(value)
+          ? value
+          : intersectSchemas([existing, value]);
     }
     if (s.required) {
       required.push(...s.required);
@@ -992,9 +1004,13 @@ function convertTupleType(
 
 /**
  * Every key `String(n)` gives for a number, such as `1`, `-1.5`, `1e+21`,
- * `Infinity` and `NaN`. Unanchored, so a template literal can embed it.
+ * `Infinity` and `NaN`, and no other spelling: TS only applies a `number`
+ * index signature to a key that survives `String(+key)`, so `01` and `1.50`
+ * stay free for named properties. Unanchored, so a template literal can
+ * embed it.
  */
-const NUMBER_KEY_PATTERN = '-?(?:\\d+(?:\\.\\d+)?(?:e[+-]\\d+)?|Infinity)|NaN';
+const NUMBER_KEY_PATTERN =
+  'NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*)';
 
 /**
  * An unanchored regex for the keys of an index signature, or null when there
@@ -1002,7 +1018,7 @@ const NUMBER_KEY_PATTERN = '-?(?:\\d+(?:\\.\\d+)?(?:e[+-]\\d+)?|Infinity)|NaN';
  *
  * Known limit: inside a template literal TS accepts any string `+s` reads as
  * a finite number, so ``Record<`${number}px`, T>`` also takes `.5px`, `1e5px`,
- * `0x10px`, `+1px` and ` 1px`, and `${bigint}` takes `0x10`. These patterns
+ * `1E+5px`, `01px`, `0x10px`, `+1px` and ` 1px`, and `${bigint}` takes `0x10`. These patterns
  * only match what `${n}` produces, as zod's do, and reject those keys.
  */
 function getKeyPattern(keyType: Type): string | null {
