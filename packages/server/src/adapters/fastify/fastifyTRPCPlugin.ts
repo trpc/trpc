@@ -114,14 +114,32 @@ export function fastifyTRPCPlugin<TRouter extends AnyRouter>(
   fastify.all(`${prefix}/:path`, handler);
 
   // `/trpc/hello/` asks for `hello`, as in the fetch and standalone adapters.
-  // If fastify already ignores trailing slashes, `/:path` covers it and
-  // fastify throws on the duplicate route
-  try {
-    fastify.all(`${prefix}/:path/`, handler);
-  } catch (cause) {
-    if ((cause as { code?: unknown }).code !== 'FST_ERR_DUPLICATED_ROUTE') {
-      throw cause;
+  // One method at a time, so a duplicate method doesn't leave the others
+  // half registered
+  const duplicates: unknown[] = [];
+  for (const method of fastify.supportedMethods) {
+    try {
+      fastify.route({
+        method,
+        url: `${prefix}/:path/`,
+        handler,
+        exposeHeadRoute: false,
+      });
+    } catch (cause) {
+      if ((cause as { code?: unknown }).code !== 'FST_ERR_DUPLICATED_ROUTE') {
+        throw cause;
+      }
+      duplicates.push(cause);
     }
+  }
+  // Every method is a duplicate if fastify already ignores trailing slashes,
+  // since `/:path` covers `/:path/`. Only some means another route clashes
+  if (
+    duplicates.length > 0 &&
+    duplicates.length < fastify.supportedMethods.length
+  ) {
+    done(duplicates[0] as Error);
+    return;
   }
 
   if (opts.useWSS) {

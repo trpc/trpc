@@ -826,4 +826,18 @@ describe('trailing slash', () => {
     expect((await app.inject({ url: '/trpc/hello' })).statusCode).toBe(200);
     expect((await app.inject({ url: '/trpc/hello/' })).statusCode).toBe(200);
   });
+
+  test('fails to start when another route takes some methods of the trailing slash path', async () => {
+    const app = fastify();
+    app.post('/trpc/:path/', () => 'not trpc');
+
+    await expect(
+      app.register(fastifyTRPCPlugin, {
+        prefix: '/trpc',
+        trpcOptions: { router },
+      }),
+    ).rejects.toMatchObject({
+      code: 'FST_ERR_DUPLICATED_ROUTE',
+    });
+  });
 });
