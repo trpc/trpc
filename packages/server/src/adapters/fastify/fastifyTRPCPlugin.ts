@@ -114,12 +114,14 @@ export function fastifyTRPCPlugin<TRouter extends AnyRouter>(
   fastify.all(`${prefix}/:path`, handler);
 
   // `/trpc/hello/` asks for `hello`, as in the fetch and standalone adapters.
-  // Fastify throws on the duplicate route if it already ignores trailing slashes
-  const config = fastify.initialConfig;
-  if (
-    !(config.routerOptions?.ignoreTrailingSlash ?? config.ignoreTrailingSlash)
-  ) {
+  // If fastify already ignores trailing slashes, `/:path` covers it and
+  // fastify throws on the duplicate route
+  try {
     fastify.all(`${prefix}/:path/`, handler);
+  } catch (cause) {
+    if ((cause as { code?: unknown }).code !== 'FST_ERR_DUPLICATED_ROUTE') {
+      throw cause;
+    }
   }
 
   if (opts.useWSS) {

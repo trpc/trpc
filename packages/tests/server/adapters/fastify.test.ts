@@ -23,6 +23,7 @@ import { broadcastReconnectNotification } from '@trpc/server/adapters/ws';
 import { observable } from '@trpc/server/observable';
 import { makeAsyncResource } from '@trpc/server/unstable-core-do-not-import';
 import fastify from 'fastify';
+import type { FastifyServerOptions } from 'fastify';
 import fp from 'fastify-plugin';
 import fetch from 'node-fetch';
 import { WebSocket } from 'ws';
@@ -767,12 +768,10 @@ describe('trailing slash', () => {
   });
 
   async function createApp(opts: {
-    ignoreTrailingSlash: boolean;
+    fastifyOptions: FastifyServerOptions;
     fastifyPluginWrapper: boolean;
   }) {
-    const app = fastify({
-      routerOptions: { ignoreTrailingSlash: opts.ignoreTrailingSlash },
-    });
+    const app = fastify(opts.fastifyOptions);
     await app.register(
       opts.fastifyPluginWrapper ? fp(fastifyTRPCPlugin) : fastifyTRPCPlugin,
       { prefix: '/trpc', trpcOptions: { router } },
@@ -785,7 +784,7 @@ describe('trailing slash', () => {
 
   test('accepts a trailing slash after the procedure path', async () => {
     await using app = await createApp({
-      ignoreTrailingSlash: false,
+      fastifyOptions: {},
       fastifyPluginWrapper: false,
     });
     const res = await app.inject({ url: '/trpc/hello/' });
@@ -796,7 +795,7 @@ describe('trailing slash', () => {
 
   test('accepts a trailing slash with fastify-plugin', async () => {
     await using app = await createApp({
-      ignoreTrailingSlash: false,
+      fastifyOptions: {},
       fastifyPluginWrapper: true,
     });
     const res = await app.inject({ url: '/trpc/hello/' });
@@ -807,7 +806,20 @@ describe('trailing slash', () => {
 
   test('works when fastify already ignores trailing slashes', async () => {
     await using app = await createApp({
-      ignoreTrailingSlash: true,
+      fastifyOptions: { routerOptions: { ignoreTrailingSlash: true } },
+      fastifyPluginWrapper: false,
+    });
+
+    expect((await app.inject({ url: '/trpc/hello' })).statusCode).toBe(200);
+    expect((await app.inject({ url: '/trpc/hello/' })).statusCode).toBe(200);
+  });
+
+  test('works with the top-level ignoreTrailingSlash and other routerOptions', async () => {
+    await using app = await createApp({
+      fastifyOptions: {
+        ignoreTrailingSlash: true,
+        routerOptions: { maxParamLength: 200 },
+      },
       fastifyPluginWrapper: false,
     });
 
