@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import { testServerAndClientResource } from '@trpc/client/__tests__/testClientResource';
 import { initTRPC } from '@trpc/server';
+import { fetchRequestHandler } from '@trpc/server/adapters/fetch';
 import fetch from 'node-fetch';
 
 test('set custom headers in beforeEnd', async () => {
@@ -305,5 +306,43 @@ Object {
     expect(res.headers.get('content-type')).toBe(
       'application/json; charset=utf-8',
     );
+  });
+});
+
+describe('an error after the response is built drops its headers', () => {
+  const t = initTRPC.create();
+  const router = t.router({
+    // without a transformer, `JSON.stringify` throws on a bigint
+    big: t.procedure.query(() => 1n),
+    ok: t.procedure.query(() => 'ok'),
+  });
+  const cacheWhenOk = (opts: { errors: unknown[] }) =>
+    opts.errors.length === 0
+      ? { headers: new Headers([['cache-control', 's-maxage=1']]) }
+      : {};
+
+  test('node adapter', async () => {
+    await using ctx = testServerAndClientResource(router, {
+      server: { responseMeta: cacheWhenOk },
+    });
+
+    const single = await fetch(`${ctx.httpUrl}/big`);
+    expect(single.status).toBe(500);
+    expect(single.headers.get('cache-control')).toBeNull();
+
+    const batch = await fetch(`${ctx.httpUrl}/big,ok?batch=1&input={}`);
+    expect(batch.status).toBe(500);
+    expect(batch.headers.get('cache-control')).toBeNull();
+  });
+
+  test('fetch adapter', async () => {
+    const res = await fetchRequestHandler({
+      endpoint: '',
+      router,
+      req: new Request('http://localhost/big'),
+      responseMeta: cacheWhenOk,
+    });
+    expect(res.status).toBe(500);
+    expect(res.headers.get('cache-control')).toBeNull();
   });
 });
