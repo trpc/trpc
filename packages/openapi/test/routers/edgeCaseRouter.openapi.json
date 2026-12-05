@@ -4532,6 +4532,101 @@
           }
         }
       }
+    },
+    "/undefinedProperty.anyAndUnknown.recursiveChoiceOutput": {
+      "get": {
+        "operationId": "undefinedProperty.anyAndUnknown.recursiveChoiceOutput",
+        "tags": [
+          "undefinedProperty"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "anyOf": [
+                            {
+                              "$ref": "#/components/schemas/RecursiveChoiceA"
+                            },
+                            {
+                              "$ref": "#/components/schemas/RecursiveChoiceB"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/undefinedProperty.anyAndUnknown.recursiveChoiceInput": {
+      "post": {
+        "operationId": "undefinedProperty.anyAndUnknown.recursiveChoiceInput",
+        "tags": [
+          "undefinedProperty"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecursiveChoiceInput"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5078,6 +5173,108 @@
       },
       "MaybeAliasInnerInput": {
         "$ref": "#/components/schemas/AliasInnerInput"
+      },
+      "RecursiveChoiceA": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "choice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecursiveChoiceA"
+              },
+              {
+                "$ref": "#/components/schemas/RecursiveChoiceB"
+              }
+            ]
+          },
+          "payload": {
+            "$ref": "#/components/schemas/OptionalInputAnyInput"
+          }
+        },
+        "required": [
+          "id",
+          "choice"
+        ],
+        "additionalProperties": false
+      },
+      "RecursiveChoiceB": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "const": "ok"
+          },
+          "choice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecursiveChoiceA"
+              },
+              {
+                "$ref": "#/components/schemas/RecursiveChoiceB"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "RecursiveChoiceAInput": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "choice": {
+            "$ref": "#/components/schemas/RecursiveChoiceInput"
+          },
+          "payload": {
+            "$ref": "#/components/schemas/OptionalInputAnyInput"
+          }
+        },
+        "required": [
+          "id",
+          "choice",
+          "payload"
+        ],
+        "additionalProperties": false
+      },
+      "RecursiveChoiceInput": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/RecursiveChoiceAInput"
+          },
+          {
+            "$ref": "#/components/schemas/RecursiveChoiceBInput"
+          }
+        ]
+      },
+      "RecursiveChoiceBInput": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "const": "ok"
+          },
+          "choice": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RecursiveChoiceAInput"
+              },
+              {
+                "$ref": "#/components/schemas/RecursiveChoiceBInput"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
       },
       "DefaultErrorShape": {
         "type": "object",
