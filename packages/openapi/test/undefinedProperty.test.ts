@@ -1,6 +1,7 @@
 import * as path from 'node:path';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { generateOpenAPIDocument } from '../src/generate';
+import { AnyOrderInFirst, AnyOrderOutFirst } from './anyOrderFixtures';
 import { heyApiServerResource } from './heyApiServer';
 import { memoize } from './memoize';
 import { client } from './routers/edgeCaseRouter-heyapi/client.gen';
@@ -36,11 +37,7 @@ import type {
   UserWithOptionalNickname,
   UserWithUndefinedNickname,
 } from './routers/edgeCaseRouter-heyapi/types.gen';
-import {
-  AnyOrderInFirst,
-  AnyOrderOutFirst,
-  EdgeCaseRouter,
-} from './routers/edgeCaseRouter.router';
+import { EdgeCaseRouter } from './routers/edgeCaseRouter.router';
 import {
   getRequestBody,
   getSchemas,
@@ -57,6 +54,7 @@ const undefinedPropertyRouterPath = path.resolve(
   routersDir,
   'edgeCaseRouter.router.ts',
 );
+const anyOrderFixturePath = path.resolve(__dirname, 'anyOrderFixtures.ts');
 
 const getDoc = memoize(() =>
   generateOpenAPIDocument(undefinedPropertyRouterPath, {
@@ -67,7 +65,7 @@ const getDoc = memoize(() =>
 );
 
 const getOutFirstDoc = memoize(() =>
-  generateOpenAPIDocument(undefinedPropertyRouterPath, {
+  generateOpenAPIDocument(anyOrderFixturePath, {
     exportName: 'AnyOrderOutFirst',
     title: 'Any order',
     version: '1.0.0',
@@ -75,9 +73,17 @@ const getOutFirstDoc = memoize(() =>
 );
 
 const getInFirstDoc = memoize(() =>
-  generateOpenAPIDocument(undefinedPropertyRouterPath, {
+  generateOpenAPIDocument(anyOrderFixturePath, {
     exportName: 'AnyOrderInFirst',
     title: 'Any order',
+    version: '1.0.0',
+  }),
+);
+
+const getDeepSharedDoc = memoize(() =>
+  generateOpenAPIDocument(anyOrderFixturePath, {
+    exportName: 'DeepShared',
+    title: 'Deep shared',
     version: '1.0.0',
   }),
 );
@@ -585,6 +591,80 @@ describe('generateOpenAPIDocument properties typed any or unknown', () => {
     });
   });
 
+  it('uses anyOf only when output relaxation can overlap union branches', async () => {
+    const doc = await getDoc();
+    const output = requireOutputData({
+      doc,
+      procPath: 'undefinedProperty.anyAndUnknown.relaxedUnionOutput',
+    });
+    expect(output.oneOf).toBeUndefined();
+    expect(output.anyOf).toBeDefined();
+    const relaxedBranch = output.anyOf?.find(
+      (branch) => branch.properties?.['payload'],
+    );
+    expect(relaxedBranch?.required).toEqual(['id']);
+    expect(
+      output.anyOf?.some((branch) => branch.properties?.['id']?.const === 'ok'),
+    ).toBe(true);
+
+    const input = requireSchemaObject(
+      requireInputSchema(
+        doc,
+        'undefinedProperty.anyAndUnknown.relaxedUnionInput',
+        'post',
+      ),
+      doc,
+    );
+    expect(input.anyOf).toBeUndefined();
+    expect(input.oneOf).toBeDefined();
+    expect(
+      input.oneOf?.find((branch) => branch.properties?.['payload'])?.required,
+    ).toEqual(['id', 'payload']);
+  });
+
+  it('keeps a callable intersection and its union branch serialised', async () => {
+    const doc = await getDoc();
+    const output = requireOutputData({
+      doc,
+      procPath: 'undefinedProperty.anyAndUnknown.decoratedOutput',
+    });
+    expect(output.required).toBeUndefined();
+    expect(requireSchemaObject(output.properties?.['value'], doc)).toEqual({});
+
+    const input = requireSchemaObject(
+      requireInputSchema(
+        doc,
+        'undefinedProperty.anyAndUnknown.decoratedInput',
+        'post',
+      ),
+      doc,
+    );
+    expect(input.required).toEqual(['value']);
+
+    const unionOutput = requireOutputData({
+      doc,
+      procPath: 'undefinedProperty.anyAndUnknown.decoratedUnionOutput',
+    });
+    expect(unionOutput.anyOf).toBeDefined();
+    const relaxedBranch = unionOutput.anyOf?.find(
+      (branch) => branch.properties?.['value'],
+    );
+    expect(relaxedBranch?.required).toBeUndefined();
+
+    const unionInput = requireSchemaObject(
+      requireInputSchema(
+        doc,
+        'undefinedProperty.anyAndUnknown.decoratedUnionInput',
+        'post',
+      ),
+      doc,
+    );
+    expect(
+      unionInput.oneOf?.find((branch) => branch.properties?.['value'])
+        ?.required,
+    ).toEqual(['value']);
+  });
+
   it('keeps a property named $ref as a property', async () => {
     const doc = await getDoc();
     expect(requireSchema(doc, 'DollarRef').properties?.['$ref']).toEqual({
@@ -616,6 +696,13 @@ describe('generateOpenAPIDocument properties typed any or unknown', () => {
 
     expect(normalizedSchemas(inFirst)).toEqual(normalizedSchemas(outFirst));
     expect(normalizedPaths(inFirst)).toEqual(normalizedPaths(outFirst));
+  });
+
+  it('scans a 30-layer shared-branch type graph once', async () => {
+    const started = Date.now();
+    const doc = await getDeepSharedDoc();
+    expect(Date.now() - started).toBeLessThan(10_000);
+    expect(getSchemas(doc)['Layer30']).toBeDefined();
   });
 });
 
@@ -701,5 +788,9 @@ describe('hey-api client for properties typed any or unknown', () => {
     expect(
       (await sdk.undefinedProperty.anyAndUnknown.dollarRef()).data?.result.data,
     ).toEqual({ id: '1', $ref: 'schema' });
+    expect(
+      (await sdk.undefinedProperty.anyAndUnknown.mutualOutput()).data?.result
+        .data,
+    ).toEqual({ inner: {} });
   });
 });
