@@ -8,6 +8,7 @@ import {
   CollisionFallbackFirst,
   DeepInput,
   DeepShared,
+  PerfUnionRouter,
 } from './anyOrderFixtures';
 import { heyApiServerResource } from './heyApiServer';
 import { memoize } from './memoize';
@@ -30,6 +31,9 @@ import type {
   Item,
   OutputFirst,
   OutputFirst2,
+  RecursiveChoiceA,
+  RecursiveChoiceB,
+  RecursiveChoiceInput,
   UndefinedPropertyInputFirstInputData,
   UndefinedPropertyInputFirstOutputResponses,
   UndefinedPropertyOutputFirstInputData,
@@ -42,6 +46,8 @@ import type {
   UndefinedPropertyAnyAndUnknownDecoratedUnionOutputResponses,
   UndefinedPropertyAnyAndUnknownInputData,
   UndefinedPropertyAnyAndUnknownOutputResponses,
+  UndefinedPropertyAnyAndUnknownRecursiveChoiceInputData,
+  UndefinedPropertyAnyAndUnknownRecursiveChoiceOutputResponses,
   UndefinedPropertyAnyAndUnknownRelaxedUnionInputData,
   UndefinedPropertyAnyAndUnknownRelaxedUnionOutputResponses,
   UndefinedPropertyAnyAndUnknownRelaxedUnionWithPayloadResponses,
@@ -108,6 +114,14 @@ const getDeepInputDoc = memoize(() =>
   generateOpenAPIDocument(anyOrderFixturePath, {
     exportName: 'DeepInput',
     title: 'Deep input',
+    version: '1.0.0',
+  }),
+);
+
+const getPerfUnionDoc = memoize(() =>
+  generateOpenAPIDocument(anyOrderFixturePath, {
+    exportName: 'PerfUnionRouter',
+    title: 'Perf union',
     version: '1.0.0',
   }),
 );
@@ -833,6 +847,42 @@ describe('generateOpenAPIDocument properties typed any or unknown', () => {
     ).toEqual({ anyOf: branches });
   });
 
+  it('rechecks union overlap after recursive components complete', async () => {
+    const doc = await getDoc();
+    const members = [
+      { $ref: '#/components/schemas/RecursiveChoiceA' },
+      { $ref: '#/components/schemas/RecursiveChoiceB' },
+    ];
+    expect(
+      requireOutputData({
+        doc,
+        procPath: 'undefinedProperty.anyAndUnknown.recursiveChoiceOutput',
+      }),
+    ).toEqual({ anyOf: members });
+    expect(
+      requireSchema(doc, 'RecursiveChoiceA').properties?.['choice'],
+    ).toEqual({ anyOf: members });
+    expect(
+      requireSchema(doc, 'RecursiveChoiceB').properties?.['choice'],
+    ).toEqual({ anyOf: members });
+
+    expect(
+      requireSchemaObject(
+        requireInputSchema(
+          doc,
+          'undefinedProperty.anyAndUnknown.recursiveChoiceInput',
+          'post',
+        ),
+        doc,
+      ),
+    ).toEqual({
+      oneOf: [
+        { $ref: '#/components/schemas/RecursiveChoiceAInput' },
+        { $ref: '#/components/schemas/RecursiveChoiceBInput' },
+      ],
+    });
+  });
+
   it('keeps a property named $ref as a property', async () => {
     const doc = await getDoc();
     expect(requireSchema(doc, 'DollarRef').properties?.['$ref']).toEqual({
@@ -858,7 +908,8 @@ describe('generateOpenAPIDocument properties typed any or unknown', () => {
       CollisionFallbackFirst,
       DeepInput,
       DeepShared,
-    ]).toHaveLength(6);
+      PerfUnionRouter,
+    ]).toHaveLength(7);
   });
 
   it('produces the same document whatever the procedure order', async () => {
@@ -875,6 +926,13 @@ describe('generateOpenAPIDocument properties typed any or unknown', () => {
 
     expect(normalizedSchemas(inFirst)).toEqual(normalizedSchemas(outFirst));
     expect(normalizedPaths(inFirst)).toEqual(normalizedPaths(outFirst));
+  });
+
+  it('memoizes overlapping schema pairs on a deep shared graph', async () => {
+    const started = Date.now();
+    const doc = await getPerfUnionDoc();
+    expect(Date.now() - started).toBeLessThan(10_000);
+    expect(requireOutputData({ doc, procPath: 'perf' }).anyOf).toBeDefined();
   });
 
   it('scans a 30-layer shared-branch type graph once', async () => {
@@ -992,6 +1050,12 @@ describe('hey-api client for properties typed any or unknown', () => {
     expectTypeOf<
       UndefinedPropertyAnyAndUnknownCallableResultInputData['body']
     >().toEqualTypeOf<{ id: 'ok' } | { id: string }>();
+    expectTypeOf<
+      UndefinedPropertyAnyAndUnknownRecursiveChoiceOutputResponses[200]['result']['data']
+    >().toEqualTypeOf<RecursiveChoiceA | RecursiveChoiceB>();
+    expectTypeOf<
+      UndefinedPropertyAnyAndUnknownRecursiveChoiceInputData['body']
+    >().toEqualTypeOf<RecursiveChoiceInput>();
   });
 
   it('round-trips optional output keys and required input keys', async () => {
@@ -1074,6 +1138,20 @@ describe('hey-api client for properties typed any or unknown', () => {
       (
         await sdk.undefinedProperty.anyAndUnknown.callableResultInput({
           body: { id: 'ok' },
+        })
+      ).data?.result.data,
+    ).toBe('ok');
+    expect(
+      (await sdk.undefinedProperty.anyAndUnknown.recursiveChoiceOutput()).data
+        ?.result.data,
+    ).toEqual({
+      id: 'root',
+      choice: { id: 'ok', choice: { id: 'ok' } },
+    });
+    expect(
+      (
+        await sdk.undefinedProperty.anyAndUnknown.recursiveChoiceInput({
+          body: { id: 'ok', choice: { id: 'ok' } },
         })
       ).data?.result.data,
     ).toBe('ok');

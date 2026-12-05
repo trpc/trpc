@@ -137,6 +137,16 @@ type CallableResult = ((() => void) & { id: string }) | { id: 'ok' };
 // Relaxing `payload` makes `{ id: 'ok' }` match both branches.
 type RelaxedUnion = { id: string; payload: any } | { id: 'ok' };
 
+// A renamed alias is still the same recursive union; while `A` is being
+// converted, its `choice` reference is an empty placeholder.
+type RecursiveChoiceA = {
+  id: string;
+  choice: RecursiveChoice;
+  payload: any;
+};
+type RecursiveChoiceB = { id: 'ok'; choice?: RecursiveChoice };
+type RecursiveChoice = RecursiveChoiceA | RecursiveChoiceB;
+
 // Mutual recursion where the outer type has an `any` property. `back` is
 // optional so a finite object can still exercise the cycle.
 type MutualInner = { back?: MutualOuter };
@@ -560,6 +570,15 @@ export const EdgeCaseRouter = t.router({
       })),
       relaxedUnionInput: t.procedure
         .input(z.custom<RelaxedUnion>())
+        .mutation(({ input }) => input.id),
+
+      recursiveChoiceOutput: t.procedure.query((): RecursiveChoice => ({
+        id: 'root',
+        choice: { id: 'ok', choice: { id: 'ok' } },
+        payload: undefined,
+      })),
+      recursiveChoiceInput: t.procedure
+        .input(z.custom<RecursiveChoice>())
         .mutation(({ input }) => input.id),
     }),
   }),

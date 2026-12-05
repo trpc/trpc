@@ -180,6 +180,30 @@ export type AliasOuterInput = {
 
 export type MaybeAliasInnerInput = AliasInnerInput;
 
+export type RecursiveChoiceA = {
+  id: string;
+  choice: RecursiveChoiceA | RecursiveChoiceB;
+  payload?: OptionalInputAnyInput;
+};
+
+export type RecursiveChoiceB = {
+  id: 'ok';
+  choice?: RecursiveChoiceA | RecursiveChoiceB;
+};
+
+export type RecursiveChoiceAInput = {
+  id: string;
+  choice: RecursiveChoiceInput;
+  payload: OptionalInputAnyInput;
+};
+
+export type RecursiveChoiceInput = RecursiveChoiceAInput | RecursiveChoiceBInput;
+
+export type RecursiveChoiceBInput = {
+  id: 'ok';
+  choice?: RecursiveChoiceAInput | RecursiveChoiceBInput;
+};
+
 export type DefaultErrorShape = {
   message: string;
   /**
@@ -3186,3 +3210,65 @@ export type UndefinedPropertyAnyAndUnknownRelaxedUnionInputResponses = {
 };
 
 export type UndefinedPropertyAnyAndUnknownRelaxedUnionInputResponse = UndefinedPropertyAnyAndUnknownRelaxedUnionInputResponses[keyof UndefinedPropertyAnyAndUnknownRelaxedUnionInputResponses];
+
+export type UndefinedPropertyAnyAndUnknownRecursiveChoiceOutputData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/undefinedProperty.anyAndUnknown.recursiveChoiceOutput';
+};
+
+export type UndefinedPropertyAnyAndUnknownRecursiveChoiceOutputErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type UndefinedPropertyAnyAndUnknownRecursiveChoiceOutputError = UndefinedPropertyAnyAndUnknownRecursiveChoiceOutputErrors[keyof UndefinedPropertyAnyAndUnknownRecursiveChoiceOutputErrors];
+
+export type UndefinedPropertyAnyAndUnknownRecursiveChoiceOutputResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: RecursiveChoiceA | RecursiveChoiceB;
+    };
+  };
+};
+
+export type UndefinedPropertyAnyAndUnknownRecursiveChoiceOutputResponse = UndefinedPropertyAnyAndUnknownRecursiveChoiceOutputResponses[keyof UndefinedPropertyAnyAndUnknownRecursiveChoiceOutputResponses];
+
+export type UndefinedPropertyAnyAndUnknownRecursiveChoiceInputData = {
+  body: RecursiveChoiceInput;
+  path?: never;
+  query?: never;
+  url: '/undefinedProperty.anyAndUnknown.recursiveChoiceInput';
+};
+
+export type UndefinedPropertyAnyAndUnknownRecursiveChoiceInputErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type UndefinedPropertyAnyAndUnknownRecursiveChoiceInputError = UndefinedPropertyAnyAndUnknownRecursiveChoiceInputErrors[keyof UndefinedPropertyAnyAndUnknownRecursiveChoiceInputErrors];
+
+export type UndefinedPropertyAnyAndUnknownRecursiveChoiceInputResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: string;
+    };
+  };
+};
+
+export type UndefinedPropertyAnyAndUnknownRecursiveChoiceInputResponse = UndefinedPropertyAnyAndUnknownRecursiveChoiceInputResponses[keyof UndefinedPropertyAnyAndUnknownRecursiveChoiceInputResponses];

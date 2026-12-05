@@ -222,6 +222,14 @@ interface SchemaCtx {
    * schemas; data schemas use the overlap check.
    */
   allowOverlapAnyOf: boolean;
+  /** Unions whose oneOf/anyOf choice waits for referenced components to finish. */
+  pendingUnions: PendingUnion[];
+}
+
+interface PendingUnion {
+  schema: SchemaObject;
+  members: SchemaObject[];
+  allowOverlapAnyOf: boolean;
 }
 
 type TypeToRef = Pick<Map<Type, string>, 'get' | 'has' | 'set'>;
@@ -693,22 +701,23 @@ function convertUnionType(
   // `oneOf` rejects a value that matches two branches. Relaxation and a
   // callable intersection's object projection can both create such an
   // overlap, so switch only when two branches can actually match one value.
-  const overlapCtx = { schemas: ctx.schemas, depth: 0 };
-  const mayOverlap = distinctSchemas.some((schema, index) =>
-    distinctSchemas
-      .slice(index + 1)
-      .some((other) => schemasMayOverlap(schema, other, overlapCtx)),
-  );
-  if (ctx.allowOverlapAnyOf && mayOverlap) {
-    return { anyOf: distinctSchemas };
-  }
-
-  return { oneOf: distinctSchemas };
+  // Decide later: a referenced component may still be an empty placeholder.
+  const union: SchemaObject = { oneOf: distinctSchemas };
+  ctx.pendingUnions.push({
+    schema: union,
+    members: distinctSchemas,
+    allowOverlapAnyOf: ctx.allowOverlapAnyOf,
+  });
+  return union;
 }
 
 interface OverlapCtx {
   schemas: Record<string, SchemaObject>;
   depth: number;
+  /** Resolved schema pairs already judged, so shared-branch graphs stay linear. */
+  cache: WeakMap<SchemaObject, WeakMap<SchemaObject, boolean>>;
+  /** Pairs currently being judged; a back-edge is a cycle, not a conflict. */
+  visiting: WeakMap<SchemaObject, WeakSet<SchemaObject>>;
 }
 
 /**
@@ -727,8 +736,39 @@ function schemasMayOverlap(
   if (left.type !== 'object' || right.type !== 'object') {
     return false;
   }
+  const cached = ctx.cache.get(left)?.get(right);
+  if (cached !== undefined) {
+    return cached;
+  }
+  if (ctx.visiting.get(left)?.has(right)) {
+    // A cycle can still satisfy both shapes; do not cache this provisional
+    // answer for one of the pair's nested types.
+    return true;
+  }
+  let visiting = ctx.visiting.get(left);
+  if (!visiting) {
+    visiting = new WeakSet();
+    ctx.visiting.set(left, visiting);
+  }
+  visiting.add(right);
+  const result = overlapObjectSchemas(left, right, ctx);
+  visiting.delete(right);
+  let cachedForLeft = ctx.cache.get(left);
+  if (!cachedForLeft) {
+    cachedForLeft = new WeakMap();
+    ctx.cache.set(left, cachedForLeft);
+  }
+  cachedForLeft.set(right, result);
+  return result;
+}
+
+function overlapObjectSchemas(
+  left: SchemaObject,
+  right: SchemaObject,
+  ctx: OverlapCtx,
+): boolean {
   if (ctx.depth > 20) {
-    // Recursive schema pair: assume a value can satisfy both.
+    // Very deep pair: assume a value can satisfy both.
     return true;
   }
   const leftProps = left.properties ?? {};
@@ -808,11 +848,43 @@ function schemasConflict(
   }
   if (left.type === 'object' && right.type === 'object') {
     return !schemasMayOverlap(left, right, {
-      schemas: ctx.schemas,
+      ...ctx,
       depth: ctx.depth + 1,
     });
   }
   return false;
+}
+
+/**
+ * Decide deferred unions after every component is complete. A referenced
+ * component may have been an empty placeholder when the union was built, so
+ * overlap is only trustworthy here.
+ */
+function resolvePendingUnions(
+  pending: PendingUnion[],
+  schemas: Record<string, SchemaObject>,
+): void {
+  const cache = new WeakMap<SchemaObject, WeakMap<SchemaObject, boolean>>();
+  const visiting = new WeakMap<SchemaObject, WeakSet<SchemaObject>>();
+  for (const union of pending) {
+    if (!union.allowOverlapAnyOf || !union.schema.oneOf) {
+      continue;
+    }
+    const mayOverlap = union.members.some((schema, index) =>
+      union.members.slice(index + 1).some((other) =>
+        schemasMayOverlap(schema, other, {
+          schemas,
+          depth: 0,
+          cache,
+          visiting,
+        }),
+      ),
+    );
+    if (mayOverlap) {
+      union.schema.anyOf = union.schema.oneOf;
+      delete union.schema.oneOf;
+    }
+  }
 }
 
 /**
@@ -1348,6 +1420,7 @@ interface WalkCtx {
   seen: Set<Type>;
   schemaCtx: SchemaCtx;
   inputSchemaCtx: SchemaCtx;
+  errorSchemaCtx: SchemaCtx;
   /** Runtime descriptions keyed by procedure path (when a router instance is available). */
   runtimeDescriptions: Map<string, RuntimeDescriptions>;
   /** The router-wide error shape, used to spot procedures that differ from it. */
@@ -1666,10 +1739,7 @@ function extractProcedureErrorSchema(
     return null;
   }
 
-  const schema = typeToJsonSchema(errorType, {
-    ...schemaCtx,
-    allowOverlapAnyOf: false,
-  });
+  const schema = typeToJsonSchema(errorType, ctx.errorSchemaCtx);
   return isNonEmptySchema(schema) ? schema : null;
 }
 
@@ -1721,6 +1791,7 @@ function getShapeKey(type: Type, checker: Checker): string {
     typeToRef: new Map(),
     direction: 'output',
     allowOverlapAnyOf: true,
+    pendingUnions: [],
   };
   const inline = (
     schema: SchemaObject | boolean,
@@ -1765,7 +1836,9 @@ function getShapeKey(type: Type, checker: Checker): string {
       required: rest.required ? [...rest.required].sort() : undefined,
     };
   };
-  return canonicalize(inline(typeToJsonSchema(type, scratch), new Set()));
+  const schema = typeToJsonSchema(type, scratch);
+  resolvePendingUnions(scratch.pendingUnions, scratch.schemas);
+  return canonicalize(inline(schema, new Set()));
 }
 
 /** Extract the JSDoc comment text from a symbol, if any. */
@@ -1969,10 +2042,7 @@ function extractErrorSchema(
     return null;
   }
 
-  return typeToJsonSchema(errorShapeType, {
-    ...schemaCtx,
-    allowOverlapAnyOf: false,
-  });
+  return typeToJsonSchema(errorShapeType, schemaCtx);
 }
 
 // ---------------------------------------------------------------------------
@@ -2267,6 +2337,13 @@ export async function generateOpenAPIDocument(
     typeToRef: new Map(),
     direction: 'output',
     allowOverlapAnyOf: true,
+    pendingUnions: [],
+  };
+  const errorSchemaCtx: SchemaCtx = {
+    ...schemaCtx,
+    visited: new Set(),
+    typeToRef: new Map(),
+    allowOverlapAnyOf: false,
   };
 
   // Try to dynamically import the router to extract schema descriptions
@@ -2285,12 +2362,14 @@ export async function generateOpenAPIDocument(
       direction: 'input',
       typeToRef: createInputTypeToRef(schemaCtx.typeToRef, checker),
     },
+    errorSchemaCtx,
     runtimeDescriptions,
     routerErrorType: getRouterErrorType(routerType, checker),
   };
   walkType({ type: routerType, ctx: walkCtx, currentPath: '' });
 
-  const errorSchema = extractErrorSchema(routerType, checker, schemaCtx);
+  const errorSchema = extractErrorSchema(routerType, checker, errorSchemaCtx);
+  resolvePendingUnions(schemaCtx.pendingUnions, schemaCtx.schemas);
   const pathSeparator =
     options.pathSeparator ?? router?._def._config.pathSeparator ?? '.';
   return buildOpenAPIDocument(
