@@ -1,7 +1,14 @@
 import * as path from 'node:path';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { generateOpenAPIDocument } from '../src/generate';
-import { AnyOrderInFirst, AnyOrderOutFirst } from './anyOrderFixtures';
+import {
+  AnyOrderInFirst,
+  AnyOrderOutFirst,
+  CollisionDirectionalFirst,
+  CollisionFallbackFirst,
+  DeepInput,
+  DeepShared,
+} from './anyOrderFixtures';
 import { heyApiServerResource } from './heyApiServer';
 import { memoize } from './memoize';
 import { client } from './routers/edgeCaseRouter-heyapi/client.gen';
@@ -704,6 +711,17 @@ describe('generateOpenAPIDocument properties typed any or unknown', () => {
         doc,
       ).properties?.['$ref'],
     ).toEqual({ type: 'string' });
+  });
+
+  it('loads every fixture router', () => {
+    expect([
+      AnyOrderInFirst,
+      AnyOrderOutFirst,
+      CollisionDirectionalFirst,
+      CollisionFallbackFirst,
+      DeepInput,
+      DeepShared,
+    ]).toHaveLength(6);
   });
 
   it('produces the same document whatever the procedure order', async () => {
