@@ -63,3 +63,17 @@ type Layer30 = { left: Layer29; right: Layer29 };
 export const DeepShared = t.router({
   deep: t.procedure.query((): Layer30 => ({}) as Layer30),
 });
+
+type Foo = { id: string; anything: any };
+
+// Both procedures claim the name `FooInput`: the named type's input
+// component and the fallback name derived from the `foo` procedure.
+export const CollisionDirectionalFirst = t.router({
+  named: t.procedure.input(z.custom<Foo>()).mutation(({ input }) => input.id),
+  foo: t.procedure.input(z.any()).mutation(() => 1),
+});
+
+export const CollisionFallbackFirst = t.router({
+  foo: t.procedure.input(z.any()).mutation(() => 1),
+  named: t.procedure.input(z.custom<Foo>()).mutation(({ input }) => input.id),
+});
