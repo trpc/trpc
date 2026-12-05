@@ -61,6 +61,18 @@ function getHeadersAndCookiesFromResponse(response: Response) {
   return { headers, cookies };
 }
 
+/**
+ * A route that ends in one plain parameter, such as `/trpc/{procedure}`,
+ * names the procedure with that parameter.
+ */
+function getTrailingParameter(
+  template: string,
+  pathParameters: Record<string, string | undefined> | null | undefined,
+) {
+  const name = /\{([^}+]+)\}\/?$/.exec(template)?.[1];
+  return name === undefined ? undefined : pathParameters?.[name];
+}
+
 const v1Processor: Processor<APIGatewayProxyEvent> = {
   // same as getPath above
   getTRPCPath: (event) => {
@@ -76,7 +88,10 @@ const v1Processor: Processor<APIGatewayProxyEvent> = {
         return event.pathParameters[group.replace('+', '')] ?? '';
       }
     }
-    return event.path.slice(1);
+    return (
+      getTrailingParameter(event.resource, event.pathParameters) ??
+      event.path.slice(1)
+    );
   },
   url(event) {
     const hostname: string =
@@ -164,7 +179,10 @@ const v2Processor: Processor<APIGatewayProxyEventV2> = {
         return event.pathParameters[group.replace('+', '')] ?? '';
       }
     }
-    return event.rawPath.slice(1);
+    return (
+      getTrailingParameter(event.routeKey, event.pathParameters) ??
+      event.rawPath.slice(1)
+    );
   },
   url(event) {
     return {
