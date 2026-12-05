@@ -251,4 +251,14 @@ describe('hey-api client for optional procedure input and output', () => {
       data: 'name',
     });
   });
+
+  it('still requires the data of a response whose output is nullable', async () => {
+    const doc = await getDoc();
+    // `null` survives JSON as `"data": null`, so only `undefined` can drop `data`.
+    expect(getResultObject(doc, 'optionalInput.nullableOutput')).toEqual({
+      type: 'object',
+      properties: { data: { type: ['string', 'null'] } },
+      required: ['data'],
+    });
+  });
 });
