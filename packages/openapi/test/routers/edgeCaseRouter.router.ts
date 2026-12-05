@@ -130,6 +130,9 @@ type DollarRef = { id: string; $ref: string };
 // A callable intersection still carries a serialisable object member.
 type Decorated = (() => void) & { value: unknown };
 type DecoratedUnion = Decorated | { kind: 'other' };
+// The callable projection overlaps the const branch, so both directions need
+// `anyOf`.
+type CallableResult = ((() => void) & { id: string }) | { id: 'ok' };
 
 // Relaxing `payload` makes `{ id: 'ok' }` match both branches.
 type RelaxedUnion = { id: string; payload: any } | { id: 'ok' };
@@ -523,18 +526,34 @@ export const EdgeCaseRouter = t.router({
 
       // A callable intersection whose object member is still serialised.
       decoratedOutput: t.procedure.query((): Decorated =>
-        Object.assign(() => undefined, { value: undefined }),
+        Object.assign(() => undefined, {
+          value: undefined,
+          toJSON: () => ({ value: 'x' }),
+        }),
       ),
       decoratedInput: t.procedure
         .input(z.custom<Decorated>())
         .mutation(({ input }) => typeof input.value),
 
       decoratedUnionOutput: t.procedure.query((): DecoratedUnion =>
-        Object.assign(() => undefined, { value: undefined }),
+        Object.assign(() => undefined, {
+          value: undefined,
+          toJSON: () => ({ value: 'x' }),
+        }),
       ),
       decoratedUnionInput: t.procedure
         .input(z.custom<DecoratedUnion>())
         .mutation(({ input }) => 'value' in input),
+
+      callableResultOutput: t.procedure.query((): CallableResult =>
+        Object.assign(() => undefined, {
+          id: 'ok',
+          toJSON: () => ({ id: 'ok' }),
+        }),
+      ),
+      callableResultInput: t.procedure
+        .input(z.custom<CallableResult>())
+        .mutation(({ input }) => input.id),
 
       // `{ id: 'ok' }` matches both relaxed union branches; `anyOf` must
       // accept it while the input side keeps `oneOf`.

@@ -216,6 +216,12 @@ interface SchemaCtx {
   /** Map from TS type identity to its registered schema name. */
   typeToRef: TypeToRef;
   direction: 'input' | 'output';
+  /**
+   * Whether an overlapping union may switch from `oneOf` to `anyOf`. The
+   * error-shape unions keep `oneOf` to preserve their existing response
+   * schemas; data schemas use the overlap check.
+   */
+  allowOverlapAnyOf?: boolean;
 }
 
 type TypeToRef = Pick<Map<Type, string>, 'get' | 'has' | 'set'>;
@@ -684,22 +690,129 @@ function convertUnionType(
     };
   }
 
-  // An output branch that omits an `any`/`unknown` property can now match a
-  // value another branch also matches. `oneOf` would reject that valid value,
-  // so use `anyOf` only for the affected output unions. Inputs keep `oneOf`
-  // because their branches stay strict.
-  const objectBranches = distinctSchemas.filter(
-    (schema) => schema.type === 'object' || schema.$ref !== undefined,
-  ).length;
-  const mayOverlapAfterRelaxation =
-    ctx.direction === 'output' &&
-    objectBranches >= 2 &&
-    effective.some((member) => reachesUnknownLikeProperty(member, ctx.checker));
-  if (mayOverlapAfterRelaxation) {
+  // `oneOf` rejects a value that matches two branches. Relaxation and a
+  // callable intersection's object projection can both create such an
+  // overlap, so switch only when two branches can actually match one value.
+  const overlapCtx = { schemas: ctx.schemas, depth: 0 };
+  const mayOverlap = distinctSchemas.some((schema, index) =>
+    distinctSchemas
+      .slice(index + 1)
+      .some((other) => schemasMayOverlap(schema, other, overlapCtx)),
+  );
+  if (ctx.allowOverlapAnyOf !== false && mayOverlap) {
     return { anyOf: distinctSchemas };
   }
 
   return { oneOf: distinctSchemas };
+}
+
+interface OverlapCtx {
+  schemas: Record<string, SchemaObject>;
+  depth: number;
+}
+
+/**
+ * Whether one value can satisfy both object schemas. Conservative: a
+ * required key the other closed branch cannot carry, or a conflicting shared
+ * schema, makes them disjoint. Non-object pairs are left to the earlier
+ * simple-type collapse.
+ */
+function schemasMayOverlap(
+  a: SchemaObject,
+  b: SchemaObject,
+  ctx: OverlapCtx,
+): boolean {
+  const left = resolveBareRef(a, ctx.schemas);
+  const right = resolveBareRef(b, ctx.schemas);
+  if (left.type !== 'object' || right.type !== 'object') {
+    return false;
+  }
+  if (ctx.depth > 20) {
+    // Recursive schema pair: assume a value can satisfy both.
+    return true;
+  }
+  const leftProps = left.properties ?? {};
+  const rightProps = right.properties ?? {};
+  const leftRequired = left.required ?? [];
+  const rightRequired = right.required ?? [];
+  if (
+    left.additionalProperties === false &&
+    rightRequired.some((key) => !(key in leftProps))
+  ) {
+    return false;
+  }
+  if (
+    right.additionalProperties === false &&
+    leftRequired.some((key) => !(key in rightProps))
+  ) {
+    return false;
+  }
+  for (const key of new Set([...leftRequired, ...rightRequired])) {
+    const leftSchema = leftProps[key];
+    const rightSchema = rightProps[key];
+    if (
+      leftSchema &&
+      rightSchema &&
+      schemasConflict(leftSchema, rightSchema, ctx)
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Whether the two property schemas accept no common value. */
+function schemasConflict(
+  a: SchemaObject,
+  b: SchemaObject,
+  ctx: OverlapCtx,
+): boolean {
+  const left = resolveBareRef(a, ctx.schemas);
+  const right = resolveBareRef(b, ctx.schemas);
+  const leftTypes = left.type === undefined ? null : [left.type].flat();
+  const rightTypes = right.type === undefined ? null : [right.type].flat();
+  if (
+    leftTypes &&
+    rightTypes &&
+    !leftTypes.some((type) => rightTypes.includes(type))
+  ) {
+    return true;
+  }
+  if (
+    left.const !== undefined &&
+    right.const !== undefined &&
+    left.const !== right.const
+  ) {
+    return true;
+  }
+  if (
+    left.const !== undefined &&
+    right.enum !== undefined &&
+    !right.enum.includes(left.const)
+  ) {
+    return true;
+  }
+  if (
+    right.const !== undefined &&
+    left.enum !== undefined &&
+    !left.enum.includes(right.const)
+  ) {
+    return true;
+  }
+  if (
+    left.enum !== undefined &&
+    right.enum !== undefined &&
+    !left.enum.some((value) => right.enum?.includes(value))
+  ) {
+    return true;
+  }
+  if (left.type === 'object' && right.type === 'object') {
+    return !schemasMayOverlap(left, right, {
+      schemas: ctx.schemas,
+      depth: ctx.depth + 1,
+    });
+  }
+  return false;
 }
 
 /**
@@ -1552,7 +1665,10 @@ function extractProcedureErrorSchema(
     return null;
   }
 
-  const schema = typeToJsonSchema(errorType, schemaCtx);
+  const schema = typeToJsonSchema(errorType, {
+    ...schemaCtx,
+    allowOverlapAnyOf: false,
+  });
   return isNonEmptySchema(schema) ? schema : null;
 }
 
@@ -1851,7 +1967,10 @@ function extractErrorSchema(
     return null;
   }
 
-  return typeToJsonSchema(errorShapeType, schemaCtx);
+  return typeToJsonSchema(errorShapeType, {
+    ...schemaCtx,
+    allowOverlapAnyOf: false,
+  });
 }
 
 // ---------------------------------------------------------------------------

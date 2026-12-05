@@ -3040,6 +3040,76 @@ export type UndefinedPropertyAnyAndUnknownDecoratedUnionInputResponses = {
 
 export type UndefinedPropertyAnyAndUnknownDecoratedUnionInputResponse = UndefinedPropertyAnyAndUnknownDecoratedUnionInputResponses[keyof UndefinedPropertyAnyAndUnknownDecoratedUnionInputResponses];
 
+export type UndefinedPropertyAnyAndUnknownCallableResultOutputData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/undefinedProperty.anyAndUnknown.callableResultOutput';
+};
+
+export type UndefinedPropertyAnyAndUnknownCallableResultOutputErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type UndefinedPropertyAnyAndUnknownCallableResultOutputError = UndefinedPropertyAnyAndUnknownCallableResultOutputErrors[keyof UndefinedPropertyAnyAndUnknownCallableResultOutputErrors];
+
+export type UndefinedPropertyAnyAndUnknownCallableResultOutputResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: {
+        id: 'ok';
+      } | {
+        id: string;
+      };
+    };
+  };
+};
+
+export type UndefinedPropertyAnyAndUnknownCallableResultOutputResponse = UndefinedPropertyAnyAndUnknownCallableResultOutputResponses[keyof UndefinedPropertyAnyAndUnknownCallableResultOutputResponses];
+
+export type UndefinedPropertyAnyAndUnknownCallableResultInputData = {
+  body: {
+    id: 'ok';
+  } | {
+    id: string;
+  };
+  path?: never;
+  query?: never;
+  url: '/undefinedProperty.anyAndUnknown.callableResultInput';
+};
+
+export type UndefinedPropertyAnyAndUnknownCallableResultInputErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type UndefinedPropertyAnyAndUnknownCallableResultInputError = UndefinedPropertyAnyAndUnknownCallableResultInputErrors[keyof UndefinedPropertyAnyAndUnknownCallableResultInputErrors];
+
+export type UndefinedPropertyAnyAndUnknownCallableResultInputResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: string;
+    };
+  };
+};
+
+export type UndefinedPropertyAnyAndUnknownCallableResultInputResponse = UndefinedPropertyAnyAndUnknownCallableResultInputResponses[keyof UndefinedPropertyAnyAndUnknownCallableResultInputResponses];
+
 export type UndefinedPropertyAnyAndUnknownRelaxedUnionOutputData = {
   body?: never;
   path?: never;

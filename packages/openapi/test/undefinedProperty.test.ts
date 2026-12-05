@@ -34,8 +34,17 @@ import type {
   UndefinedPropertyInputFirstOutputResponses,
   UndefinedPropertyOutputFirstInputData,
   UndefinedPropertyOutputFirstOutputResponses,
+  UndefinedPropertyAnyAndUnknownCallableResultInputData,
+  UndefinedPropertyAnyAndUnknownCallableResultOutputResponses,
+  UndefinedPropertyAnyAndUnknownDecoratedInputData,
+  UndefinedPropertyAnyAndUnknownDecoratedOutputResponses,
+  UndefinedPropertyAnyAndUnknownDecoratedUnionInputData,
+  UndefinedPropertyAnyAndUnknownDecoratedUnionOutputResponses,
   UndefinedPropertyAnyAndUnknownInputData,
   UndefinedPropertyAnyAndUnknownOutputResponses,
+  UndefinedPropertyAnyAndUnknownRelaxedUnionInputData,
+  UndefinedPropertyAnyAndUnknownRelaxedUnionOutputResponses,
+  UndefinedPropertyAnyAndUnknownRelaxedUnionWithPayloadResponses,
   UndefinedPropertyArrayResponses,
   UndefinedPropertyDefinedArrayResponses,
   UndefinedPropertyEnumArrayResponses,
@@ -622,78 +631,206 @@ describe('generateOpenAPIDocument properties typed any or unknown', () => {
     });
   });
 
-  it('uses anyOf only when output relaxation can overlap union branches', async () => {
+  it('uses anyOf when relaxed output branches overlap, and oneOf for strict inputs', async () => {
     const doc = await getDoc();
-    const output = requireOutputData({
-      doc,
-      procPath: 'undefinedProperty.anyAndUnknown.relaxedUnionOutput',
-    });
-    expect(output.oneOf).toBeUndefined();
-    expect(output.anyOf).toBeDefined();
-    const relaxedBranch = output.anyOf?.find(
-      (branch) => branch.properties?.['payload'],
-    );
-    expect(relaxedBranch?.required).toEqual(['id']);
     expect(
-      output.anyOf?.some((branch) => branch.properties?.['id']?.const === 'ok'),
-    ).toBe(true);
-
-    const input = requireSchemaObject(
-      requireInputSchema(
+      requireOutputData({
         doc,
-        'undefinedProperty.anyAndUnknown.relaxedUnionInput',
-        'post',
-      ),
-      doc,
-    );
-    expect(input.anyOf).toBeUndefined();
-    expect(input.oneOf).toBeDefined();
+        procPath: 'undefinedProperty.anyAndUnknown.relaxedUnionOutput',
+      }),
+    ).toEqual({
+      anyOf: [
+        {
+          type: 'object',
+          properties: {
+            id: { type: 'string' },
+            payload: { $ref: '#/components/schemas/OptionalInputAnyInput' },
+          },
+          required: ['id'],
+          additionalProperties: false,
+        },
+        {
+          type: 'object',
+          properties: { id: { type: 'string', const: 'ok' } },
+          required: ['id'],
+          additionalProperties: false,
+        },
+      ],
+    });
     expect(
-      input.oneOf?.find((branch) => branch.properties?.['payload'])?.required,
-    ).toEqual(['id', 'payload']);
+      requireOutputData({
+        doc,
+        procPath: 'undefinedProperty.anyAndUnknown.relaxedUnionWithPayload',
+      }),
+    ).toEqual({
+      anyOf: [
+        {
+          type: 'object',
+          properties: {
+            id: { type: 'string' },
+            payload: { $ref: '#/components/schemas/OptionalInputAnyInput' },
+          },
+          required: ['id'],
+          additionalProperties: false,
+        },
+        {
+          type: 'object',
+          properties: { id: { type: 'string', const: 'ok' } },
+          required: ['id'],
+          additionalProperties: false,
+        },
+      ],
+    });
+
+    // The strict input branches cannot both match: the relaxed branch needs
+    // `payload`, and the const branch is closed over `id`.
+    expect(
+      requireSchemaObject(
+        requireInputSchema(
+          doc,
+          'undefinedProperty.anyAndUnknown.relaxedUnionInput',
+          'post',
+        ),
+        doc,
+      ),
+    ).toEqual({
+      oneOf: [
+        {
+          type: 'object',
+          properties: {
+            id: { type: 'string' },
+            payload: { $ref: '#/components/schemas/OptionalInputAnyInput' },
+          },
+          required: ['id', 'payload'],
+          additionalProperties: false,
+        },
+        {
+          type: 'object',
+          properties: { id: { type: 'string', const: 'ok' } },
+          required: ['id'],
+          additionalProperties: false,
+        },
+      ],
+    });
   });
 
   it('keeps a callable intersection and its union branch serialised', async () => {
     const doc = await getDoc();
-    const output = requireOutputData({
-      doc,
-      procPath: 'undefinedProperty.anyAndUnknown.decoratedOutput',
-    });
-    expect(output.required).toBeUndefined();
-    expect(requireSchemaObject(output.properties?.['value'], doc)).toEqual({});
-
-    const input = requireSchemaObject(
-      requireInputSchema(
-        doc,
-        'undefinedProperty.anyAndUnknown.decoratedInput',
-        'post',
-      ),
-      doc,
-    );
-    expect(input.required).toEqual(['value']);
-
-    const unionOutput = requireOutputData({
-      doc,
-      procPath: 'undefinedProperty.anyAndUnknown.decoratedUnionOutput',
-    });
-    expect(unionOutput.anyOf).toBeDefined();
-    const relaxedBranch = unionOutput.anyOf?.find(
-      (branch) => branch.properties?.['value'],
-    );
-    expect(relaxedBranch?.required).toBeUndefined();
-
-    const unionInput = requireSchemaObject(
-      requireInputSchema(
-        doc,
-        'undefinedProperty.anyAndUnknown.decoratedUnionInput',
-        'post',
-      ),
-      doc,
-    );
     expect(
-      unionInput.oneOf?.find((branch) => branch.properties?.['value'])
-        ?.required,
-    ).toEqual(['value']);
+      requireOutputData({
+        doc,
+        procPath: 'undefinedProperty.anyAndUnknown.decoratedOutput',
+      }),
+    ).toEqual({
+      type: 'object',
+      properties: {
+        value: { $ref: '#/components/schemas/OptionalInputUnknownInput' },
+      },
+      additionalProperties: false,
+    });
+    expect(
+      requireSchemaObject(
+        requireInputSchema(
+          doc,
+          'undefinedProperty.anyAndUnknown.decoratedInput',
+          'post',
+        ),
+        doc,
+      ),
+    ).toEqual({
+      type: 'object',
+      properties: {
+        value: { $ref: '#/components/schemas/OptionalInputUnknownInput' },
+      },
+      required: ['value'],
+      additionalProperties: false,
+    });
+
+    // The branches cannot both match: `kind` is not allowed by the closed
+    // value branch.
+    expect(
+      requireOutputData({
+        doc,
+        procPath: 'undefinedProperty.anyAndUnknown.decoratedUnionOutput',
+      }),
+    ).toEqual({
+      oneOf: [
+        {
+          type: 'object',
+          properties: { kind: { type: 'string', const: 'other' } },
+          required: ['kind'],
+          additionalProperties: false,
+        },
+        {
+          type: 'object',
+          properties: {
+            value: { $ref: '#/components/schemas/OptionalInputUnknownInput' },
+          },
+          additionalProperties: false,
+        },
+      ],
+    });
+    expect(
+      requireSchemaObject(
+        requireInputSchema(
+          doc,
+          'undefinedProperty.anyAndUnknown.decoratedUnionInput',
+          'post',
+        ),
+        doc,
+      ),
+    ).toEqual({
+      oneOf: [
+        {
+          type: 'object',
+          properties: { kind: { type: 'string', const: 'other' } },
+          required: ['kind'],
+          additionalProperties: false,
+        },
+        {
+          type: 'object',
+          properties: {
+            value: { $ref: '#/components/schemas/OptionalInputUnknownInput' },
+          },
+          required: ['value'],
+          additionalProperties: false,
+        },
+      ],
+    });
+  });
+
+  it('uses anyOf for a callable projection that overlaps a union branch', async () => {
+    const doc = await getDoc();
+    const branches = [
+      {
+        type: 'object',
+        properties: { id: { type: 'string', const: 'ok' } },
+        required: ['id'],
+        additionalProperties: false,
+      },
+      {
+        type: 'object',
+        properties: { id: { type: 'string' } },
+        required: ['id'],
+        additionalProperties: false,
+      },
+    ];
+    expect(
+      requireOutputData({
+        doc,
+        procPath: 'undefinedProperty.anyAndUnknown.callableResultOutput',
+      }),
+    ).toEqual({ anyOf: branches });
+    expect(
+      requireSchemaObject(
+        requireInputSchema(
+          doc,
+          'undefinedProperty.anyAndUnknown.callableResultInput',
+          'post',
+        ),
+        doc,
+      ),
+    ).toEqual({ anyOf: branches });
   });
 
   it('keeps a property named $ref as a property', async () => {
@@ -828,6 +965,33 @@ describe('hey-api client for properties typed any or unknown', () => {
       id: string;
       $ref: string;
     }>();
+    expectTypeOf<
+      UndefinedPropertyAnyAndUnknownRelaxedUnionOutputResponses[200]['result']['data']
+    >().toEqualTypeOf<{ id: string; payload?: unknown } | { id: 'ok' }>();
+    expectTypeOf<
+      UndefinedPropertyAnyAndUnknownRelaxedUnionWithPayloadResponses[200]['result']['data']
+    >().toEqualTypeOf<{ id: string; payload?: unknown } | { id: 'ok' }>();
+    expectTypeOf<
+      UndefinedPropertyAnyAndUnknownRelaxedUnionInputData['body']
+    >().toEqualTypeOf<{ id: string; payload: unknown } | { id: 'ok' }>();
+    expectTypeOf<
+      UndefinedPropertyAnyAndUnknownDecoratedOutputResponses[200]['result']['data']
+    >().toEqualTypeOf<{ value?: unknown }>();
+    expectTypeOf<
+      UndefinedPropertyAnyAndUnknownDecoratedInputData['body']
+    >().toEqualTypeOf<{ value: unknown }>();
+    expectTypeOf<
+      UndefinedPropertyAnyAndUnknownDecoratedUnionOutputResponses[200]['result']['data']
+    >().toEqualTypeOf<{ kind: 'other' } | { value?: unknown }>();
+    expectTypeOf<
+      UndefinedPropertyAnyAndUnknownDecoratedUnionInputData['body']
+    >().toEqualTypeOf<{ kind: 'other' } | { value: unknown }>();
+    expectTypeOf<
+      UndefinedPropertyAnyAndUnknownCallableResultOutputResponses[200]['result']['data']
+    >().toEqualTypeOf<{ id: 'ok' } | { id: string }>();
+    expectTypeOf<
+      UndefinedPropertyAnyAndUnknownCallableResultInputData['body']
+    >().toEqualTypeOf<{ id: 'ok' } | { id: string }>();
   });
 
   it('round-trips optional output keys and required input keys', async () => {
@@ -865,5 +1029,53 @@ describe('hey-api client for properties typed any or unknown', () => {
       (await sdk.undefinedProperty.anyAndUnknown.mutualOutput()).data?.result
         .data,
     ).toEqual({ inner: {} });
+    expect(
+      (await sdk.undefinedProperty.anyAndUnknown.relaxedUnionOutput()).data
+        ?.result.data,
+    ).toEqual({ id: 'ok' });
+    expect(
+      (await sdk.undefinedProperty.anyAndUnknown.relaxedUnionWithPayload()).data
+        ?.result.data,
+    ).toEqual({ id: 'x' });
+    expect(
+      (
+        await sdk.undefinedProperty.anyAndUnknown.relaxedUnionInput({
+          body: { id: 'ok' },
+        })
+      ).data?.result.data,
+    ).toBe('ok');
+    expect(
+      (await sdk.undefinedProperty.anyAndUnknown.decoratedOutput()).data?.result
+        .data,
+    ).toEqual({ value: 'x' });
+    expect(
+      (
+        await sdk.undefinedProperty.anyAndUnknown.decoratedInput({
+          body: { value: 'x' },
+        })
+      ).data?.result.data,
+    ).toBe('string');
+    expect(
+      (await sdk.undefinedProperty.anyAndUnknown.decoratedUnionOutput()).data
+        ?.result.data,
+    ).toEqual({ value: 'x' });
+    expect(
+      (
+        await sdk.undefinedProperty.anyAndUnknown.decoratedUnionInput({
+          body: { value: 'x' },
+        })
+      ).data?.result.data,
+    ).toBe(true);
+    expect(
+      (await sdk.undefinedProperty.anyAndUnknown.callableResultOutput()).data
+        ?.result.data,
+    ).toEqual({ id: 'ok' });
+    expect(
+      (
+        await sdk.undefinedProperty.anyAndUnknown.callableResultInput({
+          body: { id: 'ok' },
+        })
+      ).data?.result.data,
+    ).toBe('ok');
   });
 });
