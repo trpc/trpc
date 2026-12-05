@@ -866,9 +866,9 @@ function convertWellKnownType(
   if (jsonType && jsonType !== type) {
     // `JSON.stringify` calls `toJSON()` once, so a result with its own
     // `toJSON()` sends its fields. Describing them would give that type's
-    // component two shapes, so accept any value.
+    // component two shapes, so accept any object.
     if (getToJSONReturnType(jsonType, ctx.checker)) {
-      return {};
+      return { type: 'object' };
     }
     // visiting `type` turns a `toJSON()` that leads back to it into a $ref
     ctx.visited.add(type);

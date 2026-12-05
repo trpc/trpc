@@ -3473,12 +3473,95 @@
                         "data": {
                           "type": "object",
                           "properties": {
-                            "ping": {}
+                            "ping": {
+                              "type": "object"
+                            }
                           },
                           "required": [
                             "ping"
                           ],
                           "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/toJsonMethod.cycleDirect": {
+      "get": {
+        "operationId": "toJsonMethod.cycleDirect",
+        "tags": [
+          "toJsonMethod"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/toJsonMethod.cycleUnion": {
+      "get": {
+        "operationId": "toJsonMethod.cycleUnion",
+        "tags": [
+          "toJsonMethod"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": [
+                            "number",
+                            "object"
+                          ]
                         }
                       },
                       "required": [

@@ -2507,13 +2507,81 @@ export type ToJsonMethodCycleResponses = {
   200: {
     result: {
       data: {
-        ping: unknown;
+        ping: {
+          [key: string]: unknown;
+        };
       };
     };
   };
 };
 
 export type ToJsonMethodCycleResponse = ToJsonMethodCycleResponses[keyof ToJsonMethodCycleResponses];
+
+export type ToJsonMethodCycleDirectData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/toJsonMethod.cycleDirect';
+};
+
+export type ToJsonMethodCycleDirectErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type ToJsonMethodCycleDirectError = ToJsonMethodCycleDirectErrors[keyof ToJsonMethodCycleDirectErrors];
+
+export type ToJsonMethodCycleDirectResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: {
+        [key: string]: unknown;
+      };
+    };
+  };
+};
+
+export type ToJsonMethodCycleDirectResponse = ToJsonMethodCycleDirectResponses[keyof ToJsonMethodCycleDirectResponses];
+
+export type ToJsonMethodCycleUnionData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/toJsonMethod.cycleUnion';
+};
+
+export type ToJsonMethodCycleUnionErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type ToJsonMethodCycleUnionError = ToJsonMethodCycleUnionErrors[keyof ToJsonMethodCycleUnionErrors];
+
+export type ToJsonMethodCycleUnionResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: number | {
+        [key: string]: unknown;
+      };
+    };
+  };
+};
+
+export type ToJsonMethodCycleUnionResponse = ToJsonMethodCycleUnionResponses[keyof ToJsonMethodCycleUnionResponses];
 
 export type ToJsonMethodHolderInputData = {
   body: Holder;

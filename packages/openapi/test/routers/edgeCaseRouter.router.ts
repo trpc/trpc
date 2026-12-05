@@ -461,6 +461,10 @@ export const EdgeCaseRouter = t.router({
 
     cycle: t.procedure.query(() => ({ ping: new Ping() })),
 
+    cycleDirect: t.procedure.query(() => new Ping()),
+
+    cycleUnion: t.procedure.query((): Ping | number => new Ping()),
+
     holderInput: t.procedure.input(z.custom<Holder>()).mutation(() => 'ok'),
 
     holderOutput: t.procedure.query((): Holder => ({ value: new Wrapper([]) })),

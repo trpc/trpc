@@ -6,7 +6,9 @@ import { memoize } from './memoize';
 import { client } from './routers/edgeCaseRouter-heyapi/client.gen';
 import { Sdk } from './routers/edgeCaseRouter-heyapi/sdk.gen';
 import type {
+  ToJsonMethodCycleDirectResponses,
   ToJsonMethodCycleResponses,
+  ToJsonMethodCycleUnionResponses,
   ToJsonMethodHolderOutputResponses,
   ToJsonMethodMoneyResponses,
   ToJsonMethodPlainResponses,
@@ -59,7 +61,7 @@ describe('generateOpenAPIDocument types with toJSON()', () => {
     });
   });
 
-  it('accepts any value from a toJSON() that returns another toJSON() type', async () => {
+  it('accepts any object from a toJSON() that returns another toJSON() type', async () => {
     const doc = await getDoc();
     // `JSON.stringify` sends the fields of the `Pong` that `Ping.toJSON()`
     // returns, without calling `Pong.toJSON()`
@@ -67,10 +69,16 @@ describe('generateOpenAPIDocument types with toJSON()', () => {
       requireEnvelopeDataSchema({ doc, procPath: 'toJsonMethod.cycle' }),
     ).toEqual({
       type: 'object',
-      properties: { ping: {} },
+      properties: { ping: { type: 'object' } },
       required: ['ping'],
       additionalProperties: false,
     });
+    expect(
+      requireEnvelopeDataSchema({ doc, procPath: 'toJsonMethod.cycleDirect' }),
+    ).toEqual({ type: 'object' });
+    expect(
+      requireEnvelopeDataSchema({ doc, procPath: 'toJsonMethod.cycleUnion' }),
+    ).toEqual({ type: ['number', 'object'] });
   });
 
   it('allows null array items that toJSON() adds only in the output', async () => {
@@ -138,7 +146,13 @@ describe('hey-api client for types with toJSON()', () => {
     >().toEqualTypeOf<{ cents: number }>();
     expectTypeOf<
       ToJsonMethodCycleResponses[200]['result']['data']
-    >().toEqualTypeOf<{ ping: unknown }>();
+    >().toEqualTypeOf<{ ping: { [key: string]: unknown } }>();
+    expectTypeOf<
+      ToJsonMethodCycleDirectResponses[200]['result']['data']
+    >().toEqualTypeOf<{ [key: string]: unknown }>();
+    expectTypeOf<
+      ToJsonMethodCycleUnionResponses[200]['result']['data']
+    >().toEqualTypeOf<number | { [key: string]: unknown }>();
     expectTypeOf<
       ToJsonMethodHolderOutputResponses[200]['result']['data']
     >().toEqualTypeOf<{ value: { items: Array<string | null> } }>();
@@ -163,6 +177,10 @@ describe('hey-api client for types with toJSON()', () => {
     expect((await sdk.toJsonMethod.cycle()).data?.result.data).toEqual({
       ping: {},
     });
+    expect((await sdk.toJsonMethod.cycleDirect()).data?.result.data).toEqual(
+      {},
+    );
+    expect((await sdk.toJsonMethod.cycleUnion()).data?.result.data).toEqual({});
     expect((await sdk.toJsonMethod.holderOutput()).data?.result.data).toEqual({
       value: { items: ['a', null] },
     });
