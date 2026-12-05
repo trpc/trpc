@@ -62,7 +62,12 @@ type Layer30 = { left: Layer29; right: Layer29 };
 
 export const DeepShared = t.router({
   deep: t.procedure.query((): Layer30 => ({}) as Layer30),
+  deepIn: t.procedure.input(z.custom<Layer30>()).mutation(() => 1),
 });
+
+// The same shared-branch shape with a leaf that has no any/unknown property,
+// so reachability must visit every node before returning false.
+type NoAny0 = { id: string };
 
 type Foo = { id: string; anything: any };
 
@@ -76,4 +81,38 @@ export const CollisionDirectionalFirst = t.router({
 export const CollisionFallbackFirst = t.router({
   foo: t.procedure.input(z.any()).mutation(() => 1),
   named: t.procedure.input(z.custom<Foo>()).mutation(({ input }) => input.id),
+});
+type NoAny1 = { left: NoAny0; right: NoAny0 };
+type NoAny2 = { left: NoAny1; right: NoAny1 };
+type NoAny3 = { left: NoAny2; right: NoAny2 };
+type NoAny4 = { left: NoAny3; right: NoAny3 };
+type NoAny5 = { left: NoAny4; right: NoAny4 };
+type NoAny6 = { left: NoAny5; right: NoAny5 };
+type NoAny7 = { left: NoAny6; right: NoAny6 };
+type NoAny8 = { left: NoAny7; right: NoAny7 };
+type NoAny9 = { left: NoAny8; right: NoAny8 };
+type NoAny10 = { left: NoAny9; right: NoAny9 };
+type NoAny11 = { left: NoAny10; right: NoAny10 };
+type NoAny12 = { left: NoAny11; right: NoAny11 };
+type NoAny13 = { left: NoAny12; right: NoAny12 };
+type NoAny14 = { left: NoAny13; right: NoAny13 };
+type NoAny15 = { left: NoAny14; right: NoAny14 };
+type NoAny16 = { left: NoAny15; right: NoAny15 };
+type NoAny17 = { left: NoAny16; right: NoAny16 };
+type NoAny18 = { left: NoAny17; right: NoAny17 };
+type NoAny19 = { left: NoAny18; right: NoAny18 };
+type NoAny20 = { left: NoAny19; right: NoAny19 };
+type NoAny21 = { left: NoAny20; right: NoAny20 };
+type NoAny22 = { left: NoAny21; right: NoAny21 };
+type NoAny23 = { left: NoAny22; right: NoAny22 };
+type NoAny24 = { left: NoAny23; right: NoAny23 };
+type NoAny25 = { left: NoAny24; right: NoAny24 };
+type NoAny26 = { left: NoAny25; right: NoAny25 };
+type NoAny27 = { left: NoAny26; right: NoAny26 };
+type NoAny28 = { left: NoAny27; right: NoAny27 };
+type NoAny29 = { left: NoAny28; right: NoAny28 };
+type NoAny30 = { left: NoAny29; right: NoAny29 };
+
+export const DeepInput = t.router({
+  deepIn: t.procedure.input(z.custom<NoAny30>()).mutation(() => 1),
 });
