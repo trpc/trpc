@@ -88,6 +88,14 @@ const getDeepSharedDoc = memoize(() =>
   }),
 );
 
+const getDeepInputDoc = memoize(() =>
+  generateOpenAPIDocument(anyOrderFixturePath, {
+    exportName: 'DeepInput',
+    title: 'Deep input',
+    version: '1.0.0',
+  }),
+);
+
 const getCollisionDirectionalFirstDoc = memoize(() =>
   generateOpenAPIDocument(anyOrderFixturePath, {
     exportName: 'CollisionDirectionalFirst',
@@ -716,9 +724,19 @@ describe('generateOpenAPIDocument properties typed any or unknown', () => {
 
   it('scans a 30-layer shared-branch type graph once', async () => {
     const started = Date.now();
-    const doc = await getDeepSharedDoc();
+    const doc = await getDeepInputDoc();
     expect(Date.now() - started).toBeLessThan(10_000);
+    const names = Object.keys(getSchemas(doc));
+    expect(names).toContain('NoAny30');
+    // No any/unknown leaf means no directional clone on either side.
+    expect(names.some((name) => /^NoAny\d+Input$/.test(name))).toBe(false);
+  });
+
+  it('keeps a shared-branch graph with a relaxed leaf directional', async () => {
+    const doc = await getDeepSharedDoc();
     expect(getSchemas(doc)['Layer30']).toBeDefined();
+    // The input side had to walk the same graph to reach the relaxed leaf.
+    expect(getSchemas(doc)['Layer0Input']).toBeDefined();
   });
 
   // Known limitation: a directional `FooInput` and a fallback name derived
