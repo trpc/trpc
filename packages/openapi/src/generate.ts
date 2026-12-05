@@ -221,7 +221,7 @@ interface SchemaCtx {
    * error-shape unions keep `oneOf` to preserve their existing response
    * schemas; data schemas use the overlap check.
    */
-  allowOverlapAnyOf?: boolean;
+  allowOverlapAnyOf: boolean;
 }
 
 type TypeToRef = Pick<Map<Type, string>, 'get' | 'has' | 'set'>;
@@ -699,7 +699,7 @@ function convertUnionType(
       .slice(index + 1)
       .some((other) => schemasMayOverlap(schema, other, overlapCtx)),
   );
-  if (ctx.allowOverlapAnyOf !== false && mayOverlap) {
+  if (ctx.allowOverlapAnyOf && mayOverlap) {
     return { anyOf: distinctSchemas };
   }
 
@@ -1719,6 +1719,7 @@ function getShapeKey(type: Type, checker: Checker): string {
     schemas: {},
     typeToRef: new Map(),
     direction: 'output',
+    allowOverlapAnyOf: true,
   };
   const inline = (
     schema: SchemaObject | boolean,
@@ -2259,6 +2260,7 @@ export async function generateOpenAPIDocument(
     schemas: {},
     typeToRef: new Map(),
     direction: 'output',
+    allowOverlapAnyOf: true,
   };
 
   // Try to dynamically import the router to extract schema descriptions
