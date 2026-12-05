@@ -1577,10 +1577,6 @@
                             "anything": {},
                             "something": {}
                           },
-                          "required": [
-                            "anything",
-                            "something"
-                          ],
                           "additionalProperties": false
                         }
                       },

@@ -6,6 +6,17 @@ import { memoize } from './memoize';
 import { client } from './routers/edgeCaseRouter-heyapi/client.gen';
 import { Sdk } from './routers/edgeCaseRouter-heyapi/sdk.gen';
 import type {
+  AnyAndUnknown,
+  AnyAndUnknownInput,
+  AnyInputFirst,
+  AnyInputFirstInput,
+  AnyOutputFirst,
+  AnyOutputFirstInput,
+  AnyShared,
+  AnySharedInput,
+  AnyWrapper,
+  AnyWrapperInput,
+  DollarRef,
   InputFirst,
   InputFirst2,
   Item,
@@ -15,6 +26,8 @@ import type {
   UndefinedPropertyInputFirstOutputResponses,
   UndefinedPropertyOutputFirstInputData,
   UndefinedPropertyOutputFirstOutputResponses,
+  UndefinedPropertyAnyAndUnknownInputData,
+  UndefinedPropertyAnyAndUnknownOutputResponses,
   UndefinedPropertyArrayResponses,
   UndefinedPropertyDefinedArrayResponses,
   UndefinedPropertyEnumArrayResponses,
@@ -23,13 +36,19 @@ import type {
   UserWithOptionalNickname,
   UserWithUndefinedNickname,
 } from './routers/edgeCaseRouter-heyapi/types.gen';
-import { EdgeCaseRouter } from './routers/edgeCaseRouter.router';
+import {
+  AnyOrderInFirst,
+  AnyOrderOutFirst,
+  EdgeCaseRouter,
+} from './routers/edgeCaseRouter.router';
 import {
   getRequestBody,
   getSchemas,
   requireEnvelopeDataSchema,
+  requireInputSchema,
   requireOutputData,
   requireSchema,
+  requireSchemaObject,
 } from './types';
 import { validateOpenApi } from './validateOpenApi';
 
@@ -43,6 +62,22 @@ const getDoc = memoize(() =>
   generateOpenAPIDocument(undefinedPropertyRouterPath, {
     exportName: 'EdgeCaseRouter',
     title: 'Undefined Property API',
+    version: '1.0.0',
+  }),
+);
+
+const getOutFirstDoc = memoize(() =>
+  generateOpenAPIDocument(undefinedPropertyRouterPath, {
+    exportName: 'AnyOrderOutFirst',
+    title: 'Any order',
+    version: '1.0.0',
+  }),
+);
+
+const getInFirstDoc = memoize(() =>
+  generateOpenAPIDocument(undefinedPropertyRouterPath, {
+    exportName: 'AnyOrderInFirst',
+    title: 'Any order',
     version: '1.0.0',
   }),
 );
@@ -444,5 +479,227 @@ describe('hey-api client for undefined array and tuple elements', () => {
         })
       ).error?.error.data.code,
     ).toBe('BAD_REQUEST');
+  });
+});
+
+describe('generateOpenAPIDocument properties typed any or unknown', () => {
+  it('does not require an output property typed any or unknown', async () => {
+    const doc = await getDoc();
+    // `anything: undefined` and `something: undefined` are dropped by JSON.
+    const output = requireOutputData({
+      doc,
+      procPath: 'undefinedProperty.anyAndUnknown.output',
+    });
+    expect(output.required).toEqual(['id']);
+    expect(requireSchemaObject(output.properties?.['anything'], doc)).toEqual(
+      {},
+    );
+    expect(requireSchemaObject(output.properties?.['something'], doc)).toEqual(
+      {},
+    );
+    expect(requireSchema(doc, 'AnyAndUnknown').required).toEqual(['id']);
+  });
+
+  it('keeps any or unknown input properties required', async () => {
+    const doc = await getDoc();
+    expect(
+      requireSchemaObject(
+        requireInputSchema(
+          doc,
+          'undefinedProperty.anyAndUnknown.input',
+          'post',
+        ),
+        doc,
+      ).required,
+    ).toEqual(['id', 'anything', 'something']);
+    expect(requireSchema(doc, 'AnyAndUnknownInput').required).toEqual([
+      'id',
+      'anything',
+      'something',
+    ]);
+  });
+
+  it('gives a type shared by an output and a later input one component per direction', async () => {
+    const doc = await getDoc();
+    expect(requireSchema(doc, 'AnyOutputFirst').required).toEqual(['id']);
+    expect(requireSchema(doc, 'AnyOutputFirstInput').required).toEqual([
+      'id',
+      'anything',
+    ]);
+    expect(requireSchema(doc, 'AnyOutputFirstInput')).not.toEqual(
+      requireSchema(doc, 'AnyOutputFirst'),
+    );
+  });
+
+  it('gives a type shared by an input and a later output one component per direction', async () => {
+    const doc = await getDoc();
+    expect(requireSchema(doc, 'AnyInputFirst').required).toEqual(['id']);
+    expect(requireSchema(doc, 'AnyInputFirstInput').required).toEqual([
+      'id',
+      'anything',
+    ]);
+    expect(Object.keys(getSchemas(doc))).not.toContain('AnyInputFirst2');
+  });
+
+  it('gives a wrapper and its nested type one component per direction', async () => {
+    const doc = await getDoc();
+    expect(requireSchema(doc, 'AnyWrapper').properties?.['shared']).toEqual({
+      $ref: '#/components/schemas/AnyShared',
+    });
+    expect(
+      requireSchema(doc, 'AnyWrapperInput').properties?.['shared'],
+    ).toEqual({
+      $ref: '#/components/schemas/AnySharedInput',
+    });
+    expect(requireSchema(doc, 'AnyShared').required).toEqual(['id']);
+    expect(requireSchema(doc, 'AnySharedInput').required).toEqual([
+      'id',
+      'anything',
+    ]);
+    expect(requireSchema(doc, 'AnyWrapperInput').required).toEqual(['shared']);
+  });
+
+  it('keeps a recursive input strict when the output relaxed the cycle', async () => {
+    const doc = await getDoc();
+    expect(requireSchema(doc, 'MutualOuter').required).toEqual(['inner']);
+    expect(requireSchema(doc, 'MutualOuterInput').required).toEqual([
+      'inner',
+      'outerAny',
+    ]);
+    expect(requireSchema(doc, 'MutualInnerInput').properties?.['back']).toEqual(
+      { $ref: '#/components/schemas/MutualOuterInput' },
+    );
+  });
+
+  it('keeps a union alias that reaches a relaxed type strict for inputs', async () => {
+    const doc = await getDoc();
+    expect(requireSchema(doc, 'AliasOuter').required).toBeUndefined();
+    expect(requireSchema(doc, 'AliasOuterInput').required).toEqual([
+      'outerAny',
+    ]);
+    expect(getSchemas(doc)['MaybeAliasInnerInput']).toEqual({
+      $ref: '#/components/schemas/AliasInnerInput',
+    });
+    expect(requireSchema(doc, 'AliasInnerInput').properties?.['back']).toEqual({
+      $ref: '#/components/schemas/AliasOuterInput',
+    });
+  });
+
+  it('keeps a property named $ref as a property', async () => {
+    const doc = await getDoc();
+    expect(requireSchema(doc, 'DollarRef').properties?.['$ref']).toEqual({
+      type: 'string',
+    });
+    expect(
+      requireSchemaObject(
+        requireInputSchema(
+          doc,
+          'undefinedProperty.anyAndUnknown.dollarRefInput',
+          'post',
+        ),
+        doc,
+      ).properties?.['$ref'],
+    ).toEqual({ type: 'string' });
+  });
+
+  it('produces the same document whatever the procedure order', async () => {
+    const outFirst = await getOutFirstDoc();
+    const inFirst = await getInFirstDoc();
+    const normalizedSchemas = (doc: typeof outFirst) =>
+      Object.fromEntries(
+        Object.entries(getSchemas(doc)).sort(([a], [b]) => a.localeCompare(b)),
+      );
+    const normalizedPaths = (doc: typeof outFirst) =>
+      Object.fromEntries(
+        Object.entries(doc.paths ?? {}).sort(([a], [b]) => a.localeCompare(b)),
+      );
+
+    expect(normalizedSchemas(inFirst)).toEqual(normalizedSchemas(outFirst));
+    expect(normalizedPaths(inFirst)).toEqual(normalizedPaths(outFirst));
+  });
+});
+
+describe('hey-api client for properties typed any or unknown', () => {
+  it('types output properties as optional and input properties as required', () => {
+    expectTypeOf<AnyAndUnknown>().toEqualTypeOf<{
+      id: string;
+      anything?: unknown;
+      something?: unknown;
+    }>();
+    expectTypeOf<AnyAndUnknownInput>().toEqualTypeOf<{
+      id: string;
+      anything: unknown;
+      something: unknown;
+    }>();
+    expectTypeOf<
+      UndefinedPropertyAnyAndUnknownOutputResponses[200]['result']['data']
+    >().toEqualTypeOf<AnyAndUnknown>();
+    expectTypeOf<
+      UndefinedPropertyAnyAndUnknownInputData['body']
+    >().toEqualTypeOf<AnyAndUnknownInput>();
+    expectTypeOf<AnyOutputFirst>().toEqualTypeOf<{
+      id: string;
+      anything?: unknown;
+    }>();
+    expectTypeOf<AnyOutputFirstInput>().toEqualTypeOf<{
+      id: string;
+      anything: unknown;
+    }>();
+    expectTypeOf<AnyInputFirst>().toEqualTypeOf<{
+      id: string;
+      anything?: unknown;
+    }>();
+    expectTypeOf<AnyInputFirstInput>().toEqualTypeOf<{
+      id: string;
+      anything: unknown;
+    }>();
+    expectTypeOf<AnyShared>().toEqualTypeOf<{
+      id: string;
+      anything?: unknown;
+    }>();
+    expectTypeOf<AnySharedInput>().toEqualTypeOf<{
+      id: string;
+      anything: unknown;
+    }>();
+    expectTypeOf<AnyWrapperInput>().toEqualTypeOf<{
+      shared: AnySharedInput;
+    }>();
+    expectTypeOf<DollarRef>().toEqualTypeOf<{
+      id: string;
+      $ref: string;
+    }>();
+  });
+
+  it('round-trips optional output keys and required input keys', async () => {
+    await using _server = await heyApiServerResource({
+      router: EdgeCaseRouter,
+      client,
+    });
+    const sdk = new Sdk({ client });
+
+    expect(
+      (await sdk.undefinedProperty.anyAndUnknown.output()).data?.result.data,
+    ).toEqual({ id: '1' });
+    expect(
+      (
+        await sdk.undefinedProperty.anyAndUnknown.input({
+          body: { id: '1', anything: 1, something: 'x' },
+        })
+      ).data?.result.data,
+    ).toBe('1');
+    expect(
+      (await sdk.undefinedProperty.anyAndUnknown.wrapperOutput()).data?.result
+        .data,
+    ).toEqual({ shared: { id: '1' } });
+    expect(
+      (
+        await sdk.undefinedProperty.anyAndUnknown.wrapperInput({
+          body: { shared: { id: '1', anything: null } },
+        })
+      ).data?.result.data,
+    ).toBe('1');
+    expect(
+      (await sdk.undefinedProperty.anyAndUnknown.dollarRef()).data?.result.data,
+    ).toEqual({ id: '1', $ref: 'schema' });
   });
 });

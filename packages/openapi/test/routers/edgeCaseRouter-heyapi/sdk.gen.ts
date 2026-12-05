@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AsyncReturnData, AsyncReturnErrors, AsyncReturnResponses, BigintData, BigintErrors, BigintResponses, BinaryData, BinaryErrors, BinaryResponses, BoolNullableData, BoolNullableErrors, BoolNullableResponses, BoolUnionData, BoolUnionErrors, BoolUnionResponses, ComplexNullableData, ComplexNullableErrors, ComplexNullableResponses, ConflictingIntersectionData, ConflictingIntersectionErrors, ConflictingIntersectionResponses, DisjointIntersectionData, DisjointIntersectionErrors, DisjointIntersectionResponses, FunctionUnionData, FunctionUnionErrors, FunctionUnionResponses, Level1Level2Level3DeepData, Level1Level2Level3DeepErrors, Level1Level2Level3DeepResponses, LiteralComputedKeyData, LiteralComputedKeyErrors, LiteralComputedKeyResponses, NeverFieldData, NeverFieldErrors, NeverFieldResponses, NoInputMutationData, NoInputMutationErrors, NoInputMutationResponses, NullableEnumFilterData, NullableEnumFilterErrors, NullableEnumFilterResponses, NullableEnumPriorityData, NullableEnumPriorityErrors, NullableEnumPriorityResponses, NullableEnumRequiredStatusData, NullableEnumRequiredStatusErrors, NullableEnumRequiredStatusResponses, NullableEnumStatusData, NullableEnumStatusErrors, NullableEnumStatusResponses, NullableFunctionData, NullableFunctionErrors, NullableFunctionResponses, NullableObjectData, NullableObjectErrors, NullableObjectResponses, NullOnlyData, NullOnlyErrors, NullOnlyResponses, OnlyFunctionsData, OnlyFunctionsErrors, OnlyFunctionsResponses, OptionalInputAnyData, OptionalInputAnyErrors, OptionalInputAnyResponses, OptionalInputNullableData, OptionalInputNullableErrors, OptionalInputNullableResponses, OptionalInputNullishData, OptionalInputNullishErrors, OptionalInputNullishOutputData, OptionalInputNullishOutputErrors, OptionalInputNullishOutputResponses, OptionalInputNullishResponses, OptionalInputOptionalData, OptionalInputOptionalErrors, OptionalInputOptionalOutputData, OptionalInputOptionalOutputErrors, OptionalInputOptionalOutputResponses, OptionalInputOptionalResponses, OptionalInputRequiredData, OptionalInputRequiredErrors, OptionalInputRequiredOutputData, OptionalInputRequiredOutputErrors, OptionalInputRequiredOutputResponses, OptionalInputRequiredResponses, OptionalInputUnknownData, OptionalInputUnknownErrors, OptionalInputUnknownResponses, OptionalInputVoidUnionData, OptionalInputVoidUnionErrors, OptionalInputVoidUnionResponses, OptionalTuplePairWithExplicitUndefinedData, OptionalTuplePairWithExplicitUndefinedErrors, OptionalTuplePairWithExplicitUndefinedResponses, OptionalTuplePairWithOptionalMetaData, OptionalTuplePairWithOptionalMetaErrors, OptionalTuplePairWithOptionalMetaResponses, OptionalTupleStrictTripleData, OptionalTupleStrictTripleErrors, OptionalTupleStrictTripleResponses, OverlappingUnionDeletedAtData, OverlappingUnionDeletedAtErrors, OverlappingUnionDeletedAtResponses, OverlappingUnionLiteralOrNumberData, OverlappingUnionLiteralOrNumberErrors, OverlappingUnionLiteralOrNumberResponses, OverlappingUnionSizeData, OverlappingUnionSizeErrors, OverlappingUnionSizeResponses, OverlappingUnionUpdatedAtData, OverlappingUnionUpdatedAtErrors, OverlappingUnionUpdatedAtResponses, RestTupleLeadingRestData, RestTupleLeadingRestErrors, RestTupleLeadingRestResponses, RestTupleOptionalThenRestData, RestTupleOptionalThenRestErrors, RestTupleOptionalThenRestResponses, RestTupleStrictPairData, RestTupleStrictPairErrors, RestTupleStrictPairResponses, RestTupleTrailingRestData, RestTupleTrailingRestErrors, RestTupleTrailingRestResponses, SimpleQueryData, SimpleQueryErrors, SimpleQueryResponses, StandardFunctionInterfacesData, StandardFunctionInterfacesErrors, StandardFunctionInterfacesResponses, TemplateLiteralBrandedData, TemplateLiteralBrandedErrors, TemplateLiteralBrandedResponses, TemplateLiteralEventNameData, TemplateLiteralEventNameErrors, TemplateLiteralEventNameResponses, TemplateLiteralUserIdData, TemplateLiteralUserIdErrors, TemplateLiteralUserIdResponses, TopLevelFunctionData, TopLevelFunctionErrors, TopLevelFunctionResponses, UndefinedInputData, UndefinedInputErrors, UndefinedInputResponses, UndefinedPropertyArrayData, UndefinedPropertyArrayErrors, UndefinedPropertyArrayResponses, UndefinedPropertyBrandedInputData, UndefinedPropertyBrandedInputErrors, UndefinedPropertyBrandedInputResponses, UndefinedPropertyBrandedOutputData, UndefinedPropertyBrandedOutputErrors, UndefinedPropertyBrandedOutputResponses, UndefinedPropertyDefinedArrayData, UndefinedPropertyDefinedArrayErrors, UndefinedPropertyDefinedArrayResponses, UndefinedPropertyEnumArrayData, UndefinedPropertyEnumArrayErrors, UndefinedPropertyEnumArrayResponses, UndefinedPropertyInputFirstInputData, UndefinedPropertyInputFirstInputErrors, UndefinedPropertyInputFirstInputResponses, UndefinedPropertyInputFirstOutputData, UndefinedPropertyInputFirstOutputErrors, UndefinedPropertyInputFirstOutputResponses, UndefinedPropertyObjectArrayData, UndefinedPropertyObjectArrayErrors, UndefinedPropertyObjectArrayResponses, UndefinedPropertyOptionalElementInputData, UndefinedPropertyOptionalElementInputErrors, UndefinedPropertyOptionalElementInputResponses, UndefinedPropertyOptionalTupleData, UndefinedPropertyOptionalTupleErrors, UndefinedPropertyOptionalTupleResponses, UndefinedPropertyOutputFirstInputData, UndefinedPropertyOutputFirstInputErrors, UndefinedPropertyOutputFirstInputResponses, UndefinedPropertyOutputFirstOutputData, UndefinedPropertyOutputFirstOutputErrors, UndefinedPropertyOutputFirstOutputResponses, UndefinedPropertyPlainData, UndefinedPropertyPlainErrors, UndefinedPropertyPlainResponses, UndefinedPropertyRecursiveData, UndefinedPropertyRecursiveErrors, UndefinedPropertyRecursiveResponses, UndefinedPropertyRestTupleData, UndefinedPropertyRestTupleErrors, UndefinedPropertyRestTupleResponses, UndefinedPropertyTupleData, UndefinedPropertyTupleErrors, UndefinedPropertyTupleResponses, UndefinedPropertyUserWithOptionalNicknameData, UndefinedPropertyUserWithOptionalNicknameErrors, UndefinedPropertyUserWithOptionalNicknameResponses, UndefinedPropertyUserWithUndefinedNicknameData, UndefinedPropertyUserWithUndefinedNicknameErrors, UndefinedPropertyUserWithUndefinedNicknameResponses, VoidExplicitData, VoidExplicitErrors, VoidExplicitResponses, VoidInputData, VoidInputErrors, VoidInputResponses, WithFunctionsData, WithFunctionsErrors, WithFunctionsResponses } from './types.gen';
+import type { AsyncReturnData, AsyncReturnErrors, AsyncReturnResponses, BigintData, BigintErrors, BigintResponses, BinaryData, BinaryErrors, BinaryResponses, BoolNullableData, BoolNullableErrors, BoolNullableResponses, BoolUnionData, BoolUnionErrors, BoolUnionResponses, ComplexNullableData, ComplexNullableErrors, ComplexNullableResponses, ConflictingIntersectionData, ConflictingIntersectionErrors, ConflictingIntersectionResponses, DisjointIntersectionData, DisjointIntersectionErrors, DisjointIntersectionResponses, FunctionUnionData, FunctionUnionErrors, FunctionUnionResponses, Level1Level2Level3DeepData, Level1Level2Level3DeepErrors, Level1Level2Level3DeepResponses, LiteralComputedKeyData, LiteralComputedKeyErrors, LiteralComputedKeyResponses, NeverFieldData, NeverFieldErrors, NeverFieldResponses, NoInputMutationData, NoInputMutationErrors, NoInputMutationResponses, NullableEnumFilterData, NullableEnumFilterErrors, NullableEnumFilterResponses, NullableEnumPriorityData, NullableEnumPriorityErrors, NullableEnumPriorityResponses, NullableEnumRequiredStatusData, NullableEnumRequiredStatusErrors, NullableEnumRequiredStatusResponses, NullableEnumStatusData, NullableEnumStatusErrors, NullableEnumStatusResponses, NullableFunctionData, NullableFunctionErrors, NullableFunctionResponses, NullableObjectData, NullableObjectErrors, NullableObjectResponses, NullOnlyData, NullOnlyErrors, NullOnlyResponses, OnlyFunctionsData, OnlyFunctionsErrors, OnlyFunctionsResponses, OptionalInputAnyData, OptionalInputAnyErrors, OptionalInputAnyResponses, OptionalInputNullableData, OptionalInputNullableErrors, OptionalInputNullableResponses, OptionalInputNullishData, OptionalInputNullishErrors, OptionalInputNullishOutputData, OptionalInputNullishOutputErrors, OptionalInputNullishOutputResponses, OptionalInputNullishResponses, OptionalInputOptionalData, OptionalInputOptionalErrors, OptionalInputOptionalOutputData, OptionalInputOptionalOutputErrors, OptionalInputOptionalOutputResponses, OptionalInputOptionalResponses, OptionalInputRequiredData, OptionalInputRequiredErrors, OptionalInputRequiredOutputData, OptionalInputRequiredOutputErrors, OptionalInputRequiredOutputResponses, OptionalInputRequiredResponses, OptionalInputUnknownData, OptionalInputUnknownErrors, OptionalInputUnknownResponses, OptionalInputVoidUnionData, OptionalInputVoidUnionErrors, OptionalInputVoidUnionResponses, OptionalTuplePairWithExplicitUndefinedData, OptionalTuplePairWithExplicitUndefinedErrors, OptionalTuplePairWithExplicitUndefinedResponses, OptionalTuplePairWithOptionalMetaData, OptionalTuplePairWithOptionalMetaErrors, OptionalTuplePairWithOptionalMetaResponses, OptionalTupleStrictTripleData, OptionalTupleStrictTripleErrors, OptionalTupleStrictTripleResponses, OverlappingUnionDeletedAtData, OverlappingUnionDeletedAtErrors, OverlappingUnionDeletedAtResponses, OverlappingUnionLiteralOrNumberData, OverlappingUnionLiteralOrNumberErrors, OverlappingUnionLiteralOrNumberResponses, OverlappingUnionSizeData, OverlappingUnionSizeErrors, OverlappingUnionSizeResponses, OverlappingUnionUpdatedAtData, OverlappingUnionUpdatedAtErrors, OverlappingUnionUpdatedAtResponses, RestTupleLeadingRestData, RestTupleLeadingRestErrors, RestTupleLeadingRestResponses, RestTupleOptionalThenRestData, RestTupleOptionalThenRestErrors, RestTupleOptionalThenRestResponses, RestTupleStrictPairData, RestTupleStrictPairErrors, RestTupleStrictPairResponses, RestTupleTrailingRestData, RestTupleTrailingRestErrors, RestTupleTrailingRestResponses, SimpleQueryData, SimpleQueryErrors, SimpleQueryResponses, StandardFunctionInterfacesData, StandardFunctionInterfacesErrors, StandardFunctionInterfacesResponses, TemplateLiteralBrandedData, TemplateLiteralBrandedErrors, TemplateLiteralBrandedResponses, TemplateLiteralEventNameData, TemplateLiteralEventNameErrors, TemplateLiteralEventNameResponses, TemplateLiteralUserIdData, TemplateLiteralUserIdErrors, TemplateLiteralUserIdResponses, TopLevelFunctionData, TopLevelFunctionErrors, TopLevelFunctionResponses, UndefinedInputData, UndefinedInputErrors, UndefinedInputResponses, UndefinedPropertyAnyAndUnknownAliasInputData, UndefinedPropertyAnyAndUnknownAliasInputErrors, UndefinedPropertyAnyAndUnknownAliasInputResponses, UndefinedPropertyAnyAndUnknownAliasOutputData, UndefinedPropertyAnyAndUnknownAliasOutputErrors, UndefinedPropertyAnyAndUnknownAliasOutputResponses, UndefinedPropertyAnyAndUnknownDollarRefData, UndefinedPropertyAnyAndUnknownDollarRefErrors, UndefinedPropertyAnyAndUnknownDollarRefInputData, UndefinedPropertyAnyAndUnknownDollarRefInputErrors, UndefinedPropertyAnyAndUnknownDollarRefInputResponses, UndefinedPropertyAnyAndUnknownDollarRefResponses, UndefinedPropertyAnyAndUnknownInputData, UndefinedPropertyAnyAndUnknownInputErrors, UndefinedPropertyAnyAndUnknownInputFirstInputData, UndefinedPropertyAnyAndUnknownInputFirstInputErrors, UndefinedPropertyAnyAndUnknownInputFirstInputResponses, UndefinedPropertyAnyAndUnknownInputFirstOutputData, UndefinedPropertyAnyAndUnknownInputFirstOutputErrors, UndefinedPropertyAnyAndUnknownInputFirstOutputResponses, UndefinedPropertyAnyAndUnknownInputResponses, UndefinedPropertyAnyAndUnknownMutualInputData, UndefinedPropertyAnyAndUnknownMutualInputErrors, UndefinedPropertyAnyAndUnknownMutualInputResponses, UndefinedPropertyAnyAndUnknownMutualOutputData, UndefinedPropertyAnyAndUnknownMutualOutputErrors, UndefinedPropertyAnyAndUnknownMutualOutputResponses, UndefinedPropertyAnyAndUnknownOutputData, UndefinedPropertyAnyAndUnknownOutputErrors, UndefinedPropertyAnyAndUnknownOutputFirstInputData, UndefinedPropertyAnyAndUnknownOutputFirstInputErrors, UndefinedPropertyAnyAndUnknownOutputFirstInputResponses, UndefinedPropertyAnyAndUnknownOutputFirstOutputData, UndefinedPropertyAnyAndUnknownOutputFirstOutputErrors, UndefinedPropertyAnyAndUnknownOutputFirstOutputResponses, UndefinedPropertyAnyAndUnknownOutputResponses, UndefinedPropertyAnyAndUnknownWrapperInputData, UndefinedPropertyAnyAndUnknownWrapperInputErrors, UndefinedPropertyAnyAndUnknownWrapperInputResponses, UndefinedPropertyAnyAndUnknownWrapperOutputData, UndefinedPropertyAnyAndUnknownWrapperOutputErrors, UndefinedPropertyAnyAndUnknownWrapperOutputResponses, UndefinedPropertyArrayData, UndefinedPropertyArrayErrors, UndefinedPropertyArrayResponses, UndefinedPropertyBrandedInputData, UndefinedPropertyBrandedInputErrors, UndefinedPropertyBrandedInputResponses, UndefinedPropertyBrandedOutputData, UndefinedPropertyBrandedOutputErrors, UndefinedPropertyBrandedOutputResponses, UndefinedPropertyDefinedArrayData, UndefinedPropertyDefinedArrayErrors, UndefinedPropertyDefinedArrayResponses, UndefinedPropertyEnumArrayData, UndefinedPropertyEnumArrayErrors, UndefinedPropertyEnumArrayResponses, UndefinedPropertyInputFirstInputData, UndefinedPropertyInputFirstInputErrors, UndefinedPropertyInputFirstInputResponses, UndefinedPropertyInputFirstOutputData, UndefinedPropertyInputFirstOutputErrors, UndefinedPropertyInputFirstOutputResponses, UndefinedPropertyObjectArrayData, UndefinedPropertyObjectArrayErrors, UndefinedPropertyObjectArrayResponses, UndefinedPropertyOptionalElementInputData, UndefinedPropertyOptionalElementInputErrors, UndefinedPropertyOptionalElementInputResponses, UndefinedPropertyOptionalTupleData, UndefinedPropertyOptionalTupleErrors, UndefinedPropertyOptionalTupleResponses, UndefinedPropertyOutputFirstInputData, UndefinedPropertyOutputFirstInputErrors, UndefinedPropertyOutputFirstInputResponses, UndefinedPropertyOutputFirstOutputData, UndefinedPropertyOutputFirstOutputErrors, UndefinedPropertyOutputFirstOutputResponses, UndefinedPropertyPlainData, UndefinedPropertyPlainErrors, UndefinedPropertyPlainResponses, UndefinedPropertyRecursiveData, UndefinedPropertyRecursiveErrors, UndefinedPropertyRecursiveResponses, UndefinedPropertyRestTupleData, UndefinedPropertyRestTupleErrors, UndefinedPropertyRestTupleResponses, UndefinedPropertyTupleData, UndefinedPropertyTupleErrors, UndefinedPropertyTupleResponses, UndefinedPropertyUserWithOptionalNicknameData, UndefinedPropertyUserWithOptionalNicknameErrors, UndefinedPropertyUserWithOptionalNicknameResponses, UndefinedPropertyUserWithUndefinedNicknameData, UndefinedPropertyUserWithUndefinedNicknameErrors, UndefinedPropertyUserWithUndefinedNicknameResponses, VoidExplicitData, VoidExplicitErrors, VoidExplicitResponses, VoidInputData, VoidInputErrors, VoidInputResponses, WithFunctionsData, WithFunctionsErrors, WithFunctionsResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
   /**
@@ -239,6 +239,113 @@ export class TemplateLiteral extends HeyApiClient {
   }
 }
 
+export class AnyAndUnknown extends HeyApiClient {
+  public output<ThrowOnError extends boolean = false>(options?: Options<UndefinedPropertyAnyAndUnknownOutputData, ThrowOnError>): RequestResult<UndefinedPropertyAnyAndUnknownOutputResponses, UndefinedPropertyAnyAndUnknownOutputErrors, ThrowOnError> {
+    return (options?.client ?? this.client).get<UndefinedPropertyAnyAndUnknownOutputResponses, UndefinedPropertyAnyAndUnknownOutputErrors, ThrowOnError>({ url: '/undefinedProperty.anyAndUnknown.output', ...options });
+  }
+
+  public input<ThrowOnError extends boolean = false>(options: Options<UndefinedPropertyAnyAndUnknownInputData, ThrowOnError>): RequestResult<UndefinedPropertyAnyAndUnknownInputResponses, UndefinedPropertyAnyAndUnknownInputErrors, ThrowOnError> {
+    return (options.client ?? this.client).post<UndefinedPropertyAnyAndUnknownInputResponses, UndefinedPropertyAnyAndUnknownInputErrors, ThrowOnError>({
+      url: '/undefinedProperty.anyAndUnknown.input',
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+      }
+    });
+  }
+
+  public outputFirstOutput<ThrowOnError extends boolean = false>(options?: Options<UndefinedPropertyAnyAndUnknownOutputFirstOutputData, ThrowOnError>): RequestResult<UndefinedPropertyAnyAndUnknownOutputFirstOutputResponses, UndefinedPropertyAnyAndUnknownOutputFirstOutputErrors, ThrowOnError> {
+    return (options?.client ?? this.client).get<UndefinedPropertyAnyAndUnknownOutputFirstOutputResponses, UndefinedPropertyAnyAndUnknownOutputFirstOutputErrors, ThrowOnError>({ url: '/undefinedProperty.anyAndUnknown.outputFirstOutput', ...options });
+  }
+
+  public outputFirstInput<ThrowOnError extends boolean = false>(options: Options<UndefinedPropertyAnyAndUnknownOutputFirstInputData, ThrowOnError>): RequestResult<UndefinedPropertyAnyAndUnknownOutputFirstInputResponses, UndefinedPropertyAnyAndUnknownOutputFirstInputErrors, ThrowOnError> {
+    return (options.client ?? this.client).post<UndefinedPropertyAnyAndUnknownOutputFirstInputResponses, UndefinedPropertyAnyAndUnknownOutputFirstInputErrors, ThrowOnError>({
+      url: '/undefinedProperty.anyAndUnknown.outputFirstInput',
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+      }
+    });
+  }
+
+  public inputFirstInput<ThrowOnError extends boolean = false>(options: Options<UndefinedPropertyAnyAndUnknownInputFirstInputData, ThrowOnError>): RequestResult<UndefinedPropertyAnyAndUnknownInputFirstInputResponses, UndefinedPropertyAnyAndUnknownInputFirstInputErrors, ThrowOnError> {
+    return (options.client ?? this.client).post<UndefinedPropertyAnyAndUnknownInputFirstInputResponses, UndefinedPropertyAnyAndUnknownInputFirstInputErrors, ThrowOnError>({
+      url: '/undefinedProperty.anyAndUnknown.inputFirstInput',
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+      }
+    });
+  }
+
+  public inputFirstOutput<ThrowOnError extends boolean = false>(options?: Options<UndefinedPropertyAnyAndUnknownInputFirstOutputData, ThrowOnError>): RequestResult<UndefinedPropertyAnyAndUnknownInputFirstOutputResponses, UndefinedPropertyAnyAndUnknownInputFirstOutputErrors, ThrowOnError> {
+    return (options?.client ?? this.client).get<UndefinedPropertyAnyAndUnknownInputFirstOutputResponses, UndefinedPropertyAnyAndUnknownInputFirstOutputErrors, ThrowOnError>({ url: '/undefinedProperty.anyAndUnknown.inputFirstOutput', ...options });
+  }
+
+  public wrapperOutput<ThrowOnError extends boolean = false>(options?: Options<UndefinedPropertyAnyAndUnknownWrapperOutputData, ThrowOnError>): RequestResult<UndefinedPropertyAnyAndUnknownWrapperOutputResponses, UndefinedPropertyAnyAndUnknownWrapperOutputErrors, ThrowOnError> {
+    return (options?.client ?? this.client).get<UndefinedPropertyAnyAndUnknownWrapperOutputResponses, UndefinedPropertyAnyAndUnknownWrapperOutputErrors, ThrowOnError>({ url: '/undefinedProperty.anyAndUnknown.wrapperOutput', ...options });
+  }
+
+  public wrapperInput<ThrowOnError extends boolean = false>(options: Options<UndefinedPropertyAnyAndUnknownWrapperInputData, ThrowOnError>): RequestResult<UndefinedPropertyAnyAndUnknownWrapperInputResponses, UndefinedPropertyAnyAndUnknownWrapperInputErrors, ThrowOnError> {
+    return (options.client ?? this.client).post<UndefinedPropertyAnyAndUnknownWrapperInputResponses, UndefinedPropertyAnyAndUnknownWrapperInputErrors, ThrowOnError>({
+      url: '/undefinedProperty.anyAndUnknown.wrapperInput',
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+      }
+    });
+  }
+
+  public dollarRef<ThrowOnError extends boolean = false>(options?: Options<UndefinedPropertyAnyAndUnknownDollarRefData, ThrowOnError>): RequestResult<UndefinedPropertyAnyAndUnknownDollarRefResponses, UndefinedPropertyAnyAndUnknownDollarRefErrors, ThrowOnError> {
+    return (options?.client ?? this.client).get<UndefinedPropertyAnyAndUnknownDollarRefResponses, UndefinedPropertyAnyAndUnknownDollarRefErrors, ThrowOnError>({ url: '/undefinedProperty.anyAndUnknown.dollarRef', ...options });
+  }
+
+  public dollarRefInput<ThrowOnError extends boolean = false>(options: Options<UndefinedPropertyAnyAndUnknownDollarRefInputData, ThrowOnError>): RequestResult<UndefinedPropertyAnyAndUnknownDollarRefInputResponses, UndefinedPropertyAnyAndUnknownDollarRefInputErrors, ThrowOnError> {
+    return (options.client ?? this.client).post<UndefinedPropertyAnyAndUnknownDollarRefInputResponses, UndefinedPropertyAnyAndUnknownDollarRefInputErrors, ThrowOnError>({
+      url: '/undefinedProperty.anyAndUnknown.dollarRefInput',
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+      }
+    });
+  }
+
+  public mutualOutput<ThrowOnError extends boolean = false>(options?: Options<UndefinedPropertyAnyAndUnknownMutualOutputData, ThrowOnError>): RequestResult<UndefinedPropertyAnyAndUnknownMutualOutputResponses, UndefinedPropertyAnyAndUnknownMutualOutputErrors, ThrowOnError> {
+    return (options?.client ?? this.client).get<UndefinedPropertyAnyAndUnknownMutualOutputResponses, UndefinedPropertyAnyAndUnknownMutualOutputErrors, ThrowOnError>({ url: '/undefinedProperty.anyAndUnknown.mutualOutput', ...options });
+  }
+
+  public mutualInput<ThrowOnError extends boolean = false>(options: Options<UndefinedPropertyAnyAndUnknownMutualInputData, ThrowOnError>): RequestResult<UndefinedPropertyAnyAndUnknownMutualInputResponses, UndefinedPropertyAnyAndUnknownMutualInputErrors, ThrowOnError> {
+    return (options.client ?? this.client).post<UndefinedPropertyAnyAndUnknownMutualInputResponses, UndefinedPropertyAnyAndUnknownMutualInputErrors, ThrowOnError>({
+      url: '/undefinedProperty.anyAndUnknown.mutualInput',
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+      }
+    });
+  }
+
+  public aliasOutput<ThrowOnError extends boolean = false>(options?: Options<UndefinedPropertyAnyAndUnknownAliasOutputData, ThrowOnError>): RequestResult<UndefinedPropertyAnyAndUnknownAliasOutputResponses, UndefinedPropertyAnyAndUnknownAliasOutputErrors, ThrowOnError> {
+    return (options?.client ?? this.client).get<UndefinedPropertyAnyAndUnknownAliasOutputResponses, UndefinedPropertyAnyAndUnknownAliasOutputErrors, ThrowOnError>({ url: '/undefinedProperty.anyAndUnknown.aliasOutput', ...options });
+  }
+
+  public aliasInput<ThrowOnError extends boolean = false>(options?: Options<UndefinedPropertyAnyAndUnknownAliasInputData, ThrowOnError>): RequestResult<UndefinedPropertyAnyAndUnknownAliasInputResponses, UndefinedPropertyAnyAndUnknownAliasInputErrors, ThrowOnError> {
+    return (options?.client ?? this.client).post<UndefinedPropertyAnyAndUnknownAliasInputResponses, UndefinedPropertyAnyAndUnknownAliasInputErrors, ThrowOnError>({
+      url: '/undefinedProperty.anyAndUnknown.aliasInput',
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...options?.headers
+      }
+    });
+  }
+}
+
 export class UndefinedProperty extends HeyApiClient {
   public userWithUndefinedNickname<ThrowOnError extends boolean = false>(options?: Options<UndefinedPropertyUserWithUndefinedNicknameData, ThrowOnError>): RequestResult<UndefinedPropertyUserWithUndefinedNicknameResponses, UndefinedPropertyUserWithUndefinedNicknameErrors, ThrowOnError> {
     return (options?.client ?? this.client).get<UndefinedPropertyUserWithUndefinedNicknameResponses, UndefinedPropertyUserWithUndefinedNicknameErrors, ThrowOnError>({ url: '/undefinedProperty.userWithUndefinedNickname', ...options });
@@ -345,6 +452,11 @@ export class UndefinedProperty extends HeyApiClient {
         ...options.headers
       }
     });
+  }
+
+  private _anyAndUnknown?: AnyAndUnknown;
+  get anyAndUnknown(): AnyAndUnknown {
+    return this._anyAndUnknown ??= new AnyAndUnknown({ client: this.client });
   }
 }
 

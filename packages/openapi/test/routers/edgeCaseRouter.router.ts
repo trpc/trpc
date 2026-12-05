@@ -112,6 +112,30 @@ type Plain = { id: string };
 type BrandedId = string & { __brand: Array<string | undefined> };
 type BrandedShared = { id: BrandedId };
 
+// `any` and `unknown` accept `undefined`, which JSON drops from an object.
+type AnyAndUnknown = {
+  id: string;
+  anything: any;
+  something: unknown;
+};
+type AnyShared = { id: string; anything: any };
+type AnyWrapper = { shared: AnyShared };
+// Two aliases with the same shape, so one is reached output-first and the
+// other input-first.
+type AnyOutputFirst = { id: string; anything: any };
+type AnyInputFirst = { id: string; anything: any };
+// A property may be named like a JSON Schema keyword.
+type DollarRef = { id: string; $ref: string };
+
+// Mutual recursion where the outer type has an `any` property.
+type MutualInner = { back: MutualOuter };
+type MutualOuter = { inner: MutualInner; outerAny: any };
+
+// The relaxed type is reached only through refs, including a union alias.
+type AliasOuter = { maybe?: MaybeAliasInner; outerAny: any };
+type MaybeAliasInner = AliasInner | undefined;
+type AliasInner = { back: AliasOuter; again?: MaybeAliasInner };
+
 export const EdgeCaseRouter = t.router({
   // --- BigInt type ---
   bigint: t.procedure.query((): WithBigInt => ({
@@ -416,7 +440,93 @@ export const EdgeCaseRouter = t.router({
     brandedInput: t.procedure
       .input(z.custom<BrandedShared>())
       .mutation(() => 1),
+
+    anyAndUnknown: t.router({
+      // Control: output drops keys whose value is `undefined`.
+      output: t.procedure.query((): AnyAndUnknown => ({
+        id: '1',
+        anything: undefined,
+        something: undefined,
+      })),
+
+      // The same type as an input keeps every key required.
+      input: t.procedure
+        .input(z.custom<AnyAndUnknown>())
+        .mutation(({ input }) => input.id),
+
+      // The output is built first; the input still gets a strict component.
+      outputFirstOutput: t.procedure.query((): AnyOutputFirst => ({
+        id: '1',
+        anything: undefined,
+      })),
+
+      outputFirstInput: t.procedure
+        .input(z.custom<AnyOutputFirst>())
+        .mutation(({ input }) => input.id),
+
+      // The input is built first; the output still gets a relaxed component.
+      inputFirstInput: t.procedure
+        .input(z.custom<AnyInputFirst>())
+        .mutation(({ input }) => input.id),
+
+      inputFirstOutput: t.procedure.query((): AnyInputFirst => ({
+        id: '1',
+        anything: undefined,
+      })),
+
+      // The relaxed type is nested inside a wrapper, so the wrapper needs a
+      // component per direction too.
+      wrapperOutput: t.procedure.query((): AnyWrapper => ({
+        shared: { id: '1', anything: undefined },
+      })),
+
+      wrapperInput: t.procedure
+        .input(z.custom<AnyWrapper>())
+        .mutation(({ input }) => input.shared.id),
+
+      dollarRef: t.procedure.query((): DollarRef => ({
+        id: '1',
+        $ref: 'schema',
+      })),
+
+      dollarRefInput: t.procedure
+        .input(z.custom<DollarRef>())
+        .mutation(({ input }) => input.$ref),
+
+      // The output has a relaxed `outerAny`; the input must not reuse any
+      // component that reaches it through the cycle.
+      mutualOutput: t.procedure.query((): MutualOuter => ({}) as MutualOuter),
+      mutualInput: t.procedure
+        .input(z.custom<MutualInner>())
+        .mutation(({ input }) => input.back.outerAny),
+
+      // The same reachability, through a union alias and an optional field.
+      aliasOutput: t.procedure.query((): AliasOuter => ({}) as AliasOuter),
+      aliasInput: t.procedure
+        .input(z.custom<MaybeAliasInner>())
+        .mutation(({ input }) => input?.back.outerAny),
+    }),
   }),
+});
+
+// Two routers with the same procedures in opposite key order. Tests generate
+// each on its own to check that the document does not depend on that order.
+export const AnyOrderOutFirst = t.router({
+  getWrapper: t.procedure.query((): AnyWrapper => ({
+    shared: { id: '1', anything: undefined },
+  })),
+  setShared: t.procedure
+    .input(z.custom<AnyShared>())
+    .mutation(({ input }) => input.id),
+});
+
+export const AnyOrderInFirst = t.router({
+  setShared: t.procedure
+    .input(z.custom<AnyShared>())
+    .mutation(({ input }) => input.id),
+  getWrapper: t.procedure.query((): AnyWrapper => ({
+    shared: { id: '1', anything: undefined },
+  })),
 });
 
 export type EdgeCaseRouter = typeof EdgeCaseRouter;
