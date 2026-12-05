@@ -834,7 +834,8 @@ function schemasMayOverlap(
   const resolvedLeft = resolveBareRef(a, ctx.schemas);
   const resolvedRight = resolveBareRef(b, ctx.schemas);
   if (resolvedLeft.type === 'array' && resolvedRight.type === 'array') {
-    // An empty array satisfies both branches, so array pairs always overlap.
+    // Array pairs stay permissive: an empty array usually satisfies both, and
+    // anyOf is the safe direction.
     return true;
   }
   const left = normalizeObjectSchema(resolvedLeft, ctx);
