@@ -592,6 +592,9 @@ export async function resolveResponse<TRouter extends AnyRouter>(
               }
             : { result: { data: result.data } };
 
+          // serialize first: if it throws, the error response must not get
+          // the headers `responseMeta` returned for this result
+          const body = JSON.stringify(transformTRPCResponse(config, res));
           const headResponse = initResponse({
             ctx: ctxManager.valueOrUndefined(),
             info,
@@ -600,13 +603,10 @@ export async function resolveResponse<TRouter extends AnyRouter>(
             headers,
             untransformedJSON: [res],
           });
-          return new Response(
-            JSON.stringify(transformTRPCResponse(config, res)),
-            {
-              status: headResponse.status,
-              headers,
-            },
-          );
+          return new Response(body, {
+            status: headResponse.status,
+            headers,
+          });
         }
         case 'subscription': {
           // httpSubscriptionLink
@@ -915,6 +915,10 @@ export async function resolveResponse<TRouter extends AnyRouter>(
 
     const errors = results.map(([error]) => error);
 
+    // serialize first, as in the single-call response above
+    const body = JSON.stringify(
+      transformTRPCResponse(config, resultAsRPCResponse),
+    );
     const headResponse = initResponse({
       ctx: ctxManager.valueOrUndefined(),
       info,
@@ -924,13 +928,10 @@ export async function resolveResponse<TRouter extends AnyRouter>(
       headers,
     });
 
-    return new Response(
-      JSON.stringify(transformTRPCResponse(config, resultAsRPCResponse)),
-      {
-        status: headResponse.status,
-        headers,
-      },
-    );
+    return new Response(body, {
+      status: headResponse.status,
+      headers,
+    });
   } catch (cause) {
     const [_infoError, info] = infoTuple;
     const ctx = ctxManager.valueOrUndefined();
