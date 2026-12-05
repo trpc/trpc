@@ -49,7 +49,7 @@ export type TrpcRequestInfoProcedureCall = {
 
 export type AbortSignal = {
   aborted: boolean;
-  reason: unknown;
+  reason?: unknown;
 };
 
 export type Url = {

@@ -3317,6 +3317,616 @@
           }
         }
       }
+    },
+    "/undefinedProperty.anyAndUnknown.output": {
+      "get": {
+        "operationId": "undefinedProperty.anyAndUnknown.output",
+        "tags": [
+          "undefinedProperty"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/AnyAndUnknown"
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/undefinedProperty.anyAndUnknown.input": {
+      "post": {
+        "operationId": "undefinedProperty.anyAndUnknown.input",
+        "tags": [
+          "undefinedProperty"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnyAndUnknownInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/undefinedProperty.anyAndUnknown.outputFirstOutput": {
+      "get": {
+        "operationId": "undefinedProperty.anyAndUnknown.outputFirstOutput",
+        "tags": [
+          "undefinedProperty"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/AnyOutputFirst"
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/undefinedProperty.anyAndUnknown.outputFirstInput": {
+      "post": {
+        "operationId": "undefinedProperty.anyAndUnknown.outputFirstInput",
+        "tags": [
+          "undefinedProperty"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnyOutputFirstInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/undefinedProperty.anyAndUnknown.inputFirstInput": {
+      "post": {
+        "operationId": "undefinedProperty.anyAndUnknown.inputFirstInput",
+        "tags": [
+          "undefinedProperty"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnyInputFirstInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/undefinedProperty.anyAndUnknown.inputFirstOutput": {
+      "get": {
+        "operationId": "undefinedProperty.anyAndUnknown.inputFirstOutput",
+        "tags": [
+          "undefinedProperty"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/AnyInputFirst"
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/undefinedProperty.anyAndUnknown.wrapperOutput": {
+      "get": {
+        "operationId": "undefinedProperty.anyAndUnknown.wrapperOutput",
+        "tags": [
+          "undefinedProperty"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/AnyWrapper"
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/undefinedProperty.anyAndUnknown.wrapperInput": {
+      "post": {
+        "operationId": "undefinedProperty.anyAndUnknown.wrapperInput",
+        "tags": [
+          "undefinedProperty"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnyWrapperInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/undefinedProperty.anyAndUnknown.dollarRef": {
+      "get": {
+        "operationId": "undefinedProperty.anyAndUnknown.dollarRef",
+        "tags": [
+          "undefinedProperty"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/DollarRef"
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/undefinedProperty.anyAndUnknown.dollarRefInput": {
+      "post": {
+        "operationId": "undefinedProperty.anyAndUnknown.dollarRefInput",
+        "tags": [
+          "undefinedProperty"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DollarRef"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/undefinedProperty.anyAndUnknown.mutualOutput": {
+      "get": {
+        "operationId": "undefinedProperty.anyAndUnknown.mutualOutput",
+        "tags": [
+          "undefinedProperty"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/MutualOuter"
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/undefinedProperty.anyAndUnknown.mutualInput": {
+      "post": {
+        "operationId": "undefinedProperty.anyAndUnknown.mutualInput",
+        "tags": [
+          "undefinedProperty"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/OptionalInputAnyInput"
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MutualInnerInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/undefinedProperty.anyAndUnknown.aliasOutput": {
+      "get": {
+        "operationId": "undefinedProperty.anyAndUnknown.aliasOutput",
+        "tags": [
+          "undefinedProperty"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/AliasOuter"
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/undefinedProperty.anyAndUnknown.aliasInput": {
+      "post": {
+        "operationId": "undefinedProperty.anyAndUnknown.aliasInput",
+        "tags": [
+          "undefinedProperty"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/OptionalInputAnyInput"
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MaybeAliasInnerInput"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3580,6 +4190,295 @@
           "id"
         ],
         "additionalProperties": false
+      },
+      "AnyAndUnknown": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "anything": {
+            "$ref": "#/components/schemas/OptionalInputAnyInput"
+          },
+          "something": {
+            "$ref": "#/components/schemas/OptionalInputUnknownInput"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "AnyAndUnknownInput": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "anything": {
+            "$ref": "#/components/schemas/OptionalInputAnyInput"
+          },
+          "something": {
+            "$ref": "#/components/schemas/OptionalInputUnknownInput"
+          }
+        },
+        "required": [
+          "id",
+          "anything",
+          "something"
+        ],
+        "additionalProperties": false
+      },
+      "AnyOutputFirst": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "anything": {
+            "$ref": "#/components/schemas/OptionalInputAnyInput"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "AnyOutputFirstInput": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "anything": {
+            "$ref": "#/components/schemas/OptionalInputAnyInput"
+          }
+        },
+        "required": [
+          "id",
+          "anything"
+        ],
+        "additionalProperties": false
+      },
+      "AnyInputFirstInput": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "anything": {
+            "$ref": "#/components/schemas/OptionalInputAnyInput"
+          }
+        },
+        "required": [
+          "id",
+          "anything"
+        ],
+        "additionalProperties": false
+      },
+      "AnyInputFirst": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "anything": {
+            "$ref": "#/components/schemas/OptionalInputAnyInput"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "AnyWrapper": {
+        "type": "object",
+        "properties": {
+          "shared": {
+            "$ref": "#/components/schemas/AnyShared"
+          }
+        },
+        "required": [
+          "shared"
+        ],
+        "additionalProperties": false
+      },
+      "AnyShared": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "anything": {
+            "$ref": "#/components/schemas/OptionalInputAnyInput"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "AnyWrapperInput": {
+        "type": "object",
+        "properties": {
+          "shared": {
+            "$ref": "#/components/schemas/AnySharedInput"
+          }
+        },
+        "required": [
+          "shared"
+        ],
+        "additionalProperties": false
+      },
+      "AnySharedInput": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "anything": {
+            "$ref": "#/components/schemas/OptionalInputAnyInput"
+          }
+        },
+        "required": [
+          "id",
+          "anything"
+        ],
+        "additionalProperties": false
+      },
+      "DollarRef": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "$ref": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "$ref"
+        ],
+        "additionalProperties": false
+      },
+      "MutualOuter": {
+        "type": "object",
+        "properties": {
+          "inner": {
+            "$ref": "#/components/schemas/MutualInner"
+          },
+          "outerAny": {
+            "$ref": "#/components/schemas/OptionalInputAnyInput"
+          }
+        },
+        "required": [
+          "inner"
+        ],
+        "additionalProperties": false
+      },
+      "MutualInner": {
+        "type": "object",
+        "properties": {
+          "back": {
+            "$ref": "#/components/schemas/MutualOuter"
+          }
+        },
+        "required": [
+          "back"
+        ],
+        "additionalProperties": false
+      },
+      "MutualInnerInput": {
+        "type": "object",
+        "properties": {
+          "back": {
+            "$ref": "#/components/schemas/MutualOuterInput"
+          }
+        },
+        "required": [
+          "back"
+        ],
+        "additionalProperties": false
+      },
+      "MutualOuterInput": {
+        "type": "object",
+        "properties": {
+          "inner": {
+            "$ref": "#/components/schemas/MutualInnerInput"
+          },
+          "outerAny": {
+            "$ref": "#/components/schemas/OptionalInputAnyInput"
+          }
+        },
+        "required": [
+          "inner",
+          "outerAny"
+        ],
+        "additionalProperties": false
+      },
+      "AliasOuter": {
+        "type": "object",
+        "properties": {
+          "maybe": {
+            "$ref": "#/components/schemas/MaybeAliasInner"
+          },
+          "outerAny": {
+            "$ref": "#/components/schemas/OptionalInputAnyInput"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AliasInner": {
+        "type": "object",
+        "properties": {
+          "back": {
+            "$ref": "#/components/schemas/AliasOuter"
+          },
+          "again": {
+            "$ref": "#/components/schemas/MaybeAliasInner"
+          }
+        },
+        "required": [
+          "back"
+        ],
+        "additionalProperties": false
+      },
+      "MaybeAliasInner": {
+        "$ref": "#/components/schemas/AliasInner"
+      },
+      "AliasInnerInput": {
+        "type": "object",
+        "properties": {
+          "back": {
+            "$ref": "#/components/schemas/AliasOuterInput"
+          },
+          "again": {
+            "$ref": "#/components/schemas/MaybeAliasInnerInput"
+          }
+        },
+        "required": [
+          "back"
+        ],
+        "additionalProperties": false
+      },
+      "AliasOuterInput": {
+        "type": "object",
+        "properties": {
+          "maybe": {
+            "$ref": "#/components/schemas/MaybeAliasInnerInput"
+          },
+          "outerAny": {
+            "$ref": "#/components/schemas/OptionalInputAnyInput"
+          }
+        },
+        "required": [
+          "outerAny"
+        ],
+        "additionalProperties": false
+      },
+      "MaybeAliasInnerInput": {
+        "$ref": "#/components/schemas/AliasInnerInput"
       },
       "DefaultErrorShape": {
         "type": "object",

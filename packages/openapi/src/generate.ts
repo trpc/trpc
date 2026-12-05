@@ -211,7 +211,9 @@ function createInputTypeToRef(shared: TypeToRef, checker: Checker): TypeToRef {
   const refsFor = (type: Type): TypeToRef => {
     let isDirectional = directional.get(type);
     if (isDirectional === undefined) {
-      isDirectional = reachesUndefinedElement(type, checker, new Set());
+      isDirectional =
+        reachesUndefinedElement(type, checker, new Set()) ||
+        reachesUnknownLikeProperty(type, checker);
       directional.set(type, isDirectional);
     }
     return isDirectional ? own : shared;
@@ -257,6 +259,59 @@ function reachesUndefinedElement(
     (stringIndexType !== undefined && reaches(stringIndexType)) ||
     type.getProperties().some((prop) => reaches(checker.getTypeOfSymbol(prop)))
   );
+}
+
+/**
+ * Whether `type` reaches a property that an output schema leaves out of
+ * `required` because its type is `any`/`unknown`. Inputs must keep such a
+ * property required, so the type needs a component per direction.
+ */
+function reachesUnknownLikeProperty(type: Type, checker: Checker): boolean {
+  return walkUnknownLikeProperty(type, checker, new Set());
+}
+
+function walkUnknownLikeProperty(
+  type: Type,
+  checker: Checker,
+  seen: Set<Type>,
+): boolean {
+  if (seen.has(type) || isFunctionType(type)) {
+    return false;
+  }
+  seen.add(type);
+  const unbranded = unwrapBrand(type);
+  if (unbranded !== type) {
+    const result = walkUnknownLikeProperty(unbranded, checker, seen);
+    seen.delete(type);
+    return result;
+  }
+  const reaches = (member: Type) =>
+    walkUnknownLikeProperty(member, checker, seen);
+  let result = false;
+  if (type.isUnionType() || type.isIntersectionType()) {
+    result = type.getTypes().some(reaches);
+  } else if (checker.isArrayType(type) || checker.isTupleType(type)) {
+    result = checker.getTypeArguments(type as TypeReference).some(reaches);
+  } else if (type.getSymbol()?.name === 'Promise') {
+    result = checker.getTypeArguments(type as TypeReference).some(reaches);
+  } else if (isObjectType(type)) {
+    const stringIndexType = type.getStringIndexType();
+    result =
+      (stringIndexType !== undefined && reaches(stringIndexType)) ||
+      type.getProperties().some((prop) => {
+        const propType = checker.getTypeOfSymbol(prop);
+        const mustRemainRequired =
+          !isOptionalSymbol(prop) &&
+          !includesUndefined(propType) &&
+          !hasFunctionMember(propType);
+        return (
+          (mustRemainRequired && isUnknownLikeType(propType)) ||
+          reaches(propType)
+        );
+      });
+  }
+  seen.delete(type);
+  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -337,6 +392,27 @@ function ensureUniqueName(
     i++;
   }
   return `${name}${i}`;
+}
+
+/**
+ * Register `type` under `baseName`. An input that needs its own component for
+ * an `any`/`unknown` property gets an `Input` suffix, so the name does not
+ * depend on whether an output registered the type first.
+ */
+function registerSchemaName(
+  type: Type,
+  baseName: string,
+  ctx: SchemaCtx,
+): string {
+  const needsInputSuffix =
+    ctx.direction === 'input' && reachesUnknownLikeProperty(type, ctx.checker);
+  const name = ensureUniqueName(
+    needsInputSuffix ? `${baseName}Input` : baseName,
+    ctx.schemas,
+  );
+  ctx.typeToRef.set(type, name);
+  ctx.schemas[name] = {};
+  return name;
 }
 
 function schemaRef(name: string): SchemaObject {
@@ -428,13 +504,10 @@ function typeToJsonSchema(type: Type, ctx: SchemaCtx, depth = 0): SchemaObject {
  * Register it as a named schema and return a $ref.
  */
 function handleCyclicRef(type: Type, ctx: SchemaCtx): SchemaObject {
-  let refName = ctx.typeToRef.get(type);
-  if (!refName) {
-    const name = getTypeName(type) ?? 'RecursiveType';
-    refName = ensureUniqueName(name, ctx.schemas);
-    ctx.typeToRef.set(type, refName);
-    ctx.schemas[refName] = {}; // placeholder — filled by the outer call
-  }
+  // Placeholder — filled by the outer call.
+  const refName =
+    ctx.typeToRef.get(type) ??
+    registerSchemaName(type, getTypeName(type) ?? 'RecursiveType', ctx);
   return schemaRef(refName);
 }
 
@@ -981,9 +1054,7 @@ function convertPlainObject(
   const isNamedUnregisteredType =
     tsName !== null && typeProps.length > 0 && !ctx.typeToRef.has(type);
   if (isNamedUnregisteredType) {
-    autoRegName = ensureUniqueName(tsName, ctx.schemas);
-    ctx.typeToRef.set(type, autoRegName);
-    ctx.schemas[autoRegName] = {}; // placeholder for circular ref guard
+    autoRegName = registerSchemaName(type, tsName, ctx);
   }
 
   ctx.visited.add(type);
@@ -1013,7 +1084,11 @@ function convertPlainObject(
       !includesUndefined(propType) &&
       !hasFunctionMember(propType)
     ) {
-      required.push(prop.name);
+      // JSON drops a key whose value is `undefined`, which `any`/`unknown`
+      // accept. Inputs still validate the key, so only outputs omit it.
+      if (!(ctx.direction === 'output' && isUnknownLikeType(propType))) {
+        required.push(prop.name);
+      }
     }
   }
 
@@ -1353,12 +1428,11 @@ function extractProcedure(def: ProcedureDef, ctx: WalkCtx): void {
         return;
       }
 
-      const refName = ensureUniqueName(
+      registerSchemaName(
+        type,
         getProcedureInputTypeName(type, def.path),
-        schemaCtx.schemas,
+        inputCtx,
       );
-      inputCtx.typeToRef.set(type, refName);
-      inputCtx.schemas[refName] = {};
     };
 
     if (resolvedInputType !== inputType) {
