@@ -327,9 +327,16 @@ export interface CreateTRPCReactOptions<_TRouter extends AnyRouter> {
   /**
    * Pass React Query's `AbortSignal` through to the procedure call.
    *
-   * When true, the request aborts if the component unmounts, if the query key
-   * changes, or if `queryClient.cancelQueries()` or `utils.<route>.cancel()`
-   * runs. The cancelled result is not cached.
+   * Unmount and a query-key change abort the request only when no other
+   * observer is still using that query. `queryClient.cancelQueries()` and
+   * `utils.<route>.cancel()` abort it even if observers remain.
+   *
+   * The in-flight result is not stored. `cancelQueries()` reverts to the
+   * previous data. `cancelQueries({ revert: false })` keeps data already
+   * written, including partial data from a stream.
+   *
+   * With `httpBatchLink`, cancelling one query does not abort the HTTP
+   * request while another call in that batch is still active.
    *
    * @default false
    * @see https://tanstack.com/query/v5/docs/framework/react/guides/query-cancellation
