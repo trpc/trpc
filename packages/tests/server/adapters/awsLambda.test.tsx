@@ -607,20 +607,20 @@ const v2Handler = trpcLambda.awsLambdaRequestHandler({
   }),
 });
 
-test('test v2 finds the procedure when the route is not proxied', async () => {
+test('test v2 keeps the whole path of a route without parameters', async () => {
   const { body, statusCode } = await v2Handler(
     mockAPIGatewayProxyEventV2({
-      headers: { 'Content-Type': 'application/json', 'X-USER': 'Lilja' },
+      headers: { 'Content-Type': 'application/json' },
       method: 'GET',
-      routeKey: 'GET /trpc/hello',
-      path: 'trpc/hello',
+      routeKey: 'GET /hello/darkness/my/old/friend',
+      path: 'hello/darkness/my/old/friend',
       queryStringParameters: {},
     }),
     mockAPIGatewayContext(),
   );
   expect(statusCode).toBe(200);
   expect(JSON.parse(body ?? '')).toEqual({
-    result: { data: { text: 'hello Lilja' } },
+    result: { data: { text: "I've come to talk with you again" } },
   });
 });
 
