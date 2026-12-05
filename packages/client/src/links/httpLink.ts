@@ -25,6 +25,7 @@ import {
   type AugmentedOperationContext,
   type TRPCLink,
 } from './types';
+import type { inferLinkTransformer } from './types';
 
 /**
  * The options of `httpLink`.
@@ -81,12 +82,24 @@ const universalRequester: Requester = (opts) => {
  * send `FormData` and binary inputs.
  * @see https://trpc.io/docs/client/links/httpLink
  */
-export function httpLink<TRouter extends AnyRouter = AnyRouter>(
-  opts: HTTPLinkOptions<TRouter['_def']['_config']['$types']>,
+export function httpLink<
+  TRouter extends AnyRouter = AnyRouter,
+  // captured so an inline link can declare whether it has one
+  TTransformer = unknown,
+>(
+  opts: HTTPLinkOptions<TRouter['_def']['_config']['$types']> & {
+    transformer?: TTransformer;
+  },
 ): TRPCLink<
   TRouter,
-  // its callbacks may read the fields added to `OperationContext`
-  { context: AugmentedOperationContext }
+  {
+    // its callbacks may read the fields added to `OperationContext`
+    context: AugmentedOperationContext;
+    transformer: inferLinkTransformer<
+      TRouter['_def']['_config']['$types'],
+      TTransformer
+    >;
+  }
 > {
   const resolvedOpts = resolveHTTPLinkOptions(opts);
   return () => {

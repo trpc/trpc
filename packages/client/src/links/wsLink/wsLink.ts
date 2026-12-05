@@ -7,6 +7,7 @@ import type {
 import type { TransformerOptions } from '../../unstable-internals';
 import { getTransformer } from '../../unstable-internals';
 import type { TRPCLink } from '../types';
+import type { inferLinkTransformer } from '../types';
 import type {
   Encoder,
   TRPCWebSocketClient,
@@ -32,9 +33,19 @@ export type WebSocketLinkOptions<TRouter extends AnyRouter> = {
  *
  * @see https://trpc.io/docs/client/links/wsLink
  */
-export function wsLink<TRouter extends AnyRouter>(
-  opts: WebSocketLinkOptions<TRouter>,
-): TRPCLink<TRouter, { context: {} }> {
+export function wsLink<
+  TRouter extends AnyRouter,
+  // captured so an inline link can declare whether it has one
+  TTransformer = unknown,
+>(
+  opts: WebSocketLinkOptions<TRouter> & { transformer?: TTransformer },
+): TRPCLink<
+  TRouter,
+  {
+    context: {};
+    transformer: inferLinkTransformer<inferClientTypes<TRouter>, TTransformer>;
+  }
+> {
   const { client } = opts;
   const transformer = getTransformer(opts.transformer);
   return () => {

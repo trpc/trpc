@@ -86,7 +86,11 @@ export type LocalLinkOptions<TRouter extends AnyRouter> = {
  */
 export function localLink<TRouter extends AnyRouter>(
   opts: LocalLinkOptions<TRouter>,
-): TRPCLink<TRouter, { context: {} }> {
+): TRPCLink<
+  TRouter,
+  // the router's, as the options are checked against it
+  { context: {}; transformer: inferClientTypes<TRouter>['transformer'] }
+> {
   const transformer = getTransformer(opts.transformer);
 
   const transformChunk = (chunk: unknown) => {

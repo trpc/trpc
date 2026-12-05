@@ -1,5 +1,10 @@
 import { initTRPC, TRPCError } from '@trpc/server';
 import { observable } from '@trpc/server/observable';
+import type {
+  DefaultErrorData,
+  DefaultErrorShape,
+  Maybe,
+} from '@trpc/server/unstable-core-do-not-import';
 import { z } from 'zod';
 import type { TRPCClient } from './createTRPCClient';
 import { createTRPCClient } from './createTRPCClient';
@@ -258,4 +263,26 @@ test('a context no link reads still fits where any context is taken', () => {
   // server-side proxy (`Record<string, unknown>`) against a client's
   expectTypeOf<NoLinkReadsContext>().toExtend<Record<string, unknown>>();
   expectTypeOf<Record<string, unknown>>().toExtend<NoLinkReadsContext>();
+});
+
+test('a link typed with the router types its callbacks', () => {
+  // inside `links`, a link can't get the router from `router`, so the
+  // docs pass it as a type argument
+  createTRPCClient({
+    router: routerType<AppRouter>(),
+    links: [
+      retryLink<AppRouter>({
+        retry: (opts) => {
+          expectTypeOf(opts.error.data).toEqualTypeOf<
+            Maybe<DefaultErrorData>
+          >();
+          expectTypeOf(opts.error.shape).toEqualTypeOf<
+            Maybe<DefaultErrorShape>
+          >();
+          return false;
+        },
+      }),
+      endLink,
+    ],
+  });
 });

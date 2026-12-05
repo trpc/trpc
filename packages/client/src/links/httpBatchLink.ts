@@ -16,7 +16,12 @@ import {
   jsonHttpRequester,
   resolveHTTPLinkOptions,
 } from './internals/httpUtils';
-import type { AugmentedOperationContext, Operation, TRPCLink } from './types';
+import type {
+  AugmentedOperationContext,
+  inferLinkTransformer,
+  Operation,
+  TRPCLink,
+} from './types';
 
 /**
  * A terminating link that batches calls made in the same tick into one HTTP
@@ -24,12 +29,24 @@ import type { AugmentedOperationContext, Operation, TRPCLink } from './types';
  *
  * @see https://trpc.io/docs/client/links/httpBatchLink
  */
-export function httpBatchLink<TRouter extends AnyRouter>(
-  opts: HTTPBatchLinkOptions<TRouter['_def']['_config']['$types']>,
+export function httpBatchLink<
+  TRouter extends AnyRouter,
+  // captured so an inline link can declare whether it has one
+  TTransformer = unknown,
+>(
+  opts: HTTPBatchLinkOptions<TRouter['_def']['_config']['$types']> & {
+    transformer?: TTransformer;
+  },
 ): TRPCLink<
   TRouter,
-  // its callbacks may read the fields added to `OperationContext`
-  { context: AugmentedOperationContext }
+  {
+    // its callbacks may read the fields added to `OperationContext`
+    context: AugmentedOperationContext;
+    transformer: inferLinkTransformer<
+      TRouter['_def']['_config']['$types'],
+      TTransformer
+    >;
+  }
 > {
   const resolvedOpts = resolveHTTPLinkOptions(opts);
   const maxURLLength = opts.maxURLLength ?? Infinity;
