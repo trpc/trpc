@@ -61,12 +61,20 @@ function getHeadersAndCookiesFromResponse(response: Response) {
   return { headers, cookies };
 }
 
+/**
+ * Without a greedy `{proxy+}` parameter, the procedure path is the last
+ * segment of the request path, as in `/trpc/{procedure}` or `/trpc/hello`.
+ */
+function getLastPathSegment(path: string) {
+  return dropTrailingSlash(path).split('/').pop() ?? '';
+}
+
 const v1Processor: Processor<APIGatewayProxyEvent> = {
   // same as getPath above
   getTRPCPath: (event) => {
     if (!event.pathParameters) {
       // Then this event was not triggered by a resource denoted with {proxy+}
-      return dropTrailingSlash(event.path).split('/').pop() ?? '';
+      return getLastPathSegment(event.path);
     }
     const matches = event.resource.matchAll(/\{(.*?)\}/g);
     for (const match of matches) {
@@ -76,7 +84,7 @@ const v1Processor: Processor<APIGatewayProxyEvent> = {
         return event.pathParameters[group.replace('+', '')] ?? '';
       }
     }
-    return event.path.slice(1);
+    return getLastPathSegment(event.path);
   },
   url(event) {
     const hostname: string =
@@ -163,6 +171,9 @@ const v2Processor: Processor<APIGatewayProxyEventV2> = {
       if (group.includes('+') && event.pathParameters) {
         return event.pathParameters[group.replace('+', '')] ?? '';
       }
+    }
+    if (event.routeKey !== '$default') {
+      return getLastPathSegment(event.rawPath);
     }
     return event.rawPath.slice(1);
   },
