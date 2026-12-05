@@ -3275,6 +3275,1011 @@
           }
         }
       }
+    },
+    "/indexSignature.byId": {
+      "get": {
+        "operationId": "indexSignature.byId",
+        "tags": [
+          "indexSignature"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*))$": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/indexSignature.byPrefix": {
+      "get": {
+        "operationId": "indexSignature.byPrefix",
+        "tags": [
+          "indexSignature"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(?:user_(?:[\\s\\S]*))$": {
+                              "type": "number"
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/indexSignature.withName": {
+      "get": {
+        "operationId": "indexSignature.withName",
+        "tags": [
+          "indexSignature"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "name"
+                          ],
+                          "patternProperties": {
+                            "^(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*))$": {
+                              "type": "boolean"
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/indexSignature.numberOrPrefixed": {
+      "get": {
+        "operationId": "indexSignature.numberOrPrefixed",
+        "tags": [
+          "indexSignature"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*))$": {
+                              "type": "string"
+                            },
+                            "^(?:user_(?:[\\s\\S]*))$": {
+                              "type": "number"
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/indexSignature.byVersion": {
+      "get": {
+        "operationId": "indexSignature.byVersion",
+        "tags": [
+          "indexSignature"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(?:v1\\.(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*)))$": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/indexSignature.byUpperKey": {
+      "get": {
+        "operationId": "indexSignature.byUpperKey",
+        "tags": [
+          "indexSignature"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "number"
+                          }
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/indexSignature.idsThenName": {
+      "get": {
+        "operationId": "indexSignature.idsThenName",
+        "tags": [
+          "indexSignature"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "name"
+                          ],
+                          "patternProperties": {
+                            "^(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*))$": {
+                              "type": "boolean"
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/indexSignature.stringThenNumberIndex": {
+      "get": {
+        "operationId": "indexSignature.stringThenNumberIndex",
+        "tags": [
+          "indexSignature"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*))$": {
+                              "type": "boolean"
+                            }
+                          },
+                          "additionalProperties": {
+                            "type": [
+                              "string",
+                              "boolean"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/indexSignature.numberThenStringIndex": {
+      "get": {
+        "operationId": "indexSignature.numberThenStringIndex",
+        "tags": [
+          "indexSignature"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*))$": {
+                              "type": "boolean"
+                            }
+                          },
+                          "additionalProperties": {
+                            "type": [
+                              "string",
+                              "boolean"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/indexSignature.unknownRecordThenNumber": {
+      "get": {
+        "operationId": "indexSignature.unknownRecordThenNumber",
+        "tags": [
+          "indexSignature"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*))$": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": {
+                            "$ref": "#/components/schemas/OptionalInputUnknownInput"
+                          }
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/indexSignature.numberThenUnknownRecord": {
+      "get": {
+        "operationId": "indexSignature.numberThenUnknownRecord",
+        "tags": [
+          "indexSignature"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*))$": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": {
+                            "$ref": "#/components/schemas/OptionalInputUnknownInput"
+                          }
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/indexSignature.upperKeyThenNumber": {
+      "get": {
+        "operationId": "indexSignature.upperKeyThenNumber",
+        "tags": [
+          "indexSignature"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*))$": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": {
+                            "type": "number"
+                          }
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/indexSignature.numberThenUpperKey": {
+      "get": {
+        "operationId": "indexSignature.numberThenUpperKey",
+        "tags": [
+          "indexSignature"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*))$": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": {
+                            "type": "number"
+                          }
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/indexSignature.idsAndNamedRef": {
+      "get": {
+        "operationId": "indexSignature.idsAndNamedRef",
+        "tags": [
+          "indexSignature"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "allOf": [
+                            {
+                              "type": "object",
+                              "patternProperties": {
+                                "^(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*))$": {
+                                  "type": "boolean"
+                                }
+                              }
+                            },
+                            {
+                              "$ref": "#/components/schemas/IndexSignatureNamed"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/indexSignature.namedRefAndIds": {
+      "get": {
+        "operationId": "indexSignature.namedRefAndIds",
+        "tags": [
+          "indexSignature"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "allOf": [
+                            {
+                              "$ref": "#/components/schemas/IndexSignatureNamed"
+                            },
+                            {
+                              "type": "object",
+                              "patternProperties": {
+                                "^(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*))$": {
+                                  "type": "boolean"
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/indexSignature.zeroPaddedName": {
+      "get": {
+        "operationId": "indexSignature.zeroPaddedName",
+        "tags": [
+          "indexSignature"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "01": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "01"
+                          ],
+                          "patternProperties": {
+                            "^(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*))$": {
+                              "type": "boolean"
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/indexSignature.twoNumberRecords": {
+      "get": {
+        "operationId": "indexSignature.twoNumberRecords",
+        "tags": [
+          "indexSignature"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*))$": {
+                              "type": "object",
+                              "properties": {
+                                "a": {
+                                  "type": "string"
+                                },
+                                "b": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "a",
+                                "b"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/indexSignature.byKey": {
+      "get": {
+        "operationId": "indexSignature.byKey",
+        "tags": [
+          "indexSignature"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/indexSignature.nestedRecordInput": {
+      "post": {
+        "operationId": "indexSignature.nestedRecordInput",
+        "tags": [
+          "indexSignature"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*))$": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "scores": {
+                    "type": "object",
+                    "patternProperties": {
+                      "^(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*))$": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "scores"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/indexSignature.topLevelRecordInput": {
+      "post": {
+        "operationId": "indexSignature.topLevelRecordInput",
+        "tags": [
+          "indexSignature"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*))$": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "patternProperties": {
+                  "^(?:NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*))$": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3536,6 +4541,18 @@
         },
         "required": [
           "id"
+        ],
+        "additionalProperties": false
+      },
+      "IndexSignatureNamed": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
         ],
         "additionalProperties": false
       },

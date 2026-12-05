@@ -112,6 +112,18 @@ type Plain = { id: string };
 type BrandedId = string & { __brand: Array<string | undefined> };
 type BrandedShared = { id: BrandedId };
 
+// JSON object keys are strings, so `{ "1": "one" }` is how a
+// `Record<number, string>` goes over the wire.
+interface NumberOrPrefixed {
+  [id: number]: string;
+  [key: `user_${string}`]: number;
+}
+
+// A named interface becomes a $ref, so intersecting it gives an `allOf`.
+interface IndexSignatureNamed {
+  name: string;
+}
+
 export const EdgeCaseRouter = t.router({
   // --- BigInt type ---
   bigint: t.procedure.query((): WithBigInt => ({
@@ -416,6 +428,114 @@ export const EdgeCaseRouter = t.router({
     brandedInput: t.procedure
       .input(z.custom<BrandedShared>())
       .mutation(() => 1),
+  }),
+
+  indexSignature: t.router({
+    byId: t.procedure.query((): Record<number, string> => ({ 1: 'one' })),
+
+    byPrefix: t.procedure.query((): Record<`user_${string}`, number> => ({
+      user_1: 1,
+    })),
+
+    withName: t.procedure.query(
+      (): { name: string; [id: number]: boolean } => ({ name: 'a', 1: true }),
+    ),
+
+    numberOrPrefixed: t.procedure.query((): NumberOrPrefixed => ({
+      1: 'one',
+      user_a: 1,
+    })),
+
+    // The `.` is escaped in the key pattern, and `${number}` matches numbers.
+    byVersion: t.procedure.query((): Record<`v1.${number}`, string> => ({
+      'v1.2': 'b',
+    })),
+
+    // No regex for `Uppercase<string>`, so any key may hold its value type.
+    byUpperKey: t.procedure.query((): Record<Uppercase<string>, number> => ({
+      A: 1,
+    })),
+
+    // The named member closes the object, which must still allow number keys.
+    idsThenName: t.procedure.query(
+      (): Record<number, boolean> & { name: string } => ({
+        name: 'a',
+        1: true,
+      }),
+    ),
+
+    // A closed member must not replace the string index value type, in
+    // either order.
+    stringThenNumberIndex: t.procedure.query(
+      (): { [k: string]: string | boolean } & { [k: number]: boolean } => ({
+        a: 's',
+        1: true,
+      }),
+    ),
+    numberThenStringIndex: t.procedure.query(
+      (): { [k: number]: boolean } & { [k: string]: string | boolean } => ({
+        a: 's',
+        1: true,
+      }),
+    ),
+    unknownRecordThenNumber: t.procedure.query(
+      (): Record<string, unknown> & Record<number, string> => ({
+        a: 1,
+        1: 'x',
+      }),
+    ),
+    numberThenUnknownRecord: t.procedure.query(
+      (): Record<number, string> & Record<string, unknown> => ({
+        a: 1,
+        1: 'x',
+      }),
+    ),
+    upperKeyThenNumber: t.procedure.query(
+      (): Record<Uppercase<string>, number> & Record<number, string> => ({
+        A: 1,
+        1: 'x',
+      }),
+    ),
+    numberThenUpperKey: t.procedure.query(
+      (): Record<number, string> & Record<Uppercase<string>, number> => ({
+        A: 1,
+        1: 'x',
+      }),
+    ),
+
+    // In an `allOf`, the number record must not reject the $ref's `name`.
+    idsAndNamedRef: t.procedure.query(
+      (): Record<number, boolean> & IndexSignatureNamed => ({ name: 'a' }),
+    ),
+    namedRefAndIds: t.procedure.query(
+      (): IndexSignatureNamed & Record<number, boolean> => ({ name: 'a' }),
+    ),
+
+    // `01` is not a number name in TS, so the number signature skips it.
+    zeroPaddedName: t.procedure.query(
+      (): { '01': string; [id: number]: boolean } => ({
+        '01': 'label',
+        1: true,
+      }),
+    ),
+
+    // A number key must match both records' value types.
+    twoNumberRecords: t.procedure.query(
+      (): Record<number, { a: string }> & Record<number, { b: number }> => ({
+        1: { a: 'x', b: 1 },
+      }),
+    ),
+
+    // Control: a string index signature was already right on main.
+    byKey: t.procedure.query((): Record<string, string> => ({ a: 'b' })),
+
+    nestedRecordInput: t.procedure
+      .input(z.object({ scores: z.record(z.number(), z.string()) }))
+      .mutation(({ input }) => input.scores),
+
+    topLevelRecordInput: t.procedure
+      .input(z.record(z.number(), z.string()))
+      .mutation(({ input }) => input),
   }),
 });
 

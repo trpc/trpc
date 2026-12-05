@@ -768,14 +768,40 @@ function convertIntersectionType(
   if (schemas.length === 1 && onlySchema !== undefined) {
     return onlySchema;
   }
+  return intersectSchemas(schemas);
+}
 
-  // When all members are plain inline object schemas (no $ref), merge them
-  // into a single object instead of wrapping in allOf.
+/**
+ * The schema for a value that matches every one of `schemas`. When all members
+ * are plain inline object schemas (no $ref), merge them into a single object
+ * instead of wrapping in allOf.
+ */
+function intersectSchemas(schemas: SchemaObject[]): SchemaObject {
   if (schemas.every(isInlineObjectSchema)) {
     return mergeObjectSchemas(schemas);
   }
+  return toAllOf(schemas);
+}
 
-  return { allOf: schemas };
+/**
+ * `allOf` applies `additionalProperties` to each member on its own, so the
+ * `false` that closes an index-only member would reject the keys the other
+ * members declare. Drop it there; the key patterns still apply.
+ */
+function toAllOf(schemas: SchemaObject[]): SchemaObject {
+  return {
+    allOf: schemas.map((s) => {
+      if (
+        !s.patternProperties ||
+        s.properties ||
+        s.additionalProperties !== false
+      ) {
+        return s;
+      }
+      const { additionalProperties: _closed, ...open } = s;
+      return open;
+    }),
+  };
 }
 
 /** True when the schema is an inline `{ type: "object", ... }` (not a $ref). */
@@ -795,7 +821,7 @@ function mergeObjectSchemas(schemas: SchemaObject[]): SchemaObject {
       for (const prop of Object.keys(s.properties)) {
         if (seen.has(prop)) {
           // Conflicting property — fall back to allOf to preserve both definitions.
-          return { allOf: schemas };
+          return toAllOf(schemas);
         }
         seen.add(prop);
       }
@@ -804,16 +830,33 @@ function mergeObjectSchemas(schemas: SchemaObject[]): SchemaObject {
 
   const properties: Record<string, SchemaObject> = {};
   const required: string[] = [];
+  const patternProperties: Record<string, SchemaObject> = {};
   let additionalProperties: SchemaObject | boolean | undefined;
 
   for (const s of schemas) {
     if (s.properties) {
       Object.assign(properties, s.properties);
     }
+    // Two members with the same key pattern (`Record<number, A> &
+    // Record<number, B>`) give each such key both value types.
+    for (const [pattern, value] of Object.entries(s.patternProperties ?? {})) {
+      const existing = patternProperties[pattern];
+      patternProperties[pattern] =
+        existing === undefined ||
+        JSON.stringify(existing) === JSON.stringify(value)
+          ? value
+          : intersectSchemas([existing, value]);
+    }
     if (s.required) {
       required.push(...s.required);
     }
-    if (s.additionalProperties !== undefined) {
+    // A TS object type is never exact, so an intersection allows every extra
+    // key some member allows. `false` only closes its own member and must not
+    // replace another member's value schema, whatever the member order.
+    if (
+      s.additionalProperties !== undefined &&
+      (s.additionalProperties !== false || additionalProperties === undefined)
+    ) {
       additionalProperties = s.additionalProperties;
     }
   }
@@ -824,6 +867,9 @@ function mergeObjectSchemas(schemas: SchemaObject[]): SchemaObject {
   }
   if (required.length > 0) {
     result.required = required;
+  }
+  if (Object.keys(patternProperties).length > 0) {
+    result.patternProperties = patternProperties;
   }
   if (additionalProperties !== undefined) {
     result.additionalProperties = additionalProperties;
@@ -956,21 +1002,117 @@ function convertTupleType(
   };
 }
 
+/**
+ * Every key `String(n)` gives for a number, such as `1`, `-1.5`, `1e+21`,
+ * `Infinity` and `NaN`, and no other spelling: TS only applies a `number`
+ * index signature to a key that survives `String(+key)`, so `01` and `1.50`
+ * stay free for named properties. Unanchored, so a template literal can
+ * embed it.
+ */
+const NUMBER_KEY_PATTERN =
+  'NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*)';
+
+/**
+ * An unanchored regex for the keys of an index signature, or null when there
+ * is none, such as for `Uppercase<string>`.
+ *
+ * Known limit: inside a template literal TS accepts any string `+s` reads as
+ * a finite number, so ``Record<`${number}px`, T>`` also takes `.5px`, `1e5px`,
+ * `1E+5px`, `01px`, `0x10px`, `+1px` and ` 1px`, and `${bigint}` takes `0x10`. These patterns
+ * only match what `${n}` produces, as zod's do, and reject those keys.
+ */
+function getKeyPattern(keyType: Type): string | null {
+  if (hasFlag(keyType, TypeFlags.String)) {
+    return '[\\s\\S]*';
+  }
+  if (hasFlag(keyType, TypeFlags.Number)) {
+    return NUMBER_KEY_PATTERN;
+  }
+  if (hasFlag(keyType, TypeFlags.BigInt)) {
+    return '-?\\d+';
+  }
+  if (!keyType.isTemplateLiteralType()) {
+    return null;
+  }
+  // `texts` has one more entry than the types between them.
+  const spans = keyType.getTypes().map(getKeyPattern);
+  if (spans.includes(null)) {
+    return null;
+  }
+  return keyType.texts
+    .map((text, i) => {
+      const literal = text.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
+      const span = spans[i];
+      return span === undefined ? literal : `${literal}(?:${span})`;
+    })
+    .join('');
+}
+
+/**
+ * The keywords for the object's index signatures, or null without one. JSON
+ * keys are strings, so a `string` signature covers the others. Each `number`
+ * or template literal signature becomes its own `patternProperties` entry, so
+ * a key is checked against its own value type, and other keys are rejected.
+ * A key type with no regex keeps its value type in `additionalProperties`.
+ * Symbol keys are never serialised.
+ */
+function convertIndexSignatures(
+  type: Type,
+  ctx: SchemaCtx,
+  depth: number,
+): Pick<SchemaObject, 'patternProperties' | 'additionalProperties'> | null {
+  const stringIndexType = type.getStringIndexType();
+  const infos = type
+    .getIndexInfos()
+    .filter((info) => !hasFlag(info.keyType, TypeFlags.ESSymbolLike));
+  if (infos.length === 0) {
+    return null;
+  }
+
+  // Visiting `type` lets a recursive value (`{ [id: number]: Tree }`) become a
+  // $ref instead of recursing forever.
+  ctx.visited.add(type);
+  try {
+    if (stringIndexType) {
+      return {
+        additionalProperties: typeToJsonSchema(stringIndexType, ctx, depth + 1),
+      };
+    }
+    const patternProperties: Record<string, SchemaObject> = {};
+    const unmatched: SchemaObject[] = [];
+    for (const info of infos) {
+      const schema = typeToJsonSchema(info.valueType, ctx, depth + 1);
+      const pattern = getKeyPattern(info.keyType);
+      if (pattern === null) {
+        unmatched.push(schema);
+      } else {
+        patternProperties[`^(?:${pattern})$`] = schema;
+      }
+    }
+    const [onlyUnmatched] = unmatched;
+    const additionalProperties =
+      unmatched.length > 1 ? { anyOf: unmatched } : (onlyUnmatched ?? false);
+    return Object.keys(patternProperties).length > 0
+      ? { patternProperties, additionalProperties }
+      : { additionalProperties };
+  } finally {
+    ctx.visited.delete(type);
+  }
+}
+
 function convertPlainObject(
   type: Type,
   ctx: SchemaCtx,
   depth: number,
 ): SchemaObject {
   const { checker } = ctx;
-  const stringIndexType = type.getStringIndexType();
   const typeProps = type.getProperties();
 
   // Pure index-signature Record type (no named props)
-  if (typeProps.length === 0 && stringIndexType) {
-    return {
-      type: 'object',
-      additionalProperties: typeToJsonSchema(stringIndexType, ctx, depth + 1),
-    };
+  const indexSchemas =
+    typeProps.length === 0 ? convertIndexSignatures(type, ctx, depth) : null;
+  if (indexSchemas) {
+    return { type: 'object', ...indexSchemas };
   }
 
   // Auto-register types with a meaningful TS name BEFORE converting
@@ -1026,12 +1168,10 @@ function convertPlainObject(
   if (required.length > 0) {
     result.required = required;
   }
-  if (stringIndexType) {
-    result.additionalProperties = typeToJsonSchema(
-      stringIndexType,
-      ctx,
-      depth + 1,
-    );
+  const namedIndexSchemas =
+    typeProps.length > 0 ? convertIndexSignatures(type, ctx, depth) : null;
+  if (namedIndexSchemas) {
+    Object.assign(result, namedIndexSchemas);
   } else if (typeProps.length > 0) {
     // Closed shape.  Stays closed even when every property was filtered out,
     // so the result reads as "no keys" rather than "any keys".
@@ -1515,17 +1655,22 @@ function getShapeKey(type: Type, checker: Checker): string {
       schemas?.map((item) => inline(item, seen));
     const inlineOne = (item: SchemaObject | boolean | undefined) =>
       item === undefined ? undefined : inline(item, seen);
-    return {
-      ...rest,
-      $ref,
-      properties: rest.properties
+    const inlineValues = (
+      schemas: Record<string, SchemaObject | boolean> | undefined,
+    ) =>
+      schemas
         ? Object.fromEntries(
-            Object.entries(rest.properties).map(([key, item]) => [
+            Object.entries(schemas).map(([key, item]) => [
               key,
               inline(item, seen),
             ]),
           )
-        : undefined,
+        : undefined;
+    return {
+      ...rest,
+      $ref,
+      properties: inlineValues(rest.properties),
+      patternProperties: inlineValues(rest.patternProperties),
       items: inlineOne(rest.items),
       additionalProperties: inlineOne(rest.additionalProperties),
       not: inlineOne(rest.not),
