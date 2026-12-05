@@ -325,8 +325,14 @@ export interface CreateTRPCReactOptions<_TRouter extends AnyRouter> {
   };
 
   /**
-   * Abort all queries when unmounting
+   * Pass React Query's `AbortSignal` through to the procedure call.
+   *
+   * When true, the request aborts if the component unmounts, if the query key
+   * changes, or if `queryClient.cancelQueries()` or `utils.<route>.cancel()`
+   * runs. The cancelled result is not cached.
+   *
    * @default false
+   * @see https://tanstack.com/query/v5/docs/framework/react/guides/query-cancellation
    */
   abortOnUnmount?: boolean;
 

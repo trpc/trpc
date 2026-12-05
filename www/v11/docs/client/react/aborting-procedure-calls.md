@@ -12,7 +12,9 @@ order: 65
 The classic React Query integration (`@trpc/react-query`) only gets bug fixes, and will be removed in the next major version of tRPC. New projects should use the [TanStack React Query integration](/docs/client/tanstack-react-query) (`@trpc/tanstack-react-query`). To move an existing project, follow the [migration guide](/docs/client/tanstack-react-query/migrating).
 :::
 
-By default, tRPC does not cancel requests via React Query. If you want to opt into this behavior, you can provide `abortOnUnmount` in your configuration.
+By default, tRPC does not cancel in-flight requests. Set `abortOnUnmount` to pass [React Query's `AbortSignal`](https://tanstack.com/query/v5/docs/framework/react/guides/query-cancellation) through to the procedure call.
+
+The name only mentions unmount. The signal is the same one TanStack Query aborts when the component unmounts, when the query key changes, and when `queryClient.cancelQueries()` or `utils.<route>.cancel()` runs. A cancelled query is not written into the cache.
 
 :::note
 @tanstack/react-query only supports aborting queries.
