@@ -127,8 +127,16 @@ type AnyInputFirst = { id: string; anything: any };
 // A property may be named like a JSON Schema keyword.
 type DollarRef = { id: string; $ref: string };
 
-// Mutual recursion where the outer type has an `any` property.
-type MutualInner = { back: MutualOuter };
+// A callable intersection still carries a serialisable object member.
+type Decorated = (() => void) & { value: unknown };
+type DecoratedUnion = Decorated | { kind: 'other' };
+
+// Relaxing `payload` makes `{ id: 'ok' }` match both branches.
+type RelaxedUnion = { id: string; payload: any } | { id: 'ok' };
+
+// Mutual recursion where the outer type has an `any` property. `back` is
+// optional so a finite object can still exercise the cycle.
+type MutualInner = { back?: MutualOuter };
 type MutualOuter = { inner: MutualInner; outerAny: any };
 
 // The relaxed type is reached only through refs, including a union alias.
@@ -495,38 +503,47 @@ export const EdgeCaseRouter = t.router({
 
       // The output has a relaxed `outerAny`; the input must not reuse any
       // component that reaches it through the cycle.
-      mutualOutput: t.procedure.query((): MutualOuter => ({}) as MutualOuter),
+      mutualOutput: t.procedure.query((): MutualOuter => ({
+        inner: {},
+        outerAny: undefined,
+      })),
       mutualInput: t.procedure
         .input(z.custom<MutualInner>())
-        .mutation(({ input }) => input.back.outerAny),
+        .mutation(({ input }) => input.back?.outerAny),
 
       // The same reachability, through a union alias and an optional field.
       aliasOutput: t.procedure.query((): AliasOuter => ({}) as AliasOuter),
       aliasInput: t.procedure
         .input(z.custom<MaybeAliasInner>())
         .mutation(({ input }) => input?.back.outerAny),
+
+      // A callable intersection whose object member is still serialised.
+      decoratedOutput: t.procedure.query((): Decorated =>
+        Object.assign(() => undefined, { value: undefined }),
+      ),
+      decoratedInput: t.procedure
+        .input(z.custom<Decorated>())
+        .mutation(({ input }) => typeof input.value),
+
+      decoratedUnionOutput: t.procedure.query((): DecoratedUnion =>
+        Object.assign(() => undefined, { value: undefined }),
+      ),
+      decoratedUnionInput: t.procedure
+        .input(z.custom<DecoratedUnion>())
+        .mutation(({ input }) => 'value' in input),
+
+      // `{ id: 'ok' }` matches both relaxed union branches; `anyOf` must
+      // accept it while the input side keeps `oneOf`.
+      relaxedUnionOutput: t.procedure.query((): RelaxedUnion => ({ id: 'ok' })),
+      relaxedUnionWithPayload: t.procedure.query((): RelaxedUnion => ({
+        id: 'x',
+        payload: undefined,
+      })),
+      relaxedUnionInput: t.procedure
+        .input(z.custom<RelaxedUnion>())
+        .mutation(({ input }) => input.id),
     }),
   }),
-});
-
-// Two routers with the same procedures in opposite key order. Tests generate
-// each on its own to check that the document does not depend on that order.
-export const AnyOrderOutFirst = t.router({
-  getWrapper: t.procedure.query((): AnyWrapper => ({
-    shared: { id: '1', anything: undefined },
-  })),
-  setShared: t.procedure
-    .input(z.custom<AnyShared>())
-    .mutation(({ input }) => input.id),
-});
-
-export const AnyOrderInFirst = t.router({
-  setShared: t.procedure
-    .input(z.custom<AnyShared>())
-    .mutation(({ input }) => input.id),
-  getWrapper: t.procedure.query((): AnyWrapper => ({
-    shared: { id: '1', anything: undefined },
-  })),
 });
 
 export type EdgeCaseRouter = typeof EdgeCaseRouter;

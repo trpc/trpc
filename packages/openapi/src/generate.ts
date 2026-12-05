@@ -150,6 +150,21 @@ function isFunctionType(type: Type): boolean {
   );
 }
 
+/**
+ * A callable that still carries serialisable object members, such as
+ * `(() => void) & { value: unknown }`, is not a function for schema purposes:
+ * conversion keeps its object member, so reachability must walk it too.
+ */
+function isPureFunctionType(type: Type): boolean {
+  if (!isFunctionType(type)) {
+    return false;
+  }
+  return (
+    !type.isIntersectionType() ||
+    type.getTypes().every((member) => isFunctionType(member))
+  );
+}
+
 function hasFunctionMember(type: Type): boolean {
   if (isFunctionType(type)) {
     return true;
@@ -230,7 +245,7 @@ function reachesUndefinedElement(
   checker: Checker,
   seen: Set<Type>,
 ): boolean {
-  if (seen.has(type) || isFunctionType(type)) {
+  if (seen.has(type)) {
     return false;
   }
   seen.add(type);
@@ -240,10 +255,12 @@ function reachesUndefinedElement(
   }
   const reaches = (member: Type) =>
     reachesUndefinedElement(member, checker, seen);
+  // Walk members before treating a callable as skippable: a callable
+  // intersection can still carry serialisable object members.
   if (type.isUnionType() || type.isIntersectionType()) {
     return type.getTypes().some(reaches);
   }
-  if (!isObjectType(type)) {
+  if (isPureFunctionType(type) || !isObjectType(type)) {
     return false;
   }
   if (checker.isArrayType(type) || checker.isTupleType(type)) {
@@ -265,53 +282,57 @@ function reachesUndefinedElement(
  * Whether `type` reaches a property that an output schema leaves out of
  * `required` because its type is `any`/`unknown`. Inputs must keep such a
  * property required, so the type needs a component per direction.
+ *
+ * The visit set lives for the whole root scan. Deleting on return turns a
+ * shared-branch graph (`{left: T; right: T}`) exponential; keeping it is safe
+ * because reaching any relaxed property is existential.
  */
 function reachesUnknownLikeProperty(type: Type, checker: Checker): boolean {
-  return walkUnknownLikeProperty(type, checker, new Set());
-}
-
-function walkUnknownLikeProperty(
-  type: Type,
-  checker: Checker,
-  seen: Set<Type>,
-): boolean {
-  if (seen.has(type) || isFunctionType(type)) {
-    return false;
+  const seen = new Set<Type>();
+  const stack: Type[] = [type];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (current === undefined || seen.has(current)) {
+      continue;
+    }
+    seen.add(current);
+    const unbranded = unwrapBrand(current);
+    if (unbranded !== current) {
+      stack.push(unbranded);
+      continue;
+    }
+    if (current.isUnionType() || current.isIntersectionType()) {
+      stack.push(...current.getTypes());
+      continue;
+    }
+    if (isPureFunctionType(current) || !isObjectType(current)) {
+      continue;
+    }
+    if (checker.isArrayType(current) || checker.isTupleType(current)) {
+      stack.push(...checker.getTypeArguments(current as TypeReference));
+      continue;
+    }
+    if (current.getSymbol()?.name === 'Promise') {
+      stack.push(...checker.getTypeArguments(current as TypeReference));
+      continue;
+    }
+    const stringIndexType = current.getStringIndexType();
+    if (stringIndexType) {
+      stack.push(stringIndexType);
+    }
+    for (const prop of current.getProperties()) {
+      const propType = checker.getTypeOfSymbol(prop);
+      const mustRemainRequired =
+        !isOptionalSymbol(prop) &&
+        !includesUndefined(propType) &&
+        !hasFunctionMember(propType);
+      if (mustRemainRequired && isUnknownLikeType(propType)) {
+        return true;
+      }
+      stack.push(propType);
+    }
   }
-  seen.add(type);
-  const unbranded = unwrapBrand(type);
-  if (unbranded !== type) {
-    const result = walkUnknownLikeProperty(unbranded, checker, seen);
-    seen.delete(type);
-    return result;
-  }
-  const reaches = (member: Type) =>
-    walkUnknownLikeProperty(member, checker, seen);
-  let result = false;
-  if (type.isUnionType() || type.isIntersectionType()) {
-    result = type.getTypes().some(reaches);
-  } else if (checker.isArrayType(type) || checker.isTupleType(type)) {
-    result = checker.getTypeArguments(type as TypeReference).some(reaches);
-  } else if (type.getSymbol()?.name === 'Promise') {
-    result = checker.getTypeArguments(type as TypeReference).some(reaches);
-  } else if (isObjectType(type)) {
-    const stringIndexType = type.getStringIndexType();
-    result =
-      (stringIndexType !== undefined && reaches(stringIndexType)) ||
-      type.getProperties().some((prop) => {
-        const propType = checker.getTypeOfSymbol(prop);
-        const mustRemainRequired =
-          !isOptionalSymbol(prop) &&
-          !includesUndefined(propType) &&
-          !hasFunctionMember(propType);
-        return (
-          (mustRemainRequired && isUnknownLikeType(propType)) ||
-          reaches(propType)
-        );
-      });
-  }
-  seen.delete(type);
-  return result;
+  return false;
 }
 
 // ---------------------------------------------------------------------------
@@ -580,7 +601,8 @@ function convertUnionType(
   // Strip undefined / void members (they make the field optional, not typed)
   const defined = members.filter(
     (m) =>
-      !hasFlag(m, TypeFlags.Undefined | TypeFlags.Void) && !isFunctionType(m),
+      !hasFlag(m, TypeFlags.Undefined | TypeFlags.Void) &&
+      !isPureFunctionType(m),
   );
   if (defined.length === 0) {
     return {};
@@ -660,6 +682,21 @@ function convertUnionType(
       oneOf: distinctSchemas,
       discriminator: { propertyName: discriminatorProp },
     };
+  }
+
+  // An output branch that omits an `any`/`unknown` property can now match a
+  // value another branch also matches. `oneOf` would reject that valid value,
+  // so use `anyOf` only for the affected output unions. Inputs keep `oneOf`
+  // because their branches stay strict.
+  const objectBranches = distinctSchemas.filter(
+    (schema) => schema.type === 'object' || schema.$ref !== undefined,
+  ).length;
+  const mayOverlapAfterRelaxation =
+    ctx.direction === 'output' &&
+    objectBranches >= 2 &&
+    effective.some((member) => reachesUnknownLikeProperty(member, ctx.checker));
+  if (mayOverlapAfterRelaxation) {
+    return { anyOf: distinctSchemas };
   }
 
   return { oneOf: distinctSchemas };
