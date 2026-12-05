@@ -252,6 +252,11 @@ function reachesUndefinedElement(
   if (type.getSymbol()?.name === 'Promise') {
     return checker.getTypeArguments(type as TypeReference).some(reaches);
   }
+  // the schema describes what `toJSON()` returns, as `convertWellKnownType` does
+  const jsonType = getToJSONReturnType(type, checker);
+  if (jsonType && jsonType !== type) {
+    return reaches(jsonType);
+  }
   const stringIndexType = type.getStringIndexType();
   return (
     (stringIndexType !== undefined && reaches(stringIndexType)) ||
@@ -854,7 +859,34 @@ function convertWellKnownType(
     return inner ? typeToJsonSchema(inner, ctx, depth + 1) : {};
   }
 
+  // `JSON.stringify` sends what `toJSON()` returns, not the object's fields:
+  // a `URL` or Prisma's `Decimal` arrives as a string. A `toJSON()` that
+  // returns `this` sends the fields.
+  const jsonType = getToJSONReturnType(type, ctx.checker);
+  if (jsonType && jsonType !== type) {
+    // `JSON.stringify` calls `toJSON()` once, so a result with its own
+    // `toJSON()` sends its fields. Describing them would give that type's
+    // component two shapes, so accept any object.
+    if (getToJSONReturnType(jsonType, ctx.checker)) {
+      return { type: 'object' };
+    }
+    // visiting `type` turns a `toJSON()` that leads back to it into a $ref
+    ctx.visited.add(type);
+    const schema = typeToJsonSchema(jsonType, ctx, depth + 1);
+    ctx.visited.delete(type);
+    return schema;
+  }
+
   return null;
+}
+
+function getToJSONReturnType(type: Type, checker: Checker): Type | null {
+  const toJSON = type.getProperty('toJSON');
+  if (!toJSON) {
+    return null;
+  }
+  const [signature] = checker.getTypeOfSymbol(toJSON).getCallSignatures();
+  return signature ? checker.getReturnTypeOfSignature(signature) : null;
 }
 
 function convertArrayType(
