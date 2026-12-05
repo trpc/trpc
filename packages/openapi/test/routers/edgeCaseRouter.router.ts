@@ -147,6 +147,16 @@ type RecursiveChoiceA = {
 type RecursiveChoiceB = { id: 'ok'; choice?: RecursiveChoice };
 type RecursiveChoice = RecursiveChoiceA | RecursiveChoiceB;
 
+// The intersection becomes allOf; after `payload` relaxes, `{ id: 'ok' }`
+// matches both the composed branch and the const branch.
+type Wide = { id: string; payload: any };
+type Tight = { id: string };
+type ComposedResult = (Wide & Tight) | { id: 'ok' };
+
+// Both branches carry the same discriminator value, so the early oneOf
+// shortcut is not safe.
+type SameKind = { kind: 'ok'; payload: any } | { kind: 'ok' };
+
 // Mutual recursion where the outer type has an `any` property. `back` is
 // optional so a finite object can still exercise the cycle.
 type MutualInner = { back?: MutualOuter };
@@ -580,6 +590,22 @@ export const EdgeCaseRouter = t.router({
       recursiveChoiceInput: t.procedure
         .input(z.custom<RecursiveChoice>())
         .mutation(({ input }) => input.id),
+
+      composedResultOutput: t.procedure.query((): ComposedResult => ({
+        id: 'ok',
+        payload: undefined,
+      })),
+      composedResultInput: t.procedure
+        .input(z.custom<ComposedResult>())
+        .mutation(({ input }) => input.id),
+
+      sameKindOutput: t.procedure.query((): SameKind => ({
+        kind: 'ok',
+        payload: undefined,
+      })),
+      sameKindInput: t.procedure
+        .input(z.custom<SameKind>())
+        .mutation(({ input }) => input.kind),
     }),
   }),
 });

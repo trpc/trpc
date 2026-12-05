@@ -1,0 +1,31 @@
+import { initTRPC } from '@trpc/server';
+import { z } from 'zod';
+
+// The error shape converts before the query response. The error policy must
+// not leak into the data component.
+class SharedError extends Error {}
+
+type SharedLeaf = { id: string; payload: any } | { id: 'ok' };
+type Shared = { value: SharedLeaf };
+
+const t = initTRPC.create();
+
+const withShared = t.procedure.errors((opts) => {
+  if (opts.error.cause instanceof SharedError) {
+    return {
+      ...opts.shape,
+      data: {
+        ...opts.shape.data,
+        shared: { value: { id: 'ok' } } as Shared,
+      },
+    };
+  }
+  return undefined;
+});
+
+export const ErrorUnionFirstRouter = t.router({
+  withError: withShared.input(z.object({})).mutation(() => ({ ok: true })),
+  queryShared: t.procedure.query((): Shared => ({ value: { id: 'ok' } })),
+});
+
+export type ErrorUnionFirstRouter = typeof ErrorUnionFirstRouter;

@@ -34,12 +34,17 @@ import type {
   RecursiveChoiceA,
   RecursiveChoiceB,
   RecursiveChoiceInput,
+  Tight,
+  Wide,
+  WideInput,
   UndefinedPropertyInputFirstInputData,
   UndefinedPropertyInputFirstOutputResponses,
   UndefinedPropertyOutputFirstInputData,
   UndefinedPropertyOutputFirstOutputResponses,
   UndefinedPropertyAnyAndUnknownCallableResultInputData,
   UndefinedPropertyAnyAndUnknownCallableResultOutputResponses,
+  UndefinedPropertyAnyAndUnknownComposedResultInputData,
+  UndefinedPropertyAnyAndUnknownComposedResultOutputResponses,
   UndefinedPropertyAnyAndUnknownDecoratedInputData,
   UndefinedPropertyAnyAndUnknownDecoratedOutputResponses,
   UndefinedPropertyAnyAndUnknownDecoratedUnionInputData,
@@ -51,6 +56,8 @@ import type {
   UndefinedPropertyAnyAndUnknownRelaxedUnionInputData,
   UndefinedPropertyAnyAndUnknownRelaxedUnionOutputResponses,
   UndefinedPropertyAnyAndUnknownRelaxedUnionWithPayloadResponses,
+  UndefinedPropertyAnyAndUnknownSameKindInputData,
+  UndefinedPropertyAnyAndUnknownSameKindOutputResponses,
   UndefinedPropertyArrayResponses,
   UndefinedPropertyDefinedArrayResponses,
   UndefinedPropertyEnumArrayResponses,
@@ -883,6 +890,108 @@ describe('generateOpenAPIDocument properties typed any or unknown', () => {
     });
   });
 
+  it('treats an allOf branch as object-like for overlap', async () => {
+    const doc = await getDoc();
+    const constBranch = {
+      type: 'object',
+      properties: { id: { type: 'string', const: 'ok' } },
+      required: ['id'],
+      additionalProperties: false,
+    };
+    expect(
+      requireOutputData({
+        doc,
+        procPath: 'undefinedProperty.anyAndUnknown.composedResultOutput',
+      }),
+    ).toEqual({
+      anyOf: [
+        constBranch,
+        {
+          allOf: [
+            { $ref: '#/components/schemas/Wide' },
+            { $ref: '#/components/schemas/Tight' },
+          ],
+        },
+      ],
+    });
+    expect(
+      requireSchemaObject(
+        requireInputSchema(
+          doc,
+          'undefinedProperty.anyAndUnknown.composedResultInput',
+          'post',
+        ),
+        doc,
+      ),
+    ).toEqual({
+      oneOf: [
+        constBranch,
+        {
+          allOf: [
+            { $ref: '#/components/schemas/WideInput' },
+            { $ref: '#/components/schemas/Tight' },
+          ],
+        },
+      ],
+    });
+  });
+
+  it('keeps duplicate-discriminator unions on the overlap path', async () => {
+    const doc = await getDoc();
+    expect(
+      requireOutputData({
+        doc,
+        procPath: 'undefinedProperty.anyAndUnknown.sameKindOutput',
+      }),
+    ).toEqual({
+      anyOf: [
+        {
+          type: 'object',
+          properties: {
+            kind: { type: 'string', const: 'ok' },
+            payload: { $ref: '#/components/schemas/OptionalInputAnyInput' },
+          },
+          required: ['kind'],
+          additionalProperties: false,
+        },
+        {
+          type: 'object',
+          properties: { kind: { type: 'string', const: 'ok' } },
+          required: ['kind'],
+          additionalProperties: false,
+        },
+      ],
+    });
+    expect(
+      requireSchemaObject(
+        requireInputSchema(
+          doc,
+          'undefinedProperty.anyAndUnknown.sameKindInput',
+          'post',
+        ),
+        doc,
+      ),
+    ).toEqual({
+      oneOf: [
+        {
+          type: 'object',
+          properties: {
+            kind: { type: 'string', const: 'ok' },
+            payload: { $ref: '#/components/schemas/OptionalInputAnyInput' },
+          },
+          required: ['kind', 'payload'],
+          additionalProperties: false,
+        },
+        {
+          type: 'object',
+          properties: { kind: { type: 'string', const: 'ok' } },
+          required: ['kind'],
+          additionalProperties: false,
+        },
+      ],
+    });
+  });
+
   it('keeps a property named $ref as a property', async () => {
     const doc = await getDoc();
     expect(requireSchema(doc, 'DollarRef').properties?.['$ref']).toEqual({
@@ -928,11 +1037,37 @@ describe('generateOpenAPIDocument properties typed any or unknown', () => {
     expect(normalizedPaths(inFirst)).toEqual(normalizedPaths(outFirst));
   });
 
+  // Generation-only fixture: PerfUnionRouter is published outside the codegen
+  // router directory, so there is no generated client to round-trip. A 15-level
+  // hey-api client would also dwarf the point of this test. Document validity
+  // and the exact schema are the contract here.
   it('memoizes overlapping schema pairs on a deep shared graph', async () => {
     const started = Date.now();
     const doc = await getPerfUnionDoc();
     expect(Date.now() - started).toBeLessThan(10_000);
-    expect(requireOutputData({ doc, procPath: 'perf' }).anyOf).toBeDefined();
+    expect(await validateOpenApi(JSON.stringify(doc, null, 2))).toEqual([]);
+    expect(requireOutputData({ doc, procPath: 'perf' })).toEqual({
+      anyOf: [
+        { $ref: '#/components/schemas/PerfLeft15' },
+        { $ref: '#/components/schemas/PerfRight15' },
+      ],
+    });
+    expect(requireSchema(doc, 'PerfLeft15')).toEqual({
+      type: 'object',
+      properties: {
+        a: { $ref: '#/components/schemas/PerfLeft14' },
+        b: { $ref: '#/components/schemas/PerfLeft14' },
+        c: { $ref: '#/components/schemas/PerfLeft14' },
+        d: { $ref: '#/components/schemas/PerfLeft14' },
+      },
+      required: ['a', 'b', 'c', 'd'],
+      additionalProperties: false,
+    });
+    expect(requireSchema(doc, 'PerfLeft0')).toEqual({
+      type: 'object',
+      properties: { x: { type: 'string' } },
+      additionalProperties: false,
+    });
   });
 
   it('scans a 30-layer shared-branch type graph once', async () => {
@@ -1056,6 +1191,18 @@ describe('hey-api client for properties typed any or unknown', () => {
     expectTypeOf<
       UndefinedPropertyAnyAndUnknownRecursiveChoiceInputData['body']
     >().toEqualTypeOf<RecursiveChoiceInput>();
+    expectTypeOf<
+      UndefinedPropertyAnyAndUnknownComposedResultOutputResponses[200]['result']['data']
+    >().toEqualTypeOf<{ id: 'ok' } | (Wide & Tight)>();
+    expectTypeOf<
+      UndefinedPropertyAnyAndUnknownComposedResultInputData['body']
+    >().toEqualTypeOf<{ id: 'ok' } | (WideInput & Tight)>();
+    expectTypeOf<
+      UndefinedPropertyAnyAndUnknownSameKindOutputResponses[200]['result']['data']
+    >().toEqualTypeOf<{ kind: 'ok'; payload?: unknown } | { kind: 'ok' }>();
+    expectTypeOf<
+      UndefinedPropertyAnyAndUnknownSameKindInputData['body']
+    >().toEqualTypeOf<{ kind: 'ok'; payload: unknown } | { kind: 'ok' }>();
   });
 
   it('round-trips optional output keys and required input keys', async () => {
@@ -1152,6 +1299,28 @@ describe('hey-api client for properties typed any or unknown', () => {
       (
         await sdk.undefinedProperty.anyAndUnknown.recursiveChoiceInput({
           body: { id: 'ok', choice: { id: 'ok' } },
+        })
+      ).data?.result.data,
+    ).toBe('ok');
+    expect(
+      (await sdk.undefinedProperty.anyAndUnknown.composedResultOutput()).data
+        ?.result.data,
+    ).toEqual({ id: 'ok' });
+    expect(
+      (
+        await sdk.undefinedProperty.anyAndUnknown.composedResultInput({
+          body: { id: 'ok', payload: null },
+        })
+      ).data?.result.data,
+    ).toBe('ok');
+    expect(
+      (await sdk.undefinedProperty.anyAndUnknown.sameKindOutput()).data?.result
+        .data,
+    ).toEqual({ kind: 'ok' });
+    expect(
+      (
+        await sdk.undefinedProperty.anyAndUnknown.sameKindInput({
+          body: { kind: 'ok', payload: null },
         })
       ).data?.result.data,
     ).toBe('ok');

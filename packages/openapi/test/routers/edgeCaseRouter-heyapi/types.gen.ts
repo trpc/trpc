@@ -204,6 +204,20 @@ export type RecursiveChoiceBInput = {
   choice?: RecursiveChoiceAInput | RecursiveChoiceBInput;
 };
 
+export type Wide = {
+  id: string;
+  payload?: OptionalInputAnyInput;
+};
+
+export type Tight = {
+  id: string;
+};
+
+export type WideInput = {
+  id: string;
+  payload: OptionalInputAnyInput;
+};
+
 export type DefaultErrorShape = {
   message: string;
   /**
@@ -3272,3 +3286,141 @@ export type UndefinedPropertyAnyAndUnknownRecursiveChoiceInputResponses = {
 };
 
 export type UndefinedPropertyAnyAndUnknownRecursiveChoiceInputResponse = UndefinedPropertyAnyAndUnknownRecursiveChoiceInputResponses[keyof UndefinedPropertyAnyAndUnknownRecursiveChoiceInputResponses];
+
+export type UndefinedPropertyAnyAndUnknownComposedResultOutputData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/undefinedProperty.anyAndUnknown.composedResultOutput';
+};
+
+export type UndefinedPropertyAnyAndUnknownComposedResultOutputErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type UndefinedPropertyAnyAndUnknownComposedResultOutputError = UndefinedPropertyAnyAndUnknownComposedResultOutputErrors[keyof UndefinedPropertyAnyAndUnknownComposedResultOutputErrors];
+
+export type UndefinedPropertyAnyAndUnknownComposedResultOutputResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: {
+        id: 'ok';
+      } | (Wide & Tight);
+    };
+  };
+};
+
+export type UndefinedPropertyAnyAndUnknownComposedResultOutputResponse = UndefinedPropertyAnyAndUnknownComposedResultOutputResponses[keyof UndefinedPropertyAnyAndUnknownComposedResultOutputResponses];
+
+export type UndefinedPropertyAnyAndUnknownComposedResultInputData = {
+  body: {
+    id: 'ok';
+  } | (WideInput & Tight);
+  path?: never;
+  query?: never;
+  url: '/undefinedProperty.anyAndUnknown.composedResultInput';
+};
+
+export type UndefinedPropertyAnyAndUnknownComposedResultInputErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type UndefinedPropertyAnyAndUnknownComposedResultInputError = UndefinedPropertyAnyAndUnknownComposedResultInputErrors[keyof UndefinedPropertyAnyAndUnknownComposedResultInputErrors];
+
+export type UndefinedPropertyAnyAndUnknownComposedResultInputResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: string;
+    };
+  };
+};
+
+export type UndefinedPropertyAnyAndUnknownComposedResultInputResponse = UndefinedPropertyAnyAndUnknownComposedResultInputResponses[keyof UndefinedPropertyAnyAndUnknownComposedResultInputResponses];
+
+export type UndefinedPropertyAnyAndUnknownSameKindOutputData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/undefinedProperty.anyAndUnknown.sameKindOutput';
+};
+
+export type UndefinedPropertyAnyAndUnknownSameKindOutputErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type UndefinedPropertyAnyAndUnknownSameKindOutputError = UndefinedPropertyAnyAndUnknownSameKindOutputErrors[keyof UndefinedPropertyAnyAndUnknownSameKindOutputErrors];
+
+export type UndefinedPropertyAnyAndUnknownSameKindOutputResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: {
+        kind: 'ok';
+        payload?: OptionalInputAnyInput;
+      } | {
+        kind: 'ok';
+      };
+    };
+  };
+};
+
+export type UndefinedPropertyAnyAndUnknownSameKindOutputResponse = UndefinedPropertyAnyAndUnknownSameKindOutputResponses[keyof UndefinedPropertyAnyAndUnknownSameKindOutputResponses];
+
+export type UndefinedPropertyAnyAndUnknownSameKindInputData = {
+  body: {
+    kind: 'ok';
+    payload: OptionalInputAnyInput;
+  } | {
+    kind: 'ok';
+  };
+  path?: never;
+  query?: never;
+  url: '/undefinedProperty.anyAndUnknown.sameKindInput';
+};
+
+export type UndefinedPropertyAnyAndUnknownSameKindInputErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type UndefinedPropertyAnyAndUnknownSameKindInputError = UndefinedPropertyAnyAndUnknownSameKindInputErrors[keyof UndefinedPropertyAnyAndUnknownSameKindInputErrors];
+
+export type UndefinedPropertyAnyAndUnknownSameKindInputResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: 'ok';
+    };
+  };
+};
+
+export type UndefinedPropertyAnyAndUnknownSameKindInputResponse = UndefinedPropertyAnyAndUnknownSameKindInputResponses[keyof UndefinedPropertyAnyAndUnknownSameKindInputResponses];
