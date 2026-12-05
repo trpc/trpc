@@ -252,6 +252,11 @@ function reachesUndefinedElement(
   if (type.getSymbol()?.name === 'Promise') {
     return checker.getTypeArguments(type as TypeReference).some(reaches);
   }
+  // the schema describes what `toJSON()` returns, as `convertWellKnownType` does
+  const jsonType = getToJSONReturnType(type, checker);
+  if (jsonType && jsonType !== type) {
+    return reaches(jsonType);
+  }
   const stringIndexType = type.getStringIndexType();
   return (
     (stringIndexType !== undefined && reaches(stringIndexType)) ||
@@ -859,6 +864,12 @@ function convertWellKnownType(
   // returns `this` sends the fields.
   const jsonType = getToJSONReturnType(type, ctx.checker);
   if (jsonType && jsonType !== type) {
+    // `JSON.stringify` calls `toJSON()` once, so a result with its own
+    // `toJSON()` sends its fields. Describing them would give that type's
+    // component two shapes, so accept any value.
+    if (getToJSONReturnType(jsonType, ctx.checker)) {
+      return {};
+    }
     // visiting `type` turns a `toJSON()` that leads back to it into a $ref
     ctx.visited.add(type);
     const schema = typeToJsonSchema(jsonType, ctx, depth + 1);

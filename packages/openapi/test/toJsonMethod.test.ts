@@ -6,12 +6,18 @@ import { memoize } from './memoize';
 import { client } from './routers/edgeCaseRouter-heyapi/client.gen';
 import { Sdk } from './routers/edgeCaseRouter-heyapi/sdk.gen';
 import type {
+  ToJsonMethodCycleResponses,
+  ToJsonMethodHolderOutputResponses,
   ToJsonMethodMoneyResponses,
   ToJsonMethodPlainResponses,
   ToJsonMethodUrlResponses,
 } from './routers/edgeCaseRouter-heyapi/types.gen';
 import { EdgeCaseRouter } from './routers/edgeCaseRouter.router';
-import { requireEnvelopeDataSchema } from './types';
+import {
+  requireEnvelopeDataSchema,
+  requireInputSchema,
+  requireSchemaObject,
+} from './types';
 import { validateOpenApi } from './validateOpenApi';
 
 const edgeCaseRouterPath = path.resolve(
@@ -53,11 +59,57 @@ describe('generateOpenAPIDocument types with toJSON()', () => {
     });
   });
 
-  it('stops at toJSON() methods that lead back to each other', async () => {
+  it('accepts any value from a toJSON() that returns another toJSON() type', async () => {
     const doc = await getDoc();
+    // `JSON.stringify` sends the fields of the `Pong` that `Ping.toJSON()`
+    // returns, without calling `Pong.toJSON()`
     expect(
       requireEnvelopeDataSchema({ doc, procPath: 'toJsonMethod.cycle' }),
-    ).toEqual({ $ref: '#/components/schemas/Ping' });
+    ).toEqual({
+      type: 'object',
+      properties: { ping: {} },
+      required: ['ping'],
+      additionalProperties: false,
+    });
+  });
+
+  it('allows null array items that toJSON() adds only in the output', async () => {
+    const doc = await getDoc();
+    const value = (nullable: boolean) => ({
+      type: 'object',
+      properties: {
+        value: {
+          type: 'object',
+          properties: {
+            items: {
+              type: 'array',
+              items: { type: nullable ? ['string', 'null'] : 'string' },
+            },
+          },
+          required: ['items'],
+          additionalProperties: false,
+        },
+      },
+      required: ['value'],
+      additionalProperties: false,
+    });
+    expect(
+      requireSchemaObject(
+        requireInputSchema(doc, 'toJsonMethod.holderInput', 'post'),
+        doc,
+        'holder input',
+      ),
+    ).toEqual(value(false));
+    expect(
+      requireSchemaObject(
+        requireEnvelopeDataSchema({
+          doc,
+          procPath: 'toJsonMethod.holderOutput',
+        }),
+        doc,
+        'holder output',
+      ),
+    ).toEqual(value(true));
   });
 
   it('keeps an object without toJSON() unchanged', async () => {
@@ -84,6 +136,12 @@ describe('hey-api client for types with toJSON()', () => {
     expectTypeOf<
       ToJsonMethodPlainResponses[200]['result']['data']
     >().toEqualTypeOf<{ cents: number }>();
+    expectTypeOf<
+      ToJsonMethodCycleResponses[200]['result']['data']
+    >().toEqualTypeOf<{ ping: unknown }>();
+    expectTypeOf<
+      ToJsonMethodHolderOutputResponses[200]['result']['data']
+    >().toEqualTypeOf<{ value: { items: Array<string | null> } }>();
   });
 
   it('round-trips the serialised values through the generated client', async () => {
@@ -101,6 +159,12 @@ describe('hey-api client for types with toJSON()', () => {
     });
     expect((await sdk.toJsonMethod.plain()).data?.result.data).toEqual({
       cents: 1999,
+    });
+    expect((await sdk.toJsonMethod.cycle()).data?.result.data).toEqual({
+      ping: {},
+    });
+    expect((await sdk.toJsonMethod.holderOutput()).data?.result.data).toEqual({
+      value: { items: ['a', null] },
     });
   });
 });

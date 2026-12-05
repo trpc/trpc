@@ -83,7 +83,17 @@ export type BrandedShared = {
   id: string;
 };
 
-export type Ping = unknown;
+export type Holder = {
+  value: {
+    items: Array<string>;
+  };
+};
+
+export type Holder2 = {
+  value: {
+    items: Array<string | null>;
+  };
+};
 
 export type DefaultErrorShape = {
   message: string;
@@ -2496,9 +2506,73 @@ export type ToJsonMethodCycleResponses = {
    */
   200: {
     result: {
-      data: Ping;
+      data: {
+        ping: unknown;
+      };
     };
   };
 };
 
 export type ToJsonMethodCycleResponse = ToJsonMethodCycleResponses[keyof ToJsonMethodCycleResponses];
+
+export type ToJsonMethodHolderInputData = {
+  body: Holder;
+  path?: never;
+  query?: never;
+  url: '/toJsonMethod.holderInput';
+};
+
+export type ToJsonMethodHolderInputErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type ToJsonMethodHolderInputError = ToJsonMethodHolderInputErrors[keyof ToJsonMethodHolderInputErrors];
+
+export type ToJsonMethodHolderInputResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: string;
+    };
+  };
+};
+
+export type ToJsonMethodHolderInputResponse = ToJsonMethodHolderInputResponses[keyof ToJsonMethodHolderInputResponses];
+
+export type ToJsonMethodHolderOutputData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/toJsonMethod.holderOutput';
+};
+
+export type ToJsonMethodHolderOutputErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type ToJsonMethodHolderOutputError = ToJsonMethodHolderOutputErrors[keyof ToJsonMethodHolderOutputErrors];
+
+export type ToJsonMethodHolderOutputResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: Holder2;
+    };
+  };
+};
+
+export type ToJsonMethodHolderOutputResponse = ToJsonMethodHolderOutputResponses[keyof ToJsonMethodHolderOutputResponses];

@@ -25,6 +25,16 @@ class Pong {
   }
 }
 
+// `toJSON()` adds an array of optional elements, so the input and output
+// schemas of `Holder` differ
+class Wrapper {
+  constructor(public items: unknown[]) {}
+  toJSON(): { items: Array<string | undefined> } {
+    return { items: ['a', undefined] };
+  }
+}
+type Holder = { value: Wrapper };
+
 // Intersection with disjoint anonymous properties (should merge into single object)
 type DisjointIntersection = { name: string } & { age: number };
 
@@ -449,7 +459,11 @@ export const EdgeCaseRouter = t.router({
 
     plain: t.procedure.query(() => ({ cents: 1999 })),
 
-    cycle: t.procedure.query(() => new Ping()),
+    cycle: t.procedure.query(() => ({ ping: new Ping() })),
+
+    holderInput: t.procedure.input(z.custom<Holder>()).mutation(() => 'ok'),
+
+    holderOutput: t.procedure.query((): Holder => ({ value: new Wrapper([]) })),
   }),
 });
 
