@@ -747,6 +747,8 @@ interface OverlapCtx {
   visiting: WeakMap<SchemaObject, WeakSet<SchemaObject>>;
   /** Stable merged views of allOf schemas, so pair caching still works. */
   normalized: WeakMap<SchemaObject, SchemaObject | null>;
+  /** allOf schemas whose members are being normalized, to stop cycles. */
+  normalizing: WeakSet<SchemaObject>;
 }
 
 /**
@@ -768,44 +770,54 @@ function normalizeObjectSchema(
   if (cached !== undefined) {
     return cached;
   }
-  const members: SchemaObject[] = [];
-  for (const member of schema.allOf) {
-    const normalized = normalizeObjectSchema(
-      resolveBareRef(member, ctx.schemas),
-      ctx,
-    );
-    if (!normalized) {
-      ctx.normalized.set(schema, null);
-      return null;
-    }
-    members.push(normalized);
+  if (ctx.normalizing.has(schema)) {
+    // A recursive allOf is still object-like. Stay permissive on re-entry so a
+    // cycle can only widen (anyOf) the union, never make it look disjoint.
+    return { type: 'object' };
   }
-  const closed = members.filter((m) => m.additionalProperties === false);
-  const required = [...new Set(members.flatMap((m) => m.required ?? []))];
-  let properties: Record<string, SchemaObject>;
-  if (closed.length > 0) {
-    const first = closed[0];
-    if (!first) {
-      ctx.normalized.set(schema, null);
-      return null;
+  ctx.normalizing.add(schema);
+  try {
+    const members: SchemaObject[] = [];
+    for (const member of schema.allOf) {
+      const normalized = normalizeObjectSchema(
+        resolveBareRef(member, ctx.schemas),
+        ctx,
+      );
+      if (!normalized) {
+        ctx.normalized.set(schema, null);
+        return null;
+      }
+      members.push(normalized);
     }
-    const rest = closed.slice(1);
-    properties = Object.fromEntries(
-      Object.entries(first.properties ?? {}).filter(([key]) =>
-        rest.every((member) => key in (member.properties ?? {})),
-      ),
-    );
-  } else {
-    properties = Object.assign({}, ...members.map((m) => m.properties ?? {}));
+    const closed = members.filter((m) => m.additionalProperties === false);
+    const required = [...new Set(members.flatMap((m) => m.required ?? []))];
+    let properties: Record<string, SchemaObject>;
+    if (closed.length > 0) {
+      const first = closed[0];
+      if (!first) {
+        ctx.normalized.set(schema, null);
+        return null;
+      }
+      const rest = closed.slice(1);
+      properties = Object.fromEntries(
+        Object.entries(first.properties ?? {}).filter(([key]) =>
+          rest.every((member) => key in (member.properties ?? {})),
+        ),
+      );
+    } else {
+      properties = Object.assign({}, ...members.map((m) => m.properties ?? {}));
+    }
+    const merged: SchemaObject = {
+      type: 'object',
+      ...(Object.keys(properties).length > 0 ? { properties } : {}),
+      ...(required.length > 0 ? { required } : {}),
+      ...(closed.length > 0 ? { additionalProperties: false } : {}),
+    };
+    ctx.normalized.set(schema, merged);
+    return merged;
+  } finally {
+    ctx.normalizing.delete(schema);
   }
-  const merged: SchemaObject = {
-    type: 'object',
-    ...(Object.keys(properties).length > 0 ? { properties } : {}),
-    ...(required.length > 0 ? { required } : {}),
-    ...(closed.length > 0 ? { additionalProperties: false } : {}),
-  };
-  ctx.normalized.set(schema, merged);
-  return merged;
 }
 
 /**
@@ -819,8 +831,14 @@ function schemasMayOverlap(
   b: SchemaObject,
   ctx: OverlapCtx,
 ): boolean {
-  const left = normalizeObjectSchema(resolveBareRef(a, ctx.schemas), ctx);
-  const right = normalizeObjectSchema(resolveBareRef(b, ctx.schemas), ctx);
+  const resolvedLeft = resolveBareRef(a, ctx.schemas);
+  const resolvedRight = resolveBareRef(b, ctx.schemas);
+  if (resolvedLeft.type === 'array' && resolvedRight.type === 'array') {
+    // An empty array satisfies both branches, so array pairs always overlap.
+    return true;
+  }
+  const left = normalizeObjectSchema(resolvedLeft, ctx);
+  const right = normalizeObjectSchema(resolvedRight, ctx);
   if (!left || !right) {
     return false;
   }
@@ -963,6 +981,7 @@ function resolvePendingUnions(
   const cache = new WeakMap<SchemaObject, WeakMap<SchemaObject, boolean>>();
   const visiting = new WeakMap<SchemaObject, WeakSet<SchemaObject>>();
   const normalized = new WeakMap<SchemaObject, SchemaObject | null>();
+  const normalizing = new WeakSet<SchemaObject>();
   for (const union of pending) {
     if (!union.allowOverlapAnyOf || !union.schema.oneOf) {
       continue;
@@ -975,6 +994,7 @@ function resolvePendingUnions(
           cache,
           visiting,
           normalized,
+          normalizing,
         }),
       ),
     );

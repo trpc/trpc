@@ -1309,7 +1309,8 @@ describe('hey-api client for properties typed any or unknown', () => {
     expect(
       (
         await sdk.undefinedProperty.anyAndUnknown.composedResultInput({
-          body: { id: 'ok', payload: null },
+          // Tight is closed, so (WideInput & Tight) is unsatisfiable; use the const branch.
+          body: { id: 'ok' },
         })
       ).data?.result.data,
     ).toBe('ok');
