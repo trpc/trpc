@@ -778,8 +778,8 @@ export type ComplexTypesAnyAndUnknownResponses = {
   200: {
     result: {
       data: {
-        anything: unknown;
-        something: unknown;
+        anything?: unknown;
+        something?: unknown;
       };
     };
   };

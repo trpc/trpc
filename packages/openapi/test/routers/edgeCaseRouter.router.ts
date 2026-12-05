@@ -112,6 +112,61 @@ type Plain = { id: string };
 type BrandedId = string & { __brand: Array<string | undefined> };
 type BrandedShared = { id: BrandedId };
 
+// `any` and `unknown` accept `undefined`, which JSON drops from an object.
+type AnyAndUnknown = {
+  id: string;
+  anything: any;
+  something: unknown;
+};
+type AnyShared = { id: string; anything: any };
+type AnyWrapper = { shared: AnyShared };
+// Two aliases with the same shape, so one is reached output-first and the
+// other input-first.
+type AnyOutputFirst = { id: string; anything: any };
+type AnyInputFirst = { id: string; anything: any };
+// A property may be named like a JSON Schema keyword.
+type DollarRef = { id: string; $ref: string };
+
+// A callable intersection still carries a serialisable object member.
+type Decorated = (() => void) & { value: unknown };
+type DecoratedUnion = Decorated | { kind: 'other' };
+// The callable projection overlaps the const branch, so both directions need
+// `anyOf`.
+type CallableResult = ((() => void) & { id: string }) | { id: 'ok' };
+
+// Relaxing `payload` makes `{ id: 'ok' }` match both branches.
+type RelaxedUnion = { id: string; payload: any } | { id: 'ok' };
+
+// A renamed alias is still the same recursive union; while `A` is being
+// converted, its `choice` reference is an empty placeholder.
+type RecursiveChoiceA = {
+  id: string;
+  choice: RecursiveChoice;
+  payload: any;
+};
+type RecursiveChoiceB = { id: 'ok'; choice?: RecursiveChoice };
+type RecursiveChoice = RecursiveChoiceA | RecursiveChoiceB;
+
+// The intersection becomes allOf; after `payload` relaxes, `{ id: 'ok' }`
+// matches both the composed branch and the const branch.
+type Wide = { id: string; payload: any };
+type Tight = { id: string };
+type ComposedResult = (Wide & Tight) | { id: 'ok' };
+
+// Both branches carry the same discriminator value, so the early oneOf
+// shortcut is not safe.
+type SameKind = { kind: 'ok'; payload: any } | { kind: 'ok' };
+
+// Mutual recursion where the outer type has an `any` property. `back` is
+// optional so a finite object can still exercise the cycle.
+type MutualInner = { back?: MutualOuter };
+type MutualOuter = { inner: MutualInner; outerAny: any };
+
+// The relaxed type is reached only through refs, including a union alias.
+type AliasOuter = { maybe?: MaybeAliasInner; outerAny: any };
+type MaybeAliasInner = AliasInner | undefined;
+type AliasInner = { back: AliasOuter; again?: MaybeAliasInner };
+
 export const EdgeCaseRouter = t.router({
   // --- BigInt type ---
   bigint: t.procedure.query((): WithBigInt => ({
@@ -416,6 +471,142 @@ export const EdgeCaseRouter = t.router({
     brandedInput: t.procedure
       .input(z.custom<BrandedShared>())
       .mutation(() => 1),
+
+    anyAndUnknown: t.router({
+      // Control: output drops keys whose value is `undefined`.
+      output: t.procedure.query((): AnyAndUnknown => ({
+        id: '1',
+        anything: undefined,
+        something: undefined,
+      })),
+
+      // The same type as an input keeps every key required.
+      input: t.procedure
+        .input(z.custom<AnyAndUnknown>())
+        .mutation(({ input }) => input.id),
+
+      // The output is built first; the input still gets a strict component.
+      outputFirstOutput: t.procedure.query((): AnyOutputFirst => ({
+        id: '1',
+        anything: undefined,
+      })),
+
+      outputFirstInput: t.procedure
+        .input(z.custom<AnyOutputFirst>())
+        .mutation(({ input }) => input.id),
+
+      // The input is built first; the output still gets a relaxed component.
+      inputFirstInput: t.procedure
+        .input(z.custom<AnyInputFirst>())
+        .mutation(({ input }) => input.id),
+
+      inputFirstOutput: t.procedure.query((): AnyInputFirst => ({
+        id: '1',
+        anything: undefined,
+      })),
+
+      // The relaxed type is nested inside a wrapper, so the wrapper needs a
+      // component per direction too.
+      wrapperOutput: t.procedure.query((): AnyWrapper => ({
+        shared: { id: '1', anything: undefined },
+      })),
+
+      wrapperInput: t.procedure
+        .input(z.custom<AnyWrapper>())
+        .mutation(({ input }) => input.shared.id),
+
+      dollarRef: t.procedure.query((): DollarRef => ({
+        id: '1',
+        $ref: 'schema',
+      })),
+
+      dollarRefInput: t.procedure
+        .input(z.custom<DollarRef>())
+        .mutation(({ input }) => input.$ref),
+
+      // The output has a relaxed `outerAny`; the input must not reuse any
+      // component that reaches it through the cycle.
+      mutualOutput: t.procedure.query((): MutualOuter => ({
+        inner: {},
+        outerAny: undefined,
+      })),
+      mutualInput: t.procedure
+        .input(z.custom<MutualInner>())
+        .mutation(({ input }) => input.back?.outerAny),
+
+      // The same reachability, through a union alias and an optional field.
+      aliasOutput: t.procedure.query((): AliasOuter => ({}) as AliasOuter),
+      aliasInput: t.procedure
+        .input(z.custom<MaybeAliasInner>())
+        .mutation(({ input }) => input?.back.outerAny),
+
+      // A callable intersection whose object member is still serialised.
+      decoratedOutput: t.procedure.query((): Decorated =>
+        Object.assign(() => undefined, {
+          value: undefined,
+          toJSON: () => ({ value: 'x' }),
+        }),
+      ),
+      decoratedInput: t.procedure
+        .input(z.custom<Decorated>())
+        .mutation(({ input }) => typeof input.value),
+
+      decoratedUnionOutput: t.procedure.query((): DecoratedUnion =>
+        Object.assign(() => undefined, {
+          value: undefined,
+          toJSON: () => ({ value: 'x' }),
+        }),
+      ),
+      decoratedUnionInput: t.procedure
+        .input(z.custom<DecoratedUnion>())
+        .mutation(({ input }) => 'value' in input),
+
+      callableResultOutput: t.procedure.query((): CallableResult =>
+        Object.assign(() => undefined, {
+          id: 'ok',
+          toJSON: () => ({ id: 'ok' }),
+        }),
+      ),
+      callableResultInput: t.procedure
+        .input(z.custom<CallableResult>())
+        .mutation(({ input }) => input.id),
+
+      // `{ id: 'ok' }` matches both relaxed union branches; `anyOf` must
+      // accept it while the input side keeps `oneOf`.
+      relaxedUnionOutput: t.procedure.query((): RelaxedUnion => ({ id: 'ok' })),
+      relaxedUnionWithPayload: t.procedure.query((): RelaxedUnion => ({
+        id: 'x',
+        payload: undefined,
+      })),
+      relaxedUnionInput: t.procedure
+        .input(z.custom<RelaxedUnion>())
+        .mutation(({ input }) => input.id),
+
+      recursiveChoiceOutput: t.procedure.query((): RecursiveChoice => ({
+        id: 'root',
+        choice: { id: 'ok', choice: { id: 'ok' } },
+        payload: undefined,
+      })),
+      recursiveChoiceInput: t.procedure
+        .input(z.custom<RecursiveChoice>())
+        .mutation(({ input }) => input.id),
+
+      composedResultOutput: t.procedure.query((): ComposedResult => ({
+        id: 'ok',
+        payload: undefined,
+      })),
+      composedResultInput: t.procedure
+        .input(z.custom<ComposedResult>())
+        .mutation(({ input }) => input.id),
+
+      sameKindOutput: t.procedure.query((): SameKind => ({
+        kind: 'ok',
+        payload: undefined,
+      })),
+      sameKindInput: t.procedure
+        .input(z.custom<SameKind>())
+        .mutation(({ input }) => input.kind),
+    }),
   }),
 });
 

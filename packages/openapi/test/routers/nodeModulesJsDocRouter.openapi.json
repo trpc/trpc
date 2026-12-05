@@ -241,8 +241,7 @@
           "reason": {}
         },
         "required": [
-          "aborted",
-          "reason"
+          "aborted"
         ],
         "additionalProperties": false
       },
