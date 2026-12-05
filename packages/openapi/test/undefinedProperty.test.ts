@@ -88,6 +88,22 @@ const getDeepSharedDoc = memoize(() =>
   }),
 );
 
+const getCollisionDirectionalFirstDoc = memoize(() =>
+  generateOpenAPIDocument(anyOrderFixturePath, {
+    exportName: 'CollisionDirectionalFirst',
+    title: 'Collision',
+    version: '1.0.0',
+  }),
+);
+
+const getCollisionFallbackFirstDoc = memoize(() =>
+  generateOpenAPIDocument(anyOrderFixturePath, {
+    exportName: 'CollisionFallbackFirst',
+    title: 'Collision',
+    version: '1.0.0',
+  }),
+);
+
 describe('generateOpenAPIDocument properties that accept undefined', () => {
   it('produces a valid OpenAPI document', async () => {
     const doc = await getDoc();
@@ -703,6 +719,27 @@ describe('generateOpenAPIDocument properties typed any or unknown', () => {
     const doc = await getDeepSharedDoc();
     expect(Date.now() - started).toBeLessThan(10_000);
     expect(getSchemas(doc)['Layer30']).toBeDefined();
+  });
+
+  // Known limitation: a directional `FooInput` and a fallback name derived
+  // from a `foo` procedure race, and whichever registers second gets `2`.
+  it.fails('allocates the same Input name whichever procedure registers first', async () => {
+    const namedInputName = (
+      doc: Awaited<ReturnType<typeof getCollisionDirectionalFirstDoc>>,
+    ) =>
+      Object.keys(getSchemas(doc)).find((name) => {
+        const schema = getSchemas(doc)[name];
+        return (
+          schema !== undefined &&
+          !('$ref' in schema) &&
+          !!schema.properties?.['id']
+        );
+      });
+    const directionalFirst = await getCollisionDirectionalFirstDoc();
+    const fallbackFirst = await getCollisionFallbackFirstDoc();
+    expect(namedInputName(fallbackFirst)).toBe(
+      namedInputName(directionalFirst),
+    );
   });
 });
 
