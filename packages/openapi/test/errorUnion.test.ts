@@ -1,9 +1,16 @@
 import * as path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import { generateOpenAPIDocument } from '../src/generate';
 import type { Document, SchemaObject } from '../src/types';
-import { DataFirst, ErrorFirst } from './errorUnionFixtures';
+import { heyApiServerResource } from './heyApiServer';
 import { memoize } from './memoize';
+import { client as dataFirstClient } from './routers/errorUnionDataFirstRouter-heyapi/client.gen';
+import { Sdk as DataFirstSdk } from './routers/errorUnionDataFirstRouter-heyapi/sdk.gen';
+import { ErrorUnionDataFirstRouter } from './routers/errorUnionDataFirstRouter.router';
+import { client as firstClient } from './routers/errorUnionFirstRouter-heyapi/client.gen';
+import { Sdk as FirstSdk } from './routers/errorUnionFirstRouter-heyapi/sdk.gen';
+import type { QuerySharedResponses } from './routers/errorUnionFirstRouter-heyapi/types.gen';
+import { ErrorUnionFirstRouter } from './routers/errorUnionFirstRouter.router';
 import {
   getResponseComponent,
   isRef,
@@ -12,15 +19,46 @@ import {
   requireResponseComponentSchema,
   requireSchemaObject,
 } from './types';
+import { validateOpenApi } from './validateOpenApi';
 
-const routerPath = path.resolve(__dirname, 'errorUnionFixtures.ts');
+const firstRouterPath = path.resolve(
+  __dirname,
+  'routers',
+  'errorUnionFirstRouter.router.ts',
+);
+const dataFirstRouterPath = path.resolve(
+  __dirname,
+  'routers',
+  'errorUnionDataFirstRouter.router.ts',
+);
 
-const getErrorFirstDoc = memoize(() =>
-  generateOpenAPIDocument(routerPath, { exportName: 'ErrorFirst' }),
+const getFirstDoc = memoize(() =>
+  generateOpenAPIDocument(firstRouterPath, {
+    exportName: 'ErrorUnionFirstRouter',
+    title: 'Error union first',
+    version: '1.0.0',
+  }),
 );
 const getDataFirstDoc = memoize(() =>
-  generateOpenAPIDocument(routerPath, { exportName: 'DataFirst' }),
+  generateOpenAPIDocument(dataFirstRouterPath, {
+    exportName: 'ErrorUnionDataFirstRouter',
+    title: 'Error union data first',
+    version: '1.0.0',
+  }),
 );
+
+const payloadBranch = {
+  type: 'object',
+  properties: { id: { type: 'string' }, payload: {} },
+  required: ['id'],
+  additionalProperties: false,
+};
+const constBranch = {
+  type: 'object',
+  properties: { id: { type: 'string', const: 'ok' } },
+  required: ['id'],
+  additionalProperties: false,
+};
 
 function getErrorShape(
   doc: Document,
@@ -52,60 +90,98 @@ function getErrorShape(
   );
 }
 
-function expectPolicies(doc: Document, label: string) {
-  const data = requireSchemaObject(
-    requireOutputData({ doc, procPath: 'queryShared' }),
-    doc,
-    'data response',
-  );
-  expect(
-    requireSchemaObject(data.properties?.['value'], doc).anyOf,
-    `${label}: data response union`,
-  ).toBeDefined();
-
+function getErrorShared(doc: Document): SchemaObject {
   const error = getErrorShape(doc, 'withError', 'post');
   const variants = (error.oneOf ?? [error]).map((variant) =>
     requireSchemaObject(variant, doc),
   );
   const withShared = variants.find((variant) => {
     const dataSchema = variant.properties?.['data'];
-    if (!dataSchema) {
-      return false;
-    }
     return (
+      dataSchema !== undefined &&
       requireSchemaObject(dataSchema, doc).properties?.['shared'] !== undefined
     );
   });
-  expect(withShared, `${label}: error variant with shared`).toBeDefined();
+  if (!withShared) {
+    throw new Error('No error variant with a shared property');
+  }
   const errorData = requireSchemaObject(
-    withShared?.properties?.['data'],
+    withShared.properties?.['data'],
     doc,
     'error data',
   );
-  const shared = requireSchemaObject(
+  return requireSchemaObject(
     errorData.properties?.['shared'],
     doc,
     'shared error schema',
   );
-  const errorValue = requireSchemaObject(
-    shared.properties?.['value'],
-    doc,
-    'shared error union',
-  );
-  expect(errorValue.oneOf, `${label}: error union`).toBeDefined();
-  expect(errorValue.anyOf, `${label}: error union`).toBeUndefined();
+}
+
+function expectSchemas(doc: Document, label: string) {
+  expect(
+    requireSchemaObject(
+      requireOutputData({ doc, procPath: 'queryShared' }),
+      doc,
+      'query data',
+    ),
+    `${label}: data response`,
+  ).toEqual({
+    type: 'object',
+    properties: { value: { anyOf: [payloadBranch, constBranch] } },
+    required: ['value'],
+    additionalProperties: false,
+  });
+
+  expect(getErrorShared(doc), `${label}: error shape`).toEqual({
+    type: 'object',
+    properties: { value: { oneOf: [payloadBranch, constBranch] } },
+    required: ['value'],
+    additionalProperties: false,
+  });
+}
+
+function expectQueryType() {
+  expectTypeOf<QuerySharedResponses[200]['result']['data']>().toEqualTypeOf<{
+    value: { id: string; payload?: unknown } | { id: 'ok' };
+  }>();
 }
 
 describe('error and data unions keep their own overlap policy', () => {
-  it('loads both fixture routers', () => {
-    expect([ErrorFirst, DataFirst]).toHaveLength(2);
+  it('validates, types and round-trips the error-first router', async () => {
+    const doc = await getFirstDoc();
+    expect(await validateOpenApi(JSON.stringify(doc, null, 2))).toEqual([]);
+    expectSchemas(doc, 'error-first');
+    expectQueryType();
+
+    await using _server = await heyApiServerResource({
+      router: ErrorUnionFirstRouter,
+      client: firstClient,
+    });
+    const sdk = new FirstSdk({ client: firstClient });
+    expect((await sdk.queryShared()).data?.result.data).toEqual({
+      value: { id: 'ok' },
+    });
+    expect((await sdk.withError({ body: {} })).data?.result.data).toEqual({
+      ok: true,
+    });
   });
 
-  it('keeps data anyOf when the error shape converts first', async () => {
-    expectPolicies(await getErrorFirstDoc(), 'error-first');
-  });
+  it('validates, types and round-trips the data-first router', async () => {
+    const doc = await getDataFirstDoc();
+    expect(await validateOpenApi(JSON.stringify(doc, null, 2))).toEqual([]);
+    expectSchemas(doc, 'data-first');
+    expectQueryType();
 
-  it('keeps data anyOf when the query converts first', async () => {
-    expectPolicies(await getDataFirstDoc(), 'data-first');
+    await using _server = await heyApiServerResource({
+      router: ErrorUnionDataFirstRouter,
+      client: dataFirstClient,
+    });
+    const sdk = new DataFirstSdk({ client: dataFirstClient });
+    expect((await sdk.queryShared()).data?.result.data).toEqual({
+      value: { id: 'ok' },
+    });
+    expect((await sdk.withError({ body: {} })).data?.result.data).toEqual({
+      ok: true,
+    });
   });
 });

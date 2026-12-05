@@ -1,13 +1,11 @@
 import { initTRPC } from '@trpc/server';
 import { z } from 'zod';
 
-// Test-only fixture: the same union type appears in a query output and in an
-// error formatter's `data`. Whichever converts first must not set the policy
-// for the other.
+// The query response converts before the error shape. The data policy must
+// stay on the data component while the error keeps oneOf.
 class SharedError extends Error {}
 
 type SharedLeaf = { id: string; payload: any } | { id: 'ok' };
-// A named object component: its union property is where the policy sticks.
 type Shared = { value: SharedLeaf };
 
 const t = initTRPC.create();
@@ -25,12 +23,9 @@ const withShared = t.procedure.errors((opts) => {
   return undefined;
 });
 
-export const ErrorFirst = t.router({
-  withError: withShared.input(z.object({})).mutation(() => ({ ok: true })),
+export const ErrorUnionDataFirstRouter = t.router({
   queryShared: t.procedure.query((): Shared => ({ value: { id: 'ok' } })),
+  withError: withShared.input(z.object({})).mutation(() => ({ ok: true })),
 });
 
-export const DataFirst = t.router({
-  queryShared: t.procedure.query((): Shared => ({ value: { id: 'ok' } })),
-  withError: withShared.input(z.object({})).mutation(() => ({ ok: true })),
-});
+export type ErrorUnionDataFirstRouter = typeof ErrorUnionDataFirstRouter;
