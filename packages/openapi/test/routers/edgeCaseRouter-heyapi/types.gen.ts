@@ -83,6 +83,8 @@ export type BrandedShared = {
   id: string;
 };
 
+export type Ping = unknown;
+
 export type DefaultErrorShape = {
   message: string;
   /**
@@ -2372,3 +2374,131 @@ export type UndefinedPropertyBrandedInputResponses = {
 };
 
 export type UndefinedPropertyBrandedInputResponse = UndefinedPropertyBrandedInputResponses[keyof UndefinedPropertyBrandedInputResponses];
+
+export type ToJsonMethodUrlData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/toJsonMethod.url';
+};
+
+export type ToJsonMethodUrlErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type ToJsonMethodUrlError = ToJsonMethodUrlErrors[keyof ToJsonMethodUrlErrors];
+
+export type ToJsonMethodUrlResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: string;
+    };
+  };
+};
+
+export type ToJsonMethodUrlResponse = ToJsonMethodUrlResponses[keyof ToJsonMethodUrlResponses];
+
+export type ToJsonMethodMoneyData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/toJsonMethod.money';
+};
+
+export type ToJsonMethodMoneyErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type ToJsonMethodMoneyError = ToJsonMethodMoneyErrors[keyof ToJsonMethodMoneyErrors];
+
+export type ToJsonMethodMoneyResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: {
+        price: string;
+      };
+    };
+  };
+};
+
+export type ToJsonMethodMoneyResponse = ToJsonMethodMoneyResponses[keyof ToJsonMethodMoneyResponses];
+
+export type ToJsonMethodPlainData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/toJsonMethod.plain';
+};
+
+export type ToJsonMethodPlainErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type ToJsonMethodPlainError = ToJsonMethodPlainErrors[keyof ToJsonMethodPlainErrors];
+
+export type ToJsonMethodPlainResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: {
+        cents: number;
+      };
+    };
+  };
+};
+
+export type ToJsonMethodPlainResponse = ToJsonMethodPlainResponses[keyof ToJsonMethodPlainResponses];
+
+export type ToJsonMethodCycleData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/toJsonMethod.cycle';
+};
+
+export type ToJsonMethodCycleErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type ToJsonMethodCycleError = ToJsonMethodCycleErrors[keyof ToJsonMethodCycleErrors];
+
+export type ToJsonMethodCycleResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: Ping;
+    };
+  };
+};
+
+export type ToJsonMethodCycleResponse = ToJsonMethodCycleResponses[keyof ToJsonMethodCycleResponses];

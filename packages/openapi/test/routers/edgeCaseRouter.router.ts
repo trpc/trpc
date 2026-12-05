@@ -5,6 +5,26 @@ const t = initTRPC.create();
 
 // ---------- Edge case types ----------
 
+// `JSON.stringify` sends what `toJSON()` returns, as for Prisma's `Decimal`
+class Money {
+  constructor(public cents: number) {}
+  toJSON() {
+    return (this.cents / 100).toFixed(2);
+  }
+}
+
+// `toJSON()` methods that lead back to each other
+class Ping {
+  toJSON(): Pong {
+    return new Pong();
+  }
+}
+class Pong {
+  toJSON(): Ping {
+    return new Ping();
+  }
+}
+
 // Intersection with disjoint anonymous properties (should merge into single object)
 type DisjointIntersection = { name: string } & { age: number };
 
@@ -420,6 +440,16 @@ export const EdgeCaseRouter = t.router({
     brandedInput: t.procedure
       .input(z.custom<BrandedShared>())
       .mutation(() => 1),
+  }),
+
+  toJsonMethod: t.router({
+    url: t.procedure.query(() => new URL('https://trpc.io/docs')),
+
+    money: t.procedure.query(() => ({ price: new Money(1999) })),
+
+    plain: t.procedure.query(() => ({ cents: 1999 })),
+
+    cycle: t.procedure.query(() => new Ping()),
   }),
 });
 
