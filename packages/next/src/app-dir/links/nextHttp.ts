@@ -1,6 +1,7 @@
 import type {
   HTTPBatchLinkOptions,
   HTTPLinkOptions,
+  inferLinkTransformer,
   OperationContext,
   TRPCLink,
 } from '@trpc/client';
@@ -56,14 +57,25 @@ export type NextLinkBatchOptions<TRoot extends AnyRootTypes> =
  * @see https://trpc.io/docs/client/nextjs/app-router-setup
  */
 // ts-prune-ignore-next
-export function experimental_nextHttpLink<TRouter extends AnyRouter>(
-  opts:
+export function experimental_nextHttpLink<
+  TRouter extends AnyRouter,
+  // captured so an inline link can declare whether it has one
+  TTransformer = unknown,
+>(
+  opts: (
     | NextLinkSingleOptions<TRouter['_def']['_config']['$types']>
-    | NextLinkBatchOptions<TRouter['_def']['_config']['$types']>,
+    | NextLinkBatchOptions<TRouter['_def']['_config']['$types']>
+  ) & { transformer?: TTransformer },
 ): TRPCLink<
   TRouter,
-  // its `headers` callback is given the operation, so may read any field
-  { context: OperationContext & NextLinkContext }
+  {
+    // its `headers` callback is given the operation, so may read any field
+    context: OperationContext & NextLinkContext;
+    transformer: inferLinkTransformer<
+      TRouter['_def']['_config']['$types'],
+      TTransformer
+    >;
+  }
 > {
   return (runtime) => {
     return (ctx) => {

@@ -23,6 +23,7 @@ import {
   type UrlOptionsWithConnectionParams,
 } from './internals/urlWithConnectionParams';
 import type { AugmentedOperationContext, Operation, TRPCLink } from './types';
+import type { inferLinkTransformer } from './types';
 
 async function urlWithConnectionParams(
   opts: UrlOptionsWithConnectionParams,
@@ -74,15 +75,23 @@ type HTTPSubscriptionLinkOptions<
 export function httpSubscriptionLink<
   TInferrable extends InferrableClientTypes,
   TEventSource extends EventSourceLike.AnyConstructor,
+  // captured so an inline link can declare whether it has one
+  TTransformer = unknown,
 >(
   opts: HTTPSubscriptionLinkOptions<
     inferClientTypes<TInferrable>,
     TEventSource
-  >,
+  > & { transformer?: TTransformer },
 ): TRPCLink<
   TInferrable,
-  // its callbacks may read the fields added to `OperationContext`
-  { context: AugmentedOperationContext }
+  {
+    // its callbacks may read the fields added to `OperationContext`
+    context: AugmentedOperationContext;
+    transformer: inferLinkTransformer<
+      inferClientTypes<TInferrable>,
+      TTransformer
+    >;
+  }
 > {
   const transformer = getTransformer(opts.transformer);
   const pathSeparator = resolvePathSeparator(opts.pathSeparator);

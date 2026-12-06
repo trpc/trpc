@@ -183,6 +183,8 @@ For an example use case, see [Disable batching for certain requests](/docs/clien
 
 Create the client with `router: routerType<AppRouter>()` and the `context` each call takes is typed from the links. A link declares what it reads with the second type argument of `TRPCLink`. Built-in links declare theirs: [`retryLink`](./links/retryLink.md#changing-retries-for-one-call) reads `retry`.
 
+A link that sends calls also declares `transformer: true` or `false` in the same type argument, and the client checks it against the router's [transformer](../server/data-transformers.md). Links inside `links` don't get the router's type, so a callback typed by it, such as `retryLink`'s `retry`, needs it as a type argument: [`retryLink<AppRouter>()`](./links/retryLink.md#usage).
+
 ```ts twoslash
 // @filename: server.ts
 import { initTRPC } from '@trpc/server';
