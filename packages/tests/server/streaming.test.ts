@@ -11,6 +11,7 @@ import {
   TRPCClientError,
 } from '@trpc/client';
 import { initTRPC, TRPCError } from '@trpc/server';
+import { fetchRequestHandler } from '@trpc/server/adapters/fetch';
 import { observable } from '@trpc/server/observable';
 import type { InferrableClientTypes } from '@trpc/server/unstable-core-do-not-import';
 import { createDeferred, run } from '@trpc/server/unstable-core-do-not-import';
@@ -1520,4 +1521,44 @@ describe('onError gets the call of an error streamed over httpBatchStreamLink', 
       error: { code: 'CONFLICT' },
     });
   });
+});
+
+describe('Accept header matching', () => {
+  const t = initTRPC.create();
+  const router = t.router({
+    rows: t.procedure.query(async function* () {
+      yield 1;
+    }),
+  });
+
+  async function fetchRows(accept: string) {
+    return fetchRequestHandler({
+      router,
+      endpoint: '/trpc',
+      req: new Request('http://localhost/trpc/rows?batch=1&input={}', {
+        headers: { accept },
+      }),
+    });
+  }
+
+  // Media types are case-insensitive and may carry parameters (RFC 9110 8.3.1, 12.5.1)
+  test.each([
+    'application/jsonl;q=0.9',
+    'Application/JSONL',
+    'text/html, application/jsonl; charset=utf-8',
+  ])('streams when Accept is %j', async (accept) => {
+    const res = await fetchRows(accept);
+
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('"result"');
+  });
+
+  test.each(['application/jsonl;q=0', 'application/jsonl; q=0.000'])(
+    'does not stream when Accept is %j (q=0 means not acceptable)',
+    async (accept) => {
+      const res = await fetchRows(accept);
+
+      expect(res.status).toBe(415);
+    },
+  );
 });
