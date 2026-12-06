@@ -35,6 +35,44 @@ class Wrapper {
 }
 type Holder = { value: Wrapper };
 
+// `toJSON()` that can return `undefined` makes a property optional and an
+// array element nullable
+class MaybeString {
+  constructor(public value?: string) {}
+  toJSON(): string | undefined {
+    return this.value;
+  }
+}
+
+class Omitted {
+  toJSON(): undefined {
+    return undefined;
+  }
+}
+
+type BrandedMoney = Money & { __brand: 'Money' };
+
+class SelfReturning {
+  constructor(public count: number) {}
+  toJSON(): this {
+    return this;
+  }
+}
+
+class Timestamped {
+  constructor(public at: Date) {}
+  toJSON(): { at: Date } {
+    return { at: this.at };
+  }
+}
+
+class Box<T> {
+  constructor(public value: T) {}
+  toJSON(): T {
+    return this.value;
+  }
+}
+
 // Intersection with disjoint anonymous properties (should merge into single object)
 type DisjointIntersection = { name: string } & { age: number };
 
@@ -468,6 +506,39 @@ export const EdgeCaseRouter = t.router({
     holderInput: t.procedure.input(z.custom<Holder>()).mutation(() => 'ok'),
 
     holderOutput: t.procedure.query((): Holder => ({ value: new Wrapper([]) })),
+
+    maybeProperty: t.procedure.query(() => ({
+      label: 'a',
+      value: new MaybeString(),
+    })),
+
+    maybeArray: t.procedure.query(() => [
+      new MaybeString('a'),
+      new MaybeString(),
+    ]),
+
+    omittedProperty: t.procedure.query(() => ({
+      label: 'a',
+      hidden: new Omitted(),
+    })),
+
+    branded: t.procedure.query(
+      (): BrandedMoney => new Money(1999) as BrandedMoney,
+    ),
+
+    urlInput: t.procedure
+      .input(z.custom<{ u: URL }>())
+      .mutation(({ input }) => String(input.u)),
+
+    selfReturning: t.procedure.query(() => new SelfReturning(3)),
+
+    withDate: t.procedure.query(
+      () => new Timestamped(new Date('2025-06-15T10:00:00.000Z')),
+    ),
+
+    boxedDate: t.procedure.query(
+      () => new Box(new Date('2025-06-15T10:00:00.000Z')),
+    ),
   }),
 });
 
