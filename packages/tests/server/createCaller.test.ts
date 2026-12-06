@@ -1,7 +1,6 @@
 import { ignoreErrors } from '@trpc/server/__tests__/suppressLogs';
 import { waitError } from '@trpc/server/__tests__/waitError';
-import { initTRPC, TRPCError } from '@trpc/server';
-import { lazy } from '@trpc/server/unstable-core-do-not-import';
+import { initTRPC, lazy, TRPCError } from '@trpc/server';
 import { z } from 'zod';
 
 describe('with context', () => {
