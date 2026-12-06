@@ -5,6 +5,7 @@ import {
   httpBatchLink,
   httpBatchStreamLink,
   httpLink,
+  httpSSELink,
   httpSubscriptionLink,
   splitLink,
   TRPCClientError,
@@ -161,6 +162,41 @@ describe('pathSeparator: "~"', () => {
     });
     expect(values).toEqual([1, 2]);
     expect(t.sseUrls).toEqual(['/post~onAdd']);
+  });
+
+  test('httpSSELink', async () => {
+    await using t = await setup();
+    const sseUrls: string[] = [];
+    const client = createTRPCClient<typeof t.router>({
+      links: [
+        httpSSELink({
+          url: t.httpUrl,
+          pathSeparator: '~',
+          fetch: (url, init) => {
+            sseUrls.push(
+              new URL(url instanceof Request ? url.url : url).pathname,
+            );
+            return globalThis.fetch(url, init);
+          },
+        }),
+      ],
+    });
+
+    const values: number[] = [];
+    await new Promise<void>((resolve, reject) => {
+      const sub = client.post.onAdd.subscribe(undefined, {
+        onData(value) {
+          values.push(value);
+          if (values.length === 2) {
+            sub.unsubscribe();
+            resolve();
+          }
+        },
+        onError: reject,
+      });
+    });
+    expect(values).toEqual([1, 2]);
+    expect(sseUrls).toEqual(['/post~onAdd']);
   });
 
   test('middlewares, onError and error shapes still see dotted paths', async () => {
