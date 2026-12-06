@@ -1546,6 +1546,8 @@ describe('Accept header matching', () => {
     'application/jsonl;q=0.9',
     'Application/JSONL',
     'text/html, application/jsonl; charset=utf-8',
+    'application/jsonl;profile="a,b"',
+    'application/jsonl;profile="x;q=0"',
   ])('streams when Accept is %j', async (accept) => {
     const res = await fetchRows(accept);
 
@@ -1553,7 +1555,11 @@ describe('Accept header matching', () => {
     expect(await res.text()).toContain('"result"');
   });
 
-  test.each(['application/jsonl;q=0', 'application/jsonl; q=0.000'])(
+  test.each([
+    'application/jsonl;q=0',
+    'application/jsonl; q=0.000',
+    'application/jsonl;profile="a,b";q=0',
+  ])(
     'does not stream when Accept is %j (q=0 means not acceptable)',
     async (accept) => {
       const res = await fetchRows(accept);
