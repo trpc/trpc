@@ -5,13 +5,23 @@ import { emptyObject, isObject, isPlainObject } from '../utils';
 import { parseConnectionParamsFromString } from './parseConnectionParams';
 import type { TRPCAcceptHeader, TRPCRequestInfo } from './types';
 
+/**
+ * Media types are case-insensitive and may carry parameters; `q=0` means "not acceptable"
+ * @see https://www.rfc-editor.org/rfc/rfc9110#section-8.3.1
+ * @see https://www.rfc-editor.org/rfc/rfc9110#section-12.5.1
+ */
+function isAcceptableJsonl(member: string) {
+  const [type, ...params] = member.toLowerCase().split(';');
+  return (
+    type?.trim() === 'application/jsonl' &&
+    !params.some((param) => /^\s*q\s*=\s*0(\.0*)?\s*$/.test(param))
+  );
+}
+
 export function getAcceptHeader(headers: Headers): TRPCAcceptHeader | null {
   return (
     (headers.get('trpc-accept') as TRPCAcceptHeader | null) ??
-    (headers
-      .get('accept')
-      ?.split(',')
-      .some((t) => t.trim() === 'application/jsonl')
+    (headers.get('accept')?.split(',').some(isAcceptableJsonl)
       ? 'application/jsonl'
       : null)
   );
