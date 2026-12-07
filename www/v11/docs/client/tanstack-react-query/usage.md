@@ -237,7 +237,7 @@ A query that returns an async generator streams with [`httpBatchStreamLink`](/do
 
 - The query is `pending` until the first chunk, then `success`, and `fetching` until the last chunk.
 - When a refetch's response arrives, `data` is cleared and the query is `pending` until its first chunk.
-- A refetch stops the older stream once the query already has data: later chunks do not reach the cache, and the request is aborted at its next chunk. A stream that has not produced data yet is reused.
+- A refetch stops the older stream when the query already has data, including data already in the cache. Later chunks do not reach the cache, and the request is aborted at its next chunk. A stream with no chunks is reused only when the query has nothing cached.
 - `queryClient.cancelQueries()` stops the stream the same way, and chunks already written stay in the cache.
 - Unmounting doesn't stop the stream, unless you set `trpc: { abortOnUnmount: true }`.
 
@@ -277,13 +277,13 @@ export function Numbers() {
 
 ### Cancellation {#cancellation}
 
-Without `trpc: { abortOnUnmount: true }`, unmount and a query-key change do not cancel a query that is not a stream. `queryClient.cancelQueries()` still cancels it, restores the data from before that fetch, and drops the result still in flight. The request keeps running, because no signal reaches the call. The flag passes [React Query's `AbortSignal`](https://tanstack.com/query/v5/docs/framework/react/guides/query-cancellation) through, so the request aborts too.
+Without `trpc: { abortOnUnmount: true }`, unmount and a query-key change do not cancel a query that is not a stream. `queryClient.cancelQueries()` still cancels it and drops the result still in flight. A `queryOptions` call gets a private signal, not [React Query's](https://tanstack.com/query/v5/docs/framework/react/guides/query-cancellation), and that signal is not aborted, so the request keeps running. The flag passes React Query's signal through, so the request aborts too.
 
-Unmount and a query-key change abort that request only when no other observer is still using the query. `queryClient.cancelQueries()` cancels the query even if observers remain. `cancelQueries(undefined, { revert: false })` keeps the current data instead of restoring the data from before the fetch.
+Unmount and a query-key change abort that request only when no other observer is still using the query. `queryClient.cancelQueries()` cancels the query even if observers remain. `cancelQueries(undefined, { revert: false })` keeps the current data. Otherwise `cancelQueries()` restores the data from before the fetch, unless the cache was written during the fetch, as with `setQueryData`. That write stays.
 
-`cancelQueries()` aborts a streamed query even when the flag is off. A refetch aborts it only once the query already has data. A stream that has produced no data yet is reused, and chunks already written stay. See [Streaming responses](#streaming).
+`cancelQueries()` aborts a streamed query even when the flag is off. A refetch aborts it when the query already has data, including data already in the cache. A stream with no chunks is reused only when the query has nothing cached, and chunks already written stay. See [Streaming responses](#streaming).
 
-With [`httpBatchLink`](/docs/client/links/httpBatchLink) or [`httpBatchStreamLink`](/docs/client/links/httpBatchStreamLink), the request stops only when every call has a signal that aborts. A call with no such signal keeps the request running after the other queries are cancelled. Cancelling one query drops its result and leaves the request running for the rest of the batch.
+With [`httpBatchLink`](/docs/client/links/httpBatchLink), the request stops only when every call's signal aborts. A call whose signal never aborts keeps it running. With [`httpBatchStreamLink`](/docs/client/links/httpBatchStreamLink), a finished call aborts its own link signal, so it does not hold the request open. Cancelling a stream that is still going can then stop the request. Cancelling one query drops its result and leaves the request running for the rest of the batch.
 
 ### `infiniteQueryOptions` - querying infinite data {#infiniteQueryOptions}
 

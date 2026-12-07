@@ -9,7 +9,7 @@ parent: "client/nextjs/pages-router/setup"
 order: 74
 ---
 
-Without `abortOnUnmount`, unmount and a query-key change do not cancel a query that is not a stream. `queryClient.cancelQueries()` still cancels it and drops the result still in flight, but the request keeps running. Set `abortOnUnmount` to pass React Query's signal through, so the request aborts too. Unmount and a query-key change abort that request only when no other observer is still using the query. `queryClient.cancelQueries()` cancels the query even if observers remain. `cancelQueries()` aborts a streamed query even when the flag is off. A refetch aborts that stream only once the query already has data. A stream that has produced no data yet is reused.
+Without `abortOnUnmount`, unmount and a query-key change do not cancel a query that is not a stream. `queryClient.cancelQueries()` still cancels it and drops the result still in flight, but the request keeps running. A `queryOptions` call gets a private signal, not React Query's, and that signal is not aborted. Set `abortOnUnmount` to pass React Query's signal through, so the request aborts too. Unmount and a query-key change abort that request only when no other observer is still using the query. `queryClient.cancelQueries()` cancels the query even if observers remain. `cancelQueries()` aborts a streamed query even when the flag is off. A refetch aborts that stream when the query already has data, including data already in the cache. A stream with no chunks is reused only when the query has nothing cached.
 
 ```tsx twoslash title='pages/posts/[id].tsx'
 // @jsx: react-jsx
@@ -60,7 +60,7 @@ export default function PostViewPage() {
 
 There's no global switch: `createTRPCContext()` takes no options, so set it on each query that needs it. It works for `queryOptions` and `infiniteQueryOptions`, since TanStack React Query only cancels queries.
 
-With `httpBatchLink` or `httpBatchStreamLink`, the request stops only when every call has a signal that aborts. A call with no such signal keeps the request running after the other queries are cancelled. Cancelling one query alone just drops its result. To stop the request for a single query, send it through `httpLink`, for instance with a [`splitLink`](/docs/client/links/splitLink).
+With `httpBatchLink`, the request stops only when every call's signal aborts. A call whose signal never aborts keeps it running. With `httpBatchStreamLink`, a finished call aborts its own link signal, so it does not hold the request open. Cancelling a stream that is still going can then stop the request. Cancelling one query alone just drops its result. To stop the request for a single query, send it through `httpLink`, for instance with a [`splitLink`](/docs/client/links/splitLink).
 
 :::note
 `createTRPCNext`'s `abortOnUnmount` in `config` set this for every query. Like the rest of `createTRPCNext`, it's deprecated. See [Moving from `createTRPCNext`](./setup.md#moving-from-createtrpcnext).
