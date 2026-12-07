@@ -146,7 +146,10 @@ export async function nodeHTTPRequestHandler<
           response,
           rawResponse: opts.res,
         });
-      }).catch(internal_exceptionHandler(opts));
+      })
+        .catch(internal_exceptionHandler(opts))
+        // a client that leaves mid-response closes `res` without `finish`
+        .finally(resolve);
     });
   });
 }

@@ -1,12 +1,14 @@
 import { EventEmitter } from 'events';
 import * as http from 'http';
 import type { AddressInfo } from 'net';
+import { createTRPCClient, httpSubscriptionLink } from '@trpc/client';
 import type { inferRouterOutputs } from '@trpc/server';
 import { initTRPC } from '@trpc/server';
 import * as trpcNext from '@trpc/server/adapters/next';
 import type { TRPCErrorResponse, TRPCSuccessResponse } from '@trpc/server/rpc';
 import type { DefaultErrorShape } from '@trpc/server/unstable-core-do-not-import';
 import { createDeferred } from '@trpc/server/unstable-core-do-not-import';
+import { EventSourcePolyfill } from 'event-source-polyfill';
 
 function createHttpServer(opts: {
   handler: trpcNext.NextApiHandler;
@@ -267,6 +269,54 @@ test('middleware passes the request', async () => {
       },
     }
   `);
+
+  await server.close();
+});
+
+test('handler resolves when the client leaves a subscription', async () => {
+  const t = initTRPC.create();
+
+  const router = t.router({
+    onEvent: t.procedure.subscription(async function* (opts) {
+      yield 'started';
+      await new Promise((resolve) =>
+        opts.signal?.addEventListener('abort', resolve),
+      );
+    }),
+  });
+
+  const nextHandler = trpcNext.createNextApiHandler({ router });
+  const handled = vi.fn();
+  const server = createHttpServer({
+    handler: async (req, res) => {
+      await nextHandler(req, res);
+      handled();
+    },
+    query: {
+      trpc: 'onEvent',
+    },
+  });
+
+  const client = createTRPCClient<typeof router>({
+    links: [
+      httpSubscriptionLink({
+        url: server.httpUrl,
+        EventSource: EventSourcePolyfill,
+      }),
+    ],
+  });
+
+  const onData = vi.fn();
+  const subscription = client.onEvent.subscribe(undefined, { onData });
+  await vi.waitFor(() => {
+    expect(onData).toHaveBeenCalledWith('started');
+  });
+
+  subscription.unsubscribe();
+
+  await vi.waitFor(() => {
+    expect(handled).toHaveBeenCalledOnce();
+  });
 
   await server.close();
 });

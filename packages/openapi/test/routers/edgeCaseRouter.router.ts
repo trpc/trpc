@@ -309,6 +309,10 @@ export const EdgeCaseRouter = t.router({
     nullishOutput: t.procedure
       .output(z.string().nullish())
       .query(() => undefined),
+
+    nullableOutput: t.procedure
+      .output(z.string().nullable())
+      .query(() => 'name'),
   }),
 
   optionalTuple: t.router({

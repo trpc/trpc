@@ -1325,6 +1325,37 @@ export type OptionalInputNullishOutputResponses = {
 
 export type OptionalInputNullishOutputResponse = OptionalInputNullishOutputResponses[keyof OptionalInputNullishOutputResponses];
 
+export type OptionalInputNullableOutputData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/optionalInput.nullableOutput';
+};
+
+export type OptionalInputNullableOutputErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type OptionalInputNullableOutputError = OptionalInputNullableOutputErrors[keyof OptionalInputNullableOutputErrors];
+
+export type OptionalInputNullableOutputResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: string | null;
+    };
+  };
+};
+
+export type OptionalInputNullableOutputResponse = OptionalInputNullableOutputResponses[keyof OptionalInputNullableOutputResponses];
+
 export type OptionalTuplePairWithOptionalMetaData = {
   body?: never;
   path?: never;
