@@ -274,6 +274,16 @@ export function Numbers() {
 }
 ```
 
+### Cancellation {#cancellation}
+
+A query that is not a stream is not cancelled unless that query sets `trpc: { abortOnUnmount: true }`. The flag passes [React Query's `AbortSignal`](https://tanstack.com/query/v5/docs/framework/react/guides/query-cancellation) through to the call.
+
+Unmount and a query-key change abort the request only when no other observer is still using that query. `queryClient.cancelQueries()` aborts it even if observers remain. TanStack Query does not store the result of a request that is still in flight. `cancelQueries()` reverts to the previous data. `cancelQueries({ revert: false })` keeps data that was already written, including partial data from a stream.
+
+A streamed query is still aborted on refetch or `cancelQueries()` when the flag is off. See [Streaming responses](#streaming).
+
+With [`httpBatchLink`](/docs/client/links/httpBatchLink) or [`httpBatchStreamLink`](/docs/client/links/httpBatchStreamLink), the request stops only once every call in its batch is cancelled. Cancelling one query drops its result and leaves the request running for the rest of the batch.
+
 ### `infiniteQueryOptions` - querying infinite data {#infiniteQueryOptions}
 
 Available for all query procedures that take a cursor input. Provides a type-safe wrapper around [Tanstack's `infiniteQueryOptions` function](https://tanstack.com/query/latest/docs/framework/react/reference/infiniteQueryOptions). The first argument is the input for the procedure, and the second argument accepts any native Tanstack React Query options.

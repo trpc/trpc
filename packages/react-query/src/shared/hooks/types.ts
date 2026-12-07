@@ -52,7 +52,18 @@ export interface TRPCReactRequestOptions
    */
   ssr?: boolean;
   /**
-   * Opt out or into aborting request on unmount
+   * Pass React Query's `AbortSignal` through to this procedure call.
+   *
+   * Unmount and a query-key change abort the request only when no other
+   * observer is still using that query. `queryClient.cancelQueries()` and
+   * `utils.<route>.cancel()` abort it even if observers remain.
+   *
+   * The in-flight result is not stored. `cancelQueries()` reverts to the
+   * previous data. `cancelQueries({ revert: false })` keeps data already
+   * written, including partial data from a stream.
+   *
+   * With `httpBatchLink` or `httpBatchStreamLink`, the request stops only
+   * once every call in its batch is cancelled.
    */
   abortOnUnmount?: boolean;
 }

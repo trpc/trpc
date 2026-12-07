@@ -44,7 +44,7 @@ interface UseTRPCQueryOptions
 Since `UseTRPCQueryOptions` extends `@tanstack/react-query`'s `UseQueryOptions`, you can use any of their options here such as `enabled`, `refetchOnWindowFocus`, etc. We also have some `trpc` specific options that let you opt in or out of certain behaviors on a per-procedure level:
 
 - **`trpc.ssr`:** If you have `ssr: true` in `createTRPCNext` (deprecated, see [Moving from `createTRPCNext`](/docs/client/nextjs/pages-router/setup#moving-from-createtrpcnext)), you can set this to false to disable ssr for this particular query. _Note that this does not work the other way around, i.e., you can not enable ssr on a procedure if your global config is set to false._
-- **`trpc.abortOnUnmount`:** Override the global `abortOnUnmount` of `createTRPCReact` or `createTRPCNext`. When on, tRPC forwards React Query's signal. Unmount and a query-key change abort the request only after the last observer leaves. `cancelQueries()` and `utils.<route>.cancel()` abort it even if observers remain. With `httpBatchLink`, one cancelled query does not abort the HTTP request while another call in that batch is still active. See [Aborting Procedure Calls](/docs/client/react/aborting-procedure-calls).
+- **`trpc.abortOnUnmount`:** Override the global `abortOnUnmount` of `createTRPCReact` or `createTRPCNext`, and opt in or out of aborting queries on unmount.
 - **`trpc.context`:** Add extra meta data that could be used in [Links](/docs/client/links).
 
 :::tip

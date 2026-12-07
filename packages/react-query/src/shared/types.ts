@@ -335,8 +335,8 @@ export interface CreateTRPCReactOptions<_TRouter extends AnyRouter> {
    * previous data. `cancelQueries({ revert: false })` keeps data already
    * written, including partial data from a stream.
    *
-   * With `httpBatchLink`, cancelling one query does not abort the HTTP
-   * request while another call in that batch is still active.
+   * With `httpBatchLink` or `httpBatchStreamLink`, the request stops only
+   * once every call in its batch is cancelled.
    *
    * @default false
    * @see https://tanstack.com/query/v5/docs/framework/react/guides/query-cancellation
