@@ -15,16 +15,21 @@ import type {
   IndexSignatureIdsThenNameResponses,
   IndexSignatureNamed,
   IndexSignatureNamedRefAndIdsResponses,
+  IndexSignatureNamedRefAndUpperKeyResponses,
   IndexSignatureNestedRecordInputData,
   IndexSignatureNumberOrPrefixedResponses,
   IndexSignatureNumberThenStringIndexResponses,
   IndexSignatureNumberThenUnknownRecordResponses,
   IndexSignatureNumberThenUpperKeyResponses,
   IndexSignatureStringThenNumberIndexResponses,
+  IndexSignatureStringThenUpperKeyResponses,
   IndexSignatureTopLevelRecordInputData,
   IndexSignatureTwoNumberRecordsResponses,
   IndexSignatureUnknownRecordThenNumberResponses,
+  IndexSignatureUpperKeyAndNamedRefResponses,
   IndexSignatureUpperKeyThenNumberResponses,
+  IndexSignatureUpperKeyThenStringResponses,
+  IndexSignatureUpperThenLowerKeyResponses,
   IndexSignatureWithNameResponses,
 } from './routers/edgeCaseRouter-heyapi/types.gen';
 import { EdgeCaseRouter } from './routers/edgeCaseRouter.router';
@@ -241,6 +246,41 @@ describe('generateOpenAPIDocument index signatures', () => {
     ).toEqual({ allOf: [named, ids] });
   });
 
+  // In JSON Schema its value type would apply to the $ref's `name` as well.
+  it('drops the value type of a key type with no regex beside a $ref member', async () => {
+    const doc = await getDoc();
+    const named = { $ref: '#/components/schemas/IndexSignatureNamed' };
+    expect(
+      requireEnvelopeDataSchema({
+        doc,
+        procPath: 'indexSignature.upperKeyAndNamedRef',
+      }),
+    ).toEqual({ allOf: [{ type: 'object' }, named] });
+    expect(
+      requireEnvelopeDataSchema({
+        doc,
+        procPath: 'indexSignature.namedRefAndUpperKey',
+      }),
+    ).toEqual({ allOf: [named, { type: 'object' }] });
+  });
+
+  it.each([
+    ['stringThenUpperKey', { type: ['string', 'number'] }],
+    ['upperKeyThenString', { type: ['string', 'number'] }],
+    ['upperThenLowerKey', { anyOf: [{ type: 'number' }, { type: 'string' }] }],
+  ])(
+    'does not let a key type with no regex narrow the other keys in %s',
+    async (procedure, additionalProperties) => {
+      const doc = await getDoc();
+      expect(
+        requireEnvelopeDataSchema({
+          doc,
+          procPath: `indexSignature.${procedure}`,
+        }),
+      ).toEqual({ type: 'object', additionalProperties });
+    },
+  );
+
   it('leaves a named property that is not a number name to its own type', async () => {
     const doc = await getDoc();
     expect(
@@ -381,6 +421,21 @@ describe('hey-api client for index signatures', () => {
     expectTypeOf<
       IndexSignatureNamedRefAndIdsResponses[200]['result']['data']
     >().toEqualTypeOf<IndexSignatureNamed & { [key: string]: unknown }>();
+    expectTypeOf<
+      IndexSignatureUpperKeyAndNamedRefResponses[200]['result']['data']
+    >().toEqualTypeOf<{ [key: string]: unknown } & IndexSignatureNamed>();
+    expectTypeOf<
+      IndexSignatureNamedRefAndUpperKeyResponses[200]['result']['data']
+    >().toEqualTypeOf<IndexSignatureNamed & { [key: string]: unknown }>();
+    expectTypeOf<
+      IndexSignatureStringThenUpperKeyResponses[200]['result']['data']
+    >().toEqualTypeOf<{ [key: string]: string | number }>();
+    expectTypeOf<
+      IndexSignatureUpperKeyThenStringResponses[200]['result']['data']
+    >().toEqualTypeOf<{ [key: string]: string | number }>();
+    expectTypeOf<
+      IndexSignatureUpperThenLowerKeyResponses[200]['result']['data']
+    >().toEqualTypeOf<{ [key: string]: number | string }>();
     // No pin for `zeroPaddedName`: hey-api writes the `"01"` property as `1`.
     expectTypeOf<
       IndexSignatureTwoNumberRecordsResponses[200]['result']['data']
@@ -453,7 +508,12 @@ describe('hey-api client for index signatures', () => {
     expect(
       (await sdk.indexSignature.twoNumberRecords()).data?.result.data,
     ).toEqual({ 1: { a: 'x', b: 1 } });
-    for (const procedure of ['idsAndNamedRef', 'namedRefAndIds'] as const) {
+    for (const procedure of [
+      'idsAndNamedRef',
+      'namedRefAndIds',
+      'upperKeyAndNamedRef',
+      'namedRefAndUpperKey',
+    ] as const) {
       expect((await sdk.indexSignature[procedure]()).data?.result.data).toEqual(
         { name: 'a' },
       );
@@ -464,6 +524,15 @@ describe('hey-api client for index signatures', () => {
     ] as const) {
       expect((await sdk.indexSignature[procedure]()).data?.result.data).toEqual(
         { a: 's', 1: true },
+      );
+    }
+    for (const procedure of [
+      'stringThenUpperKey',
+      'upperKeyThenString',
+      'upperThenLowerKey',
+    ] as const) {
+      expect((await sdk.indexSignature[procedure]()).data?.result.data).toEqual(
+        { a: 's', A: 1 },
       );
     }
     for (const procedure of [

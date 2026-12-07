@@ -784,24 +784,58 @@ function intersectSchemas(schemas: SchemaObject[]): SchemaObject {
 }
 
 /**
+ * `additionalProperties` schemas that come from index signatures with no key
+ * regex, such as `Uppercase<string>`. In JSON Schema they look like a `string`
+ * signature's, but in TS they don't apply to every key.
+ */
+const noPatternValues = new WeakSet<SchemaObject>();
+
+function createNoPatternValue(schemas: SchemaObject[]): SchemaObject {
+  const value = schemas.length === 1 ? { ...schemas[0] } : { anyOf: schemas };
+  noPatternValues.add(value);
+  return value;
+}
+
+function isNoPatternValue(
+  value: SchemaObject['additionalProperties'],
+): value is SchemaObject {
+  return typeof value === 'object' && noPatternValues.has(value);
+}
+
+/**
  * `allOf` applies `additionalProperties` to each member on its own, so the
- * `false` that closes an index-only member would reject the keys the other
- * members declare. Drop it there; the key patterns still apply.
+ * `false` that closes an index-only member, or the value type of a key type
+ * with no regex, would reject the keys the other members declare. Drop it
+ * there; the key patterns still apply.
  */
 function toAllOf(schemas: SchemaObject[]): SchemaObject {
   return {
     allOf: schemas.map((s) => {
-      if (
-        !s.patternProperties ||
-        s.properties ||
-        s.additionalProperties !== false
-      ) {
-        return s;
-      }
-      const { additionalProperties: _closed, ...open } = s;
-      return open;
+      const { additionalProperties, ...open } = s;
+      const isClosedIndex =
+        additionalProperties === false && s.patternProperties && !s.properties;
+      return isClosedIndex || isNoPatternValue(additionalProperties) ? open : s;
     }),
   };
+}
+
+/**
+ * The `additionalProperties` of two merged members. A TS object type is never
+ * exact, so an intersection allows every extra key some member allows: `false`
+ * only closes its own member, and a value type for keys with no regex must not
+ * replace a `string` signature's, whatever the member order.
+ */
+function mergeAdditionalProperties(
+  a: SchemaObject['additionalProperties'],
+  b: SchemaObject['additionalProperties'],
+): SchemaObject['additionalProperties'] {
+  if (b === undefined || (b === false && a !== undefined)) {
+    return a;
+  }
+  if (isNoPatternValue(a) && isNoPatternValue(b)) {
+    return createNoPatternValue([a, b]);
+  }
+  return a && isNoPatternValue(b) ? a : b;
 }
 
 /** True when the schema is an inline `{ type: "object", ... }` (not a $ref). */
@@ -850,15 +884,10 @@ function mergeObjectSchemas(schemas: SchemaObject[]): SchemaObject {
     if (s.required) {
       required.push(...s.required);
     }
-    // A TS object type is never exact, so an intersection allows every extra
-    // key some member allows. `false` only closes its own member and must not
-    // replace another member's value schema, whatever the member order.
-    if (
-      s.additionalProperties !== undefined &&
-      (s.additionalProperties !== false || additionalProperties === undefined)
-    ) {
-      additionalProperties = s.additionalProperties;
-    }
+    additionalProperties = mergeAdditionalProperties(
+      additionalProperties,
+      s.additionalProperties,
+    );
   }
 
   const result: SchemaObject = { type: 'object' };
@@ -1089,9 +1118,8 @@ function convertIndexSignatures(
         patternProperties[`^(?:${pattern})$`] = schema;
       }
     }
-    const [onlyUnmatched] = unmatched;
     const additionalProperties =
-      unmatched.length > 1 ? { anyOf: unmatched } : (onlyUnmatched ?? false);
+      unmatched.length > 0 ? createNoPatternValue(unmatched) : false;
     return Object.keys(patternProperties).length > 0
       ? { patternProperties, additionalProperties }
       : { additionalProperties };

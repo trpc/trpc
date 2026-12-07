@@ -2874,6 +2874,171 @@ export type IndexSignatureNamedRefAndIdsResponses = {
 
 export type IndexSignatureNamedRefAndIdsResponse = IndexSignatureNamedRefAndIdsResponses[keyof IndexSignatureNamedRefAndIdsResponses];
 
+export type IndexSignatureUpperKeyAndNamedRefData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/indexSignature.upperKeyAndNamedRef';
+};
+
+export type IndexSignatureUpperKeyAndNamedRefErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type IndexSignatureUpperKeyAndNamedRefError = IndexSignatureUpperKeyAndNamedRefErrors[keyof IndexSignatureUpperKeyAndNamedRefErrors];
+
+export type IndexSignatureUpperKeyAndNamedRefResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: {
+        [key: string]: unknown;
+      } & IndexSignatureNamed;
+    };
+  };
+};
+
+export type IndexSignatureUpperKeyAndNamedRefResponse = IndexSignatureUpperKeyAndNamedRefResponses[keyof IndexSignatureUpperKeyAndNamedRefResponses];
+
+export type IndexSignatureNamedRefAndUpperKeyData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/indexSignature.namedRefAndUpperKey';
+};
+
+export type IndexSignatureNamedRefAndUpperKeyErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type IndexSignatureNamedRefAndUpperKeyError = IndexSignatureNamedRefAndUpperKeyErrors[keyof IndexSignatureNamedRefAndUpperKeyErrors];
+
+export type IndexSignatureNamedRefAndUpperKeyResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: IndexSignatureNamed & {
+        [key: string]: unknown;
+      };
+    };
+  };
+};
+
+export type IndexSignatureNamedRefAndUpperKeyResponse = IndexSignatureNamedRefAndUpperKeyResponses[keyof IndexSignatureNamedRefAndUpperKeyResponses];
+
+export type IndexSignatureStringThenUpperKeyData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/indexSignature.stringThenUpperKey';
+};
+
+export type IndexSignatureStringThenUpperKeyErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type IndexSignatureStringThenUpperKeyError = IndexSignatureStringThenUpperKeyErrors[keyof IndexSignatureStringThenUpperKeyErrors];
+
+export type IndexSignatureStringThenUpperKeyResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: {
+        [key: string]: string | number;
+      };
+    };
+  };
+};
+
+export type IndexSignatureStringThenUpperKeyResponse = IndexSignatureStringThenUpperKeyResponses[keyof IndexSignatureStringThenUpperKeyResponses];
+
+export type IndexSignatureUpperKeyThenStringData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/indexSignature.upperKeyThenString';
+};
+
+export type IndexSignatureUpperKeyThenStringErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type IndexSignatureUpperKeyThenStringError = IndexSignatureUpperKeyThenStringErrors[keyof IndexSignatureUpperKeyThenStringErrors];
+
+export type IndexSignatureUpperKeyThenStringResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: {
+        [key: string]: string | number;
+      };
+    };
+  };
+};
+
+export type IndexSignatureUpperKeyThenStringResponse = IndexSignatureUpperKeyThenStringResponses[keyof IndexSignatureUpperKeyThenStringResponses];
+
+export type IndexSignatureUpperThenLowerKeyData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/indexSignature.upperThenLowerKey';
+};
+
+export type IndexSignatureUpperThenLowerKeyErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type IndexSignatureUpperThenLowerKeyError = IndexSignatureUpperThenLowerKeyErrors[keyof IndexSignatureUpperThenLowerKeyErrors];
+
+export type IndexSignatureUpperThenLowerKeyResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: {
+        [key: string]: number | string;
+      };
+    };
+  };
+};
+
+export type IndexSignatureUpperThenLowerKeyResponse = IndexSignatureUpperThenLowerKeyResponses[keyof IndexSignatureUpperThenLowerKeyResponses];
+
 export type IndexSignatureZeroPaddedNameData = {
   body?: never;
   path?: never;

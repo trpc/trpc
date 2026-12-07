@@ -515,6 +515,32 @@ export const EdgeCaseRouter = t.router({
       (): IndexSignatureNamed & Record<number, boolean> => ({ name: 'a' }),
     ),
 
+    // Nor may a key type with no regex apply its value type to `name`.
+    upperKeyAndNamedRef: t.procedure.query(
+      (): Record<Uppercase<string>, number> & IndexSignatureNamed => ({
+        name: 'a',
+      }),
+    ),
+    namedRefAndUpperKey: t.procedure.query(
+      (): IndexSignatureNamed & Record<Uppercase<string>, number> => ({
+        name: 'a',
+      }),
+    ),
+
+    // A key type with no regex must not narrow the other keys either.
+    stringThenUpperKey: t.procedure.query(
+      (): Record<string, string | number> &
+        Record<Uppercase<string>, number> => ({ a: 's', A: 1 }),
+    ),
+    upperKeyThenString: t.procedure.query(
+      (): Record<Uppercase<string>, number> &
+        Record<string, string | number> => ({ a: 's', A: 1 }),
+    ),
+    upperThenLowerKey: t.procedure.query(
+      (): Record<Uppercase<string>, number> &
+        Record<Lowercase<string>, string> => ({ A: 1, a: 's' }),
+    ),
+
     // `01` is not a number name in TS, so the number signature skips it.
     zeroPaddedName: t.procedure.query(
       (): { '01': string; [id: number]: boolean } => ({
