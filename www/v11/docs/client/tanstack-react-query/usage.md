@@ -237,7 +237,8 @@ A query that returns an async generator streams with [`httpBatchStreamLink`](/do
 
 - The query is `pending` until the first chunk, then `success`, and `fetching` until the last chunk.
 - When a refetch's response arrives, `data` is cleared and the query is `pending` until its first chunk.
-- A refetch or `queryClient.cancelQueries()` stops the older stream: its chunks no longer reach the cache, and its request is aborted at its next chunk.
+- A refetch stops the older stream once the query already has data: later chunks do not reach the cache, and the request is aborted at its next chunk. A stream that has not produced data yet is reused.
+- `queryClient.cancelQueries()` stops the stream the same way, and chunks already written stay in the cache.
 - Unmounting doesn't stop the stream, unless you set `trpc: { abortOnUnmount: true }`.
 
 ```tsx twoslash
@@ -276,13 +277,13 @@ export function Numbers() {
 
 ### Cancellation {#cancellation}
 
-A query that is not a stream is not cancelled unless that query sets `trpc: { abortOnUnmount: true }`. The flag passes [React Query's `AbortSignal`](https://tanstack.com/query/v5/docs/framework/react/guides/query-cancellation) through to the call.
+Without `trpc: { abortOnUnmount: true }`, unmount and a query-key change do not cancel a query that is not a stream. `queryClient.cancelQueries()` still cancels it, restores the data from before that fetch, and drops the result still in flight. The request keeps running, because no signal reaches the call. The flag passes [React Query's `AbortSignal`](https://tanstack.com/query/v5/docs/framework/react/guides/query-cancellation) through, so the request aborts too.
 
-Unmount and a query-key change abort the request only when no other observer is still using that query. `queryClient.cancelQueries()` aborts it even if observers remain. TanStack Query does not store the result of a request that is still in flight. `cancelQueries()` reverts to the previous data. `cancelQueries({ revert: false })` keeps data that was already written, including partial data from a stream.
+Unmount and a query-key change abort that request only when no other observer is still using the query. `queryClient.cancelQueries()` cancels the query even if observers remain. `cancelQueries(undefined, { revert: false })` keeps the current data instead of restoring the data from before the fetch.
 
-A streamed query is still aborted on refetch or `cancelQueries()` when the flag is off. See [Streaming responses](#streaming).
+`cancelQueries()` aborts a streamed query even when the flag is off. A refetch aborts it only once the query already has data. A stream that has produced no data yet is reused, and chunks already written stay. See [Streaming responses](#streaming).
 
-With [`httpBatchLink`](/docs/client/links/httpBatchLink) or [`httpBatchStreamLink`](/docs/client/links/httpBatchStreamLink), the request stops only once every call in its batch is cancelled. Cancelling one query drops its result and leaves the request running for the rest of the batch.
+With [`httpBatchLink`](/docs/client/links/httpBatchLink) or [`httpBatchStreamLink`](/docs/client/links/httpBatchStreamLink), the request stops only when every call has a signal that aborts. A call with no such signal keeps the request running after the other queries are cancelled. Cancelling one query drops its result and leaves the request running for the rest of the batch.
 
 ### `infiniteQueryOptions` - querying infinite data {#infiniteQueryOptions}
 

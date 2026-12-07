@@ -58,12 +58,13 @@ export interface TRPCReactRequestOptions
    * observer is still using that query. `queryClient.cancelQueries()` and
    * `utils.<route>.cancel()` abort it even if observers remain.
    *
-   * The in-flight result is not stored. `cancelQueries()` reverts to the
-   * previous data. `cancelQueries({ revert: false })` keeps data already
-   * written, including partial data from a stream.
+   * The result of a cancelled request is not stored. `cancelQueries()`
+   * restores the data from before the fetch. `cancelQueries(undefined, { revert: false })`
+   * keeps the current data.
    *
    * With `httpBatchLink` or `httpBatchStreamLink`, the request stops only
-   * once every call in its batch is cancelled.
+   * when every call has a signal that aborts. A call with no signal keeps
+   * the request running.
    */
   abortOnUnmount?: boolean;
 }
