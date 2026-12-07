@@ -1033,13 +1033,14 @@ function convertTupleType(
 
 /**
  * Every key `String(n)` gives for a number, such as `1`, `-1.5`, `1e+21`,
- * `Infinity` and `NaN`, and no other spelling: TS only applies a `number`
- * index signature to a key that survives `String(+key)`, so `01` and `1.50`
- * stay free for named properties. Unanchored, so a template literal can
- * embed it.
+ * `Infinity` and `NaN`. TS only applies a `number` index signature to a key
+ * that survives `String(+key)`, so `01`, `1.50` and `1e+1` stay free for named
+ * properties: an exponent starts at `e+21` or `e-7`. A regex can't round, so
+ * keys with more digits than a number holds still match. Unanchored, so a
+ * template literal can embed it.
  */
 const NUMBER_KEY_PATTERN =
-  'NaN|0|-?(?:Infinity|0\\.\\d*[1-9]|[1-9]\\d*(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e[+-][1-9]\\d*)';
+  'NaN|0|-?(?:Infinity|0\\.0{0,5}[1-9](?:\\d*[1-9])?|[1-9]\\d{0,20}(?:\\.\\d*[1-9])?|[1-9](?:\\.\\d*[1-9])?e(?:\\+(?:2[1-9]|[3-9]\\d|[1-3]\\d\\d)|-(?:[7-9]|[1-9]\\d\\d?)))';
 
 /**
  * An unanchored regex for the keys of an index signature, or null when there

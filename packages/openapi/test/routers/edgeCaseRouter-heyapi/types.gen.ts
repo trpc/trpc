@@ -3073,6 +3073,40 @@ export type IndexSignatureZeroPaddedNameResponses = {
 
 export type IndexSignatureZeroPaddedNameResponse = IndexSignatureZeroPaddedNameResponses[keyof IndexSignatureZeroPaddedNameResponses];
 
+export type IndexSignatureExponentNameData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/indexSignature.exponentName';
+};
+
+export type IndexSignatureExponentNameErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type IndexSignatureExponentNameError = IndexSignatureExponentNameErrors[keyof IndexSignatureExponentNameErrors];
+
+export type IndexSignatureExponentNameResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: {
+        '1e+1': string;
+        [key: string]: boolean | string;
+      };
+    };
+  };
+};
+
+export type IndexSignatureExponentNameResponse = IndexSignatureExponentNameResponses[keyof IndexSignatureExponentNameResponses];
+
 export type IndexSignatureTwoNumberRecordsData = {
   body?: never;
   path?: never;

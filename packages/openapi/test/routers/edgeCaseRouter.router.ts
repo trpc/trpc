@@ -549,6 +549,14 @@ export const EdgeCaseRouter = t.router({
       }),
     ),
 
+    // Nor is `1e+1`: `String(10)` is `10`.
+    exponentName: t.procedure.query(
+      (): { '1e+1': string; [id: number]: boolean } => ({
+        '1e+1': 'label',
+        1: true,
+      }),
+    ),
+
     // A number key must match both records' value types.
     twoNumberRecords: t.procedure.query(
       (): Record<number, { a: string }> & Record<number, { b: number }> => ({
