@@ -97,10 +97,13 @@ export interface TRPCReactRequestOptions<
    * from before the fetch, unless the cache was written during the fetch,
    * as with `setQueryData`. That write stays.
    *
-   * `cancelQueries()` aborts a streamed query even when this is off. A refetch
-   * aborts it when the query already has data, including data already in the
-   * cache. A stream with no chunks is reused only when the query has nothing
-   * cached, and chunks already written stay.
+   * `cancelQueries()` stops a streamed query from writing further chunks even
+   * when this is off. A refetch replaces that stream when the query already
+   * has data, including cached data, unless `cancelRefetch` is `false`.
+   * `refetch({ cancelRefetch: false })` reuses the active stream. A stream
+   * with no chunks is reused only when the query has nothing cached, and
+   * chunks already written stay. With this off, the request aborts after the
+   * current read finishes, so it can stay open if no further chunk arrives.
    *
    * With `httpBatchLink`, the request stops only when every call's signal
    * aborts. A call whose signal never aborts keeps it running. With

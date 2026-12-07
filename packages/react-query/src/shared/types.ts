@@ -332,9 +332,10 @@ export interface CreateTRPCReactOptions<_TRouter extends AnyRouter> {
    * `utils.<route>.cancel()` abort it even if observers remain.
    *
    * The result of a cancelled request is not stored. `cancelQueries()`
-   * restores the data from before the fetch, unless the cache was written
-   * during the fetch, as with `setQueryData`. That write stays.
-   * `cancelQueries(undefined, { revert: false })` keeps the current data.
+   * restores the data from before the fetch. Before React Query 5.85.1 a
+   * `setQueryData` write during the fetch is discarded. From 5.85.1 that
+   * write stays. `cancelQueries(undefined, { revert: false })` keeps the
+   * current data.
    *
    * With `httpBatchLink`, the request stops only when every call's signal
    * aborts. A call whose signal never aborts keeps it running. With
