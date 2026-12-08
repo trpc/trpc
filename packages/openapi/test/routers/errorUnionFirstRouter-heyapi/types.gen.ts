@@ -35,15 +35,6 @@ export type Shared = {
   };
 };
 
-export type Shared2 = {
-  value: {
-    id: string;
-    payload?: unknown;
-  } | {
-    id: 'ok';
-  };
-};
-
 export type WithErrorErrorShape = DefaultErrorShape | {
   message: string;
   /**
@@ -100,6 +91,39 @@ export type WithErrorResponses = {
 
 export type WithErrorResponse = WithErrorResponses[keyof WithErrorResponses];
 
+export type ThrowsSharedData = {
+  body: {
+    [key: string]: unknown;
+  };
+  path?: never;
+  query?: never;
+  url: '/throwsShared';
+};
+
+export type ThrowsSharedErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: WithErrorErrorShape;
+  };
+};
+
+export type ThrowsSharedError = ThrowsSharedErrors[keyof ThrowsSharedErrors];
+
+export type ThrowsSharedResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: unknown;
+    };
+  };
+};
+
+export type ThrowsSharedResponse = ThrowsSharedResponses[keyof ThrowsSharedResponses];
+
 export type QuerySharedData = {
   body?: never;
   path?: never;
@@ -124,7 +148,7 @@ export type QuerySharedResponses = {
    */
   200: {
     result: {
-      data: Shared2;
+      data: Shared;
     };
   };
 };

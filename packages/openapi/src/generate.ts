@@ -216,12 +216,6 @@ interface SchemaCtx {
   /** Map from TS type identity to its registered schema name. */
   typeToRef: TypeToRef;
   direction: 'input' | 'output';
-  /**
-   * Whether an overlapping union may switch from `oneOf` to `anyOf`. The
-   * error-shape unions keep `oneOf` to preserve their existing response
-   * schemas; data schemas use the overlap check.
-   */
-  allowOverlapAnyOf: boolean;
   /** Unions whose oneOf/anyOf choice waits for referenced components to finish. */
   pendingUnions: PendingUnion[];
 }
@@ -229,7 +223,6 @@ interface SchemaCtx {
 interface PendingUnion {
   schema: SchemaObject;
   members: SchemaObject[];
-  allowOverlapAnyOf: boolean;
 }
 
 type TypeToRef = Pick<Map<Type, string>, 'get' | 'has' | 'set'>;
@@ -709,7 +702,6 @@ function convertUnionType(
   ctx.pendingUnions.push({
     schema: union,
     members: distinctSchemas,
-    allowOverlapAnyOf: ctx.allowOverlapAnyOf,
   });
   return union;
 }
@@ -841,7 +833,11 @@ function schemasMayOverlap(
   const left = normalizeObjectSchema(resolvedLeft, ctx);
   const right = normalizeObjectSchema(resolvedRight, ctx);
   if (!left || !right) {
-    return false;
+    return (
+      resolvedLeft.type !== undefined &&
+      resolvedRight.type !== undefined &&
+      !schemasConflict(resolvedLeft, resolvedRight, ctx)
+    );
   }
   const cached = ctx.cache.get(left)?.get(right);
   if (cached !== undefined) {
@@ -916,6 +912,8 @@ function overlapObjectSchemas(
   return true;
 }
 
+const NUMBER_SCHEMA_TYPES = new Set(['integer', 'number']);
+
 /** Whether the two property schemas accept no common value. */
 function schemasConflict(
   a: SchemaObject,
@@ -929,7 +927,12 @@ function schemasConflict(
   if (
     leftTypes &&
     rightTypes &&
-    !leftTypes.some((type) => rightTypes.includes(type))
+    !leftTypes.some(
+      (type) =>
+        rightTypes.includes(type) ||
+        (NUMBER_SCHEMA_TYPES.has(type) &&
+          rightTypes.some((other) => NUMBER_SCHEMA_TYPES.has(other))),
+    )
   ) {
     return true;
   }
@@ -984,7 +987,7 @@ function resolvePendingUnions(
   const normalized = new WeakMap<SchemaObject, SchemaObject | null>();
   const normalizing = new WeakSet<SchemaObject>();
   for (const union of pending) {
-    if (!union.allowOverlapAnyOf || !union.schema.oneOf) {
+    if (!union.schema.oneOf) {
       continue;
     }
     const mayOverlap = union.members.some((schema, index) =>
@@ -1539,7 +1542,6 @@ interface WalkCtx {
   seen: Set<Type>;
   schemaCtx: SchemaCtx;
   inputSchemaCtx: SchemaCtx;
-  errorSchemaCtx: SchemaCtx;
   /** Runtime descriptions keyed by procedure path (when a router instance is available). */
   runtimeDescriptions: Map<string, RuntimeDescriptions>;
   /** The router-wide error shape, used to spot procedures that differ from it. */
@@ -1857,7 +1859,7 @@ function extractProcedureErrorSchema(
     return null;
   }
 
-  const schema = typeToJsonSchema(errorType, ctx.errorSchemaCtx);
+  const schema = typeToJsonSchema(errorType, schemaCtx);
   return isNonEmptySchema(schema) ? schema : null;
 }
 
@@ -1908,7 +1910,6 @@ function getShapeKey(type: Type, checker: Checker): string {
     schemas: {},
     typeToRef: new Map(),
     direction: 'output',
-    allowOverlapAnyOf: true,
     pendingUnions: [],
   };
   const inline = (
@@ -2449,14 +2450,7 @@ export async function generateOpenAPIDocument(
     schemas: {},
     typeToRef: new Map(),
     direction: 'output',
-    allowOverlapAnyOf: true,
     pendingUnions: [],
-  };
-  const errorSchemaCtx: SchemaCtx = {
-    ...schemaCtx,
-    visited: new Set(),
-    typeToRef: new Map(),
-    allowOverlapAnyOf: false,
   };
 
   // Try to dynamically import the router to extract schema descriptions
@@ -2475,13 +2469,12 @@ export async function generateOpenAPIDocument(
       direction: 'input',
       typeToRef: createInputTypeToRef(schemaCtx.typeToRef, checker),
     },
-    errorSchemaCtx,
     runtimeDescriptions,
     routerErrorType: getRouterErrorType(routerType, checker),
   };
   walkType({ type: routerType, ctx: walkCtx, currentPath: '' });
 
-  const errorSchema = extractErrorSchema(routerType, checker, errorSchemaCtx);
+  const errorSchema = extractErrorSchema(routerType, checker, schemaCtx);
   resolvePendingUnions(schemaCtx.pendingUnions, schemaCtx.schemas);
   const pathSeparator =
     options.pathSeparator ?? router?._def._config.pathSeparator ?? '.';

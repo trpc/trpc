@@ -35,15 +35,6 @@ export type DefaultErrorData = {
   stack?: string;
 };
 
-export type Shared2 = {
-  value: {
-    id: string;
-    payload?: unknown;
-  } | {
-    id: 'ok';
-  };
-};
-
 export type WithErrorErrorShape = DefaultErrorShape | {
   message: string;
   /**
@@ -61,7 +52,7 @@ export type WithErrorErrorShape = DefaultErrorShape | {
      * The error's stack trace, only when `isDev` is set.
      */
     stack?: string;
-    shared: Shared2;
+    shared: Shared;
   };
 };
 
@@ -130,3 +121,36 @@ export type WithErrorResponses = {
 };
 
 export type WithErrorResponse = WithErrorResponses[keyof WithErrorResponses];
+
+export type ThrowsSharedData = {
+  body: {
+    [key: string]: unknown;
+  };
+  path?: never;
+  query?: never;
+  url: '/throwsShared';
+};
+
+export type ThrowsSharedErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: WithErrorErrorShape;
+  };
+};
+
+export type ThrowsSharedError = ThrowsSharedErrors[keyof ThrowsSharedErrors];
+
+export type ThrowsSharedResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: unknown;
+    };
+  };
+};
+
+export type ThrowsSharedResponse = ThrowsSharedResponses[keyof ThrowsSharedResponses];

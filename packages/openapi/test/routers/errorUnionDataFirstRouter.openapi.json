@@ -105,6 +105,58 @@
           }
         }
       }
+    },
+    "/throwsShared": {
+      "post": {
+        "operationId": "throwsShared",
+        "tags": [
+          "throwsShared"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "not": {}
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/WithErrorError"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": {
+                  "not": {}
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -235,45 +287,6 @@
         ],
         "additionalProperties": false
       },
-      "Shared2": {
-        "type": "object",
-        "properties": {
-          "value": {
-            "oneOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string"
-                  },
-                  "payload": {}
-                },
-                "required": [
-                  "id"
-                ],
-                "additionalProperties": false
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string",
-                    "const": "ok"
-                  }
-                },
-                "required": [
-                  "id"
-                ],
-                "additionalProperties": false
-              }
-            ]
-          }
-        },
-        "required": [
-          "value"
-        ],
-        "additionalProperties": false
-      },
       "WithErrorErrorShape": {
         "oneOf": [
           {
@@ -349,7 +362,7 @@
                     "description": "The error's stack trace, only when `isDev` is set."
                   },
                   "shared": {
-                    "$ref": "#/components/schemas/Shared2"
+                    "$ref": "#/components/schemas/Shared"
                   }
                 },
                 "required": [

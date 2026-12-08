@@ -92,14 +92,14 @@ function getErrorSchema(
   return requireSchemaObject(error, from, 'error shape');
 }
 
-/** The `oneOf` members of a procedure's error shape, with `$ref`s resolved */
+/** The union members of a procedure's error shape, with `$ref`s resolved */
 function getErrorVariants(
   from: Document,
   opPath: string,
   method: 'get' | 'post',
 ): SchemaObject[] {
   const error = getErrorSchema(from, opPath, method);
-  return (error.oneOf ?? [error]).map((variant) =>
+  return (error.oneOf ?? error.anyOf ?? [error]).map((variant) =>
     requireSchemaObject(variant, from, 'error variant'),
   );
 }

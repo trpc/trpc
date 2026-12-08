@@ -13,6 +13,7 @@ import type { QuerySharedResponses } from './routers/errorUnionFirstRouter-heyap
 import { ErrorUnionFirstRouter } from './routers/errorUnionFirstRouter.router';
 import {
   getResponseComponent,
+  getSchemas,
   isRef,
   requireOperation,
   requireOutputData,
@@ -92,7 +93,7 @@ function getErrorShape(
 
 function getErrorShared(doc: Document): SchemaObject {
   const error = getErrorShape(doc, 'withError', 'post');
-  const variants = (error.oneOf ?? [error]).map((variant) =>
+  const variants = (error.oneOf ?? error.anyOf ?? [error]).map((variant) =>
     requireSchemaObject(variant, doc),
   );
   const withShared = variants.find((variant) => {
@@ -134,10 +135,13 @@ function expectSchemas(doc: Document, label: string) {
 
   expect(getErrorShared(doc), `${label}: error shape`).toEqual({
     type: 'object',
-    properties: { value: { oneOf: [payloadBranch, constBranch] } },
+    properties: { value: { anyOf: [payloadBranch, constBranch] } },
     required: ['value'],
     additionalProperties: false,
   });
+  expect(getSchemas(doc), `${label}: shared component`).not.toHaveProperty(
+    'Shared2',
+  );
 }
 
 function expectQueryType() {
@@ -146,7 +150,7 @@ function expectQueryType() {
   }>();
 }
 
-describe('error and data unions keep their own overlap policy', () => {
+describe('error and data unions share one overlap policy', () => {
   it('validates, types and round-trips the error-first router', async () => {
     const doc = await getFirstDoc();
     expect(await validateOpenApi(JSON.stringify(doc, null, 2))).toEqual([]);
@@ -163,6 +167,11 @@ describe('error and data unions keep their own overlap policy', () => {
     });
     expect((await sdk.withError({ body: {} })).data?.result.data).toEqual({
       ok: true,
+    });
+    // `{ id: 'ok' }` matches both branches, so the error union must use anyOf.
+    const thrown = await sdk.throwsShared({ body: {} });
+    expect(thrown.error).toMatchObject({
+      error: { data: { shared: { value: { id: 'ok' } } } },
     });
   });
 
@@ -182,6 +191,11 @@ describe('error and data unions keep their own overlap policy', () => {
     });
     expect((await sdk.withError({ body: {} })).data?.result.data).toEqual({
       ok: true,
+    });
+    // `{ id: 'ok' }` matches both branches, so the error union must use anyOf.
+    const thrown = await sdk.throwsShared({ body: {} });
+    expect(thrown.error).toMatchObject({
+      error: { data: { shared: { value: { id: 'ok' } } } },
     });
   });
 });

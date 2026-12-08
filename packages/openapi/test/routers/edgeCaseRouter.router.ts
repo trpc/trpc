@@ -378,6 +378,12 @@ export const EdgeCaseRouter = t.router({
     size: t.procedure.query((): Size => 'small'),
 
     literalOrNumber: t.procedure.query((): 'auto' | number => 'auto'),
+
+    bigintOrNumber: t.procedure.query(
+      (): { value: bigint } | { value: number } => ({ value: 1 }),
+    ),
+
+    bareBigintOrNumber: t.procedure.query((): bigint | number => 1),
   }),
 
   restTuple: t.router({

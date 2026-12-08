@@ -533,7 +533,7 @@
         ]
       },
       "OptionalExtraErrorShape": {
-        "oneOf": [
+        "anyOf": [
           {
             "$ref": "#/components/schemas/DefaultErrorShape"
           },
@@ -627,7 +627,7 @@
         ]
       },
       "KeywordNamedExtraErrorShape": {
-        "oneOf": [
+        "anyOf": [
           {
             "$ref": "#/components/schemas/DefaultErrorShape"
           },

@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { QuerySharedData, QuerySharedErrors, QuerySharedResponses, WithErrorData, WithErrorErrors, WithErrorResponses } from './types.gen';
+import type { QuerySharedData, QuerySharedErrors, QuerySharedResponses, ThrowsSharedData, ThrowsSharedErrors, ThrowsSharedResponses, WithErrorData, WithErrorErrors, WithErrorResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
   /**
@@ -60,6 +60,17 @@ export class Sdk extends HeyApiClient {
   public withError<ThrowOnError extends boolean = false>(options: Options<WithErrorData, ThrowOnError>): RequestResult<WithErrorResponses, WithErrorErrors, ThrowOnError> {
     return (options.client ?? this.client).post<WithErrorResponses, WithErrorErrors, ThrowOnError>({
       url: '/withError',
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+      }
+    });
+  }
+
+  public throwsShared<ThrowOnError extends boolean = false>(options: Options<ThrowsSharedData, ThrowOnError>): RequestResult<ThrowsSharedResponses, ThrowsSharedErrors, ThrowOnError> {
+    return (options.client ?? this.client).post<ThrowsSharedResponses, ThrowsSharedErrors, ThrowOnError>({
+      url: '/throwsShared',
       ...options,
       headers: {
         'Content-Type': 'application/json',

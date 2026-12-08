@@ -1714,6 +1714,72 @@ export type OverlappingUnionLiteralOrNumberResponses = {
 
 export type OverlappingUnionLiteralOrNumberResponse = OverlappingUnionLiteralOrNumberResponses[keyof OverlappingUnionLiteralOrNumberResponses];
 
+export type OverlappingUnionBigintOrNumberData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/overlappingUnion.bigintOrNumber';
+};
+
+export type OverlappingUnionBigintOrNumberErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type OverlappingUnionBigintOrNumberError = OverlappingUnionBigintOrNumberErrors[keyof OverlappingUnionBigintOrNumberErrors];
+
+export type OverlappingUnionBigintOrNumberResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: {
+        value: bigint;
+      } | {
+        value: number;
+      };
+    };
+  };
+};
+
+export type OverlappingUnionBigintOrNumberResponse = OverlappingUnionBigintOrNumberResponses[keyof OverlappingUnionBigintOrNumberResponses];
+
+export type OverlappingUnionBareBigintOrNumberData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/overlappingUnion.bareBigintOrNumber';
+};
+
+export type OverlappingUnionBareBigintOrNumberErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type OverlappingUnionBareBigintOrNumberError = OverlappingUnionBareBigintOrNumberErrors[keyof OverlappingUnionBareBigintOrNumberErrors];
+
+export type OverlappingUnionBareBigintOrNumberResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: number | bigint;
+    };
+  };
+};
+
+export type OverlappingUnionBareBigintOrNumberResponse = OverlappingUnionBareBigintOrNumberResponses[keyof OverlappingUnionBareBigintOrNumberResponses];
+
 export type RestTupleTrailingRestData = {
   body?: never;
   path?: never;
