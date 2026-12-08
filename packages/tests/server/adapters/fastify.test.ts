@@ -761,6 +761,10 @@ describe('a status a procedure sets on the reply', () => {
       noContent: t.procedure.mutation(({ ctx }) => {
         ctx.res.status(204);
       }),
+      resetContent: t.procedure.query(({ ctx }) => {
+        ctx.res.status(205);
+        return 'reset';
+      }),
       ticks: t.procedure.subscription(({ ctx, signal }) => {
         ctx.res.status(204);
         signal?.addEventListener('abort', onAbort);
@@ -812,6 +816,16 @@ describe('a status a procedure sets on the reply', () => {
 
     expect(res.status).toBe(204);
     expect(await res.text()).toBe('');
+  });
+
+  test('is sent without chunked framing when it allows no body', async () => {
+    await using app = await setup();
+    const res = await globalThis.fetch(`${app.url}/resetContent?batch=1`, {
+      headers: { 'trpc-accept': 'application/jsonl' },
+    });
+
+    expect(res.status).toBe(205);
+    expect(res.headers.get('transfer-encoding')).toBeNull();
   });
 
   test('stops a subscription when it allows no body', async () => {

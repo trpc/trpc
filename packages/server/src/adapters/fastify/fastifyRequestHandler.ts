@@ -110,13 +110,18 @@ function withReplyStatus(opts: { response: Response; reply: FastifyReply }) {
   if (status === 200 || status < 200 || status > 599) {
     return opts.response;
   }
-  const init = { status, headers: opts.response.headers };
   if (status === 204 || status === 205 || status === 304) {
-    // these can't have a body: cancel it so that calls streaming into it stop
+    // these can't have a body: cancel it so that calls streaming into it stop,
+    // and drop the chunked framing it would have been sent with
     opts.response.body?.cancel().catch(() => {
       // an errored body has already reported its failure
     });
-    return new Response(null, init);
+    const headers = new Headers(opts.response.headers);
+    headers.delete('transfer-encoding');
+    return new Response(null, { status, headers });
   }
-  return new Response(opts.response.body, init);
+  return new Response(opts.response.body, {
+    status,
+    headers: opts.response.headers,
+  });
 }
