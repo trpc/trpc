@@ -6,49 +6,33 @@ import { parseConnectionParamsFromString } from './parseConnectionParams';
 import type { TRPCAcceptHeader, TRPCRequestInfo } from './types';
 
 /**
- * Split on `separator`, ignoring any inside a double-quoted string (a backslash escapes the next character)
- * @see https://www.rfc-editor.org/rfc/rfc9110#section-5.6.4
- */
-function splitOutsideQuotes(value: string, separator: string) {
-  const parts: string[] = [];
-  let start = 0;
-  let quoted = false;
-  for (let i = 0; i < value.length; i++) {
-    const char = value[i];
-    if (quoted && char === '\\') {
-      i++;
-    } else if (char === '"') {
-      quoted = !quoted;
-    } else if (char === separator && !quoted) {
-      parts.push(value.slice(start, i));
-      start = i + 1;
-    }
-  }
-  parts.push(value.slice(start));
-  return parts;
-}
-
-/**
  * Media types are case-insensitive and may carry parameters; `q=0` means "not acceptable"
  * @see https://www.rfc-editor.org/rfc/rfc9110#section-8.3.1
  * @see https://www.rfc-editor.org/rfc/rfc9110#section-12.5.1
  */
-function isAcceptableJsonl(member: string) {
-  const [type, ...params] = splitOutsideQuotes(member.toLowerCase(), ';');
-  return (
-    type?.trim() === 'application/jsonl' &&
-    !params.some((param) => /^\s*q\s*=\s*0(\.0*)?\s*$/.test(param))
-  );
+function acceptsJsonl(accept: string) {
+  return accept
+    .split('"')
+    .filter((_, index) => index % 2 === 0) // drop quoted values, which may hold `,` or `;`
+    .join('')
+    .toLowerCase()
+    .split(',')
+    .some((member) => {
+      const [type, ...params] = member.split(';');
+      return (
+        type?.trim() === 'application/jsonl' &&
+        !params.some((param) => {
+          const [key, value] = param.split('=');
+          return key?.trim() === 'q' && Number(value) === 0;
+        })
+      );
+    });
 }
 
 export function getAcceptHeader(headers: Headers): TRPCAcceptHeader | null {
   return (
     (headers.get('trpc-accept') as TRPCAcceptHeader | null) ??
-    (splitOutsideQuotes(headers.get('accept') ?? '', ',').some(
-      isAcceptableJsonl,
-    )
-      ? 'application/jsonl'
-      : null)
+    (acceptsJsonl(headers.get('accept') ?? '') ? 'application/jsonl' : null)
   );
 }
 
