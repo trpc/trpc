@@ -97,5 +97,26 @@ export async function fastifyRequestHandler<
     res.headers.set('vary', mergeVary(vary, res.headers.get('vary')));
   }
 
-  await opts.res.send(res);
+  await opts.res.send(withReplyStatus({ response: res, reply: opts.res }));
+}
+
+/**
+ * Fastify sends a Response's status in place of the reply's, so keep a status
+ * a procedure or middleware set on the reply, as the Node.js adapters do.
+ */
+function withReplyStatus(opts: { response: Response; reply: FastifyReply }) {
+  const status = opts.reply.statusCode;
+  // 200 is the reply's default, and a Response only takes 200 to 599
+  if (status === 200 || status < 200 || status > 599) {
+    return opts.response;
+  }
+  const init = { status, headers: opts.response.headers };
+  if (status === 204 || status === 205 || status === 304) {
+    // these can't have a body: cancel it so that calls streaming into it stop
+    opts.response.body?.cancel().catch(() => {
+      // an errored body has already reported its failure
+    });
+    return new Response(null, init);
+  }
+  return new Response(opts.response.body, init);
 }
