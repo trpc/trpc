@@ -153,6 +153,10 @@ export function localLink<TRouter extends AnyRouter>(
           if (isTRPCClientError<TRouter>(cause)) {
             return cause;
           }
+          if (isAbortError(cause)) {
+            // the caller aborted, so there is no procedure error to format
+            return TRPCClientError.from(cause);
+          }
           const error = getTRPCErrorFromUnknown(cause);
 
           const shape = getTRPCErrorShape({
