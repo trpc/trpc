@@ -9,7 +9,10 @@ import { Sdk as DataFirstSdk } from './routers/errorUnionDataFirstRouter-heyapi/
 import { ErrorUnionDataFirstRouter } from './routers/errorUnionDataFirstRouter.router';
 import { client as firstClient } from './routers/errorUnionFirstRouter-heyapi/client.gen';
 import { Sdk as FirstSdk } from './routers/errorUnionFirstRouter-heyapi/sdk.gen';
-import type { QuerySharedResponses } from './routers/errorUnionFirstRouter-heyapi/types.gen';
+import type {
+  QuerySharedResponses,
+  ThrowsSharedError,
+} from './routers/errorUnionFirstRouter-heyapi/types.gen';
 import { ErrorUnionFirstRouter } from './routers/errorUnionFirstRouter.router';
 import {
   getResponseComponent,
@@ -148,6 +151,12 @@ function expectQueryType() {
   expectTypeOf<QuerySharedResponses[200]['result']['data']>().toEqualTypeOf<{
     value: { id: string; payload?: unknown } | { id: 'ok' };
   }>();
+  expectTypeOf<
+    Extract<
+      ThrowsSharedError['error'],
+      { data: { shared: unknown } }
+    >['data']['shared']
+  >().toEqualTypeOf<QuerySharedResponses[200]['result']['data']>();
 }
 
 describe('error and data unions share one overlap policy', () => {
