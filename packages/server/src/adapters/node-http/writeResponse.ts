@@ -79,6 +79,10 @@ export function mergeVary(
       fields.set(name.toLowerCase(), name);
     }
   }
+  // `*` already covers every field and has to stand alone
+  if (fields.has('*')) {
+    return '*';
+  }
   return Array.from(fields.values()).join(', ');
 }
 
@@ -98,7 +102,7 @@ export async function writeResponse(opts: {
     rawResponse.statusCode = response.status;
   }
   for (const [key, value] of response.headers) {
-    if (key.toLowerCase() === 'set-cookie') continue;
+    if (key === 'set-cookie') continue;
     rawResponse.setHeader(
       key,
       key === 'vary' ? mergeVary(rawResponse.getHeader(key), value) : value,
