@@ -1332,19 +1332,14 @@ const OCTET_INPUT_TYPE_NAMES = new Set([
 
 const FORM_DATA_TYPE_NAMES = new Set(['FormData']);
 
-function isBuiltinDeclarationFile(
-  fileName: string,
-  typeName: string,
-): boolean {
+function isBuiltinDeclarationFile(fileName: string, typeName: string): boolean {
   return (
     /(^|[\\/])lib\.[^\\/]*\.d\.ts$/.test(fileName) ||
     /[\\/](@types[\\/]node|undici-types|@trpc[\\/]server)[\\/]/.test(
       fileName,
     ) ||
     (typeName === 'FileLike' &&
-      /[\\/]packages[\\/]server[\\/].*contentTypeParsers\.ts$/.test(
-        fileName,
-      ))
+      /[\\/]packages[\\/]server[\\/].*contentTypeParsers\.ts$/.test(fileName))
   );
 }
 
