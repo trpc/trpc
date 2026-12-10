@@ -1330,6 +1330,32 @@ const OCTET_INPUT_TYPE_NAMES = new Set([
   'Uint8Array',
 ]);
 
+const FORM_DATA_TYPE_NAMES = new Set(['FormData']);
+
+function isBuiltinDeclarationFile(fileName: string): boolean {
+  return (
+    /(^|[\\/])lib\.[^\\/]*\.d\.ts$/.test(fileName) ||
+    /[\\/](@types[\\/]node|undici-types|@trpc[\\/]server)[\\/]/.test(
+      fileName,
+    ) ||
+    /[\\/]packages[\\/]server[\\/]/.test(fileName)
+  );
+}
+
+function isNonJsonInputType(member: Type, names: Set<string>): boolean {
+  const symbol = member.getSymbol() ?? member.getAliasSymbol();
+  if (!symbol || !names.has(symbol.name)) {
+    return false;
+  }
+  const declarations = getDeclarations(symbol);
+  return (
+    declarations.length > 0 &&
+    declarations.every((declaration) =>
+      isBuiltinDeclarationFile(declaration.getSourceFile().fileName),
+    )
+  );
+}
+
 function getInputContentType(type: Type | null): string | null {
   if (!type) {
     return null;
@@ -1344,16 +1370,13 @@ function getInputContentType(type: Type | null): string | null {
   if (members.length === 0) {
     return null;
   }
-  const names = members.map(
-    (member) => member.getSymbol()?.name ?? member.getAliasSymbol()?.name,
-  );
-  if (names.every((name) => name === 'FormData')) {
+  if (
+    members.every((member) => isNonJsonInputType(member, FORM_DATA_TYPE_NAMES))
+  ) {
     return 'multipart/form-data';
   }
   if (
-    names.every(
-      (name) => name !== undefined && OCTET_INPUT_TYPE_NAMES.has(name),
-    )
+    members.every((member) => isNonJsonInputType(member, OCTET_INPUT_TYPE_NAMES))
   ) {
     return 'application/octet-stream';
   }
