@@ -48,6 +48,7 @@ interface ProcedureInfo {
   path: string;
   type: 'query' | 'mutation' | 'subscription';
   inputSchema: SchemaObject | null;
+  inputContentType: string | null;
   /** `undefined` is a valid input, so a call may leave the input out. */
   inputOptional: boolean;
   outputSchema: SchemaObject | null;
@@ -1321,6 +1322,44 @@ function recoverProcedureInputType(
   return recovered;
 }
 
+const OCTET_INPUT_TYPE_NAMES = new Set([
+  'Blob',
+  'Buffer',
+  'File',
+  'FileLike',
+  'Uint8Array',
+]);
+
+function getInputContentType(type: Type | null): string | null {
+  if (!type) {
+    return null;
+  }
+  const members = type.isUnionType()
+    ? type
+        .getTypes()
+        .filter(
+          (member) => !hasFlag(member, TypeFlags.Undefined | TypeFlags.Void),
+        )
+    : [type];
+  if (members.length === 0) {
+    return null;
+  }
+  const names = members.map(
+    (member) => member.getSymbol()?.name ?? member.getAliasSymbol()?.name,
+  );
+  if (names.every((name) => name === 'FormData')) {
+    return 'multipart/form-data';
+  }
+  if (
+    names.every(
+      (name) => name !== undefined && OCTET_INPUT_TYPE_NAMES.has(name),
+    )
+  ) {
+    return 'application/octet-stream';
+  }
+  return null;
+}
+
 function extractProcedure(def: ProcedureDef, ctx: WalkCtx): void {
   const { schemaCtx } = ctx;
   const { checker } = schemaCtx;
@@ -1342,9 +1381,14 @@ function extractProcedure(def: ProcedureDef, ctx: WalkCtx): void {
       : inputType;
 
   const inputCtx = ctx.inputSchemaCtx;
+  const inputContentType = getInputContentType(resolvedInputType);
   let inputSchema: SchemaObject | null = null;
   if (!resolvedInputType || isVoidLikeInput(resolvedInputType)) {
     // null is fine
+  } else if (inputContentType === 'multipart/form-data') {
+    inputSchema = { type: 'object' };
+  } else if (inputContentType === 'application/octet-stream') {
+    inputSchema = { type: 'string', format: 'binary' };
   } else {
     // Pre-register recovered parser output types so recursive edges resolve to a
     // stable component ref instead of collapsing into `{}`.
@@ -1413,6 +1457,7 @@ function extractProcedure(def: ProcedureDef, ctx: WalkCtx): void {
     path: def.path,
     type: def.typeName as 'query' | 'mutation' | 'subscription',
     inputSchema,
+    inputContentType,
     inputOptional: acceptsUndefined(resolvedInputType),
     outputSchema,
     outputOptional: acceptsUndefined(outputType),
@@ -1841,7 +1886,11 @@ function buildProcedureOperation(
   } else {
     operation.requestBody = {
       required: inputRequired,
-      content: { 'application/json': { schema: proc.inputSchema } },
+      content: {
+        [proc.inputContentType ?? 'application/json']: {
+          schema: proc.inputSchema,
+        },
+      },
     };
   }
 
