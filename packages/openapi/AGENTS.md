@@ -1,27 +1,38 @@
 # @trpc/openapi tests
 
-## Routers
+## Layout
 
-- `test/routers/<name>.router.ts` exports `<Name>` (stem, first letter upper case). Codegen skips any other filename.
-- Codegen writes `<name>.openapi.json` and `<name>-heyapi/`. Commit both, never edit them. CI fails if they're stale.
-- Add cases to the closest existing router, not a new one. Type-conversion fixes go in `edgeCaseRouter` as a sub-router named after the feature, such as `nullableEnum: t.router({...})`.
-- Add a router only if it needs its own `initTRPC` config, as `pathSeparatorRouter` does.
-- Use one procedure per case, plus a control case.
-- Tests can stay in their own `<feature>.test.ts` file and use the shared router.
+- `test/correctness/<concept>.spec.ts`: one test per case. Each test declares a procedure, the OpenAPI it must produce, and the hey-api type it must generate. Name the file after the TypeScript concept (`unions`, `tuples`, `recursive`). Use `errors`, `document`, `descriptions` and `naming` for cases that are not about one type.
+- `test/transformers/<transformer>.spec.ts`: round trips through a generated hey-api client for each data transformer, plus `clientConfig.spec.ts` for the client config helpers.
+- `test/harness/`: the helpers. `test/fixtures/`: router files for tests that call `generateOpenAPIDocument` or the CLI on a path.
 
-## Each test checks three things
+Nothing generated is committed. The harness writes hey-api output to `test/.cache/` (gitignored). Open `test/.cache/heyapi/<spec>/<test>/` to see the document, `types.gen.ts` and the type check of a test.
 
-1. **Document**: `memoize(() => generateOpenAPIDocument(...))`, `validateOpenApi` returns `[]`, whole schema matched with `toEqual` via `test/types.ts` helpers.
-2. **Generated types**: `expectTypeOf` on `<name>-heyapi/types.gen`. Only `pnpm -C packages/openapi typecheck` runs these.
-3. **Round trip**:
+## A correctness test
 
-   ```ts
-   await using _server = await heyApiServerResource({ router: FooRouter, client });
-   const sdk = new Sdk({ client });
-   expect((await sdk.bar()).data?.result.data).toEqual(expected);
-   ```
+```ts
+it('infers a number output', async () => {
+  const procedure = baseProcedure.query(() => 1);
+  const openapi = makeOpenApi({
+    output: { type: 'number' },
+  });
+  const expectedCodegenType = makeCodegenType<{
+    input: void;
+    output: number;
+  }>();
 
-## Edge cases
+  await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
+});
+```
 
-- If hey-api generates a wrong type from a correct schema (it ignores `minItems`), skip the type check but keep the round trip.
-- Mark a known, unfixed bug with `it.fails` and name the symptom. Don't assert the wrong result.
+- `makeOpenApi` takes `input`, `inputOptional`, `output`, `outputOptional`, `components` and `description`. Leave out what the procedure does not have. `components` holds only the schemas that the input and output reference.
+- `makeCodegenType` takes `{ input; output }`. Use `void` when there is no input or no `result.data`, and `X | undefined` when it is optional. The harness requires an exact type match, so an extra `any` or a missing optional property fails.
+- The expected type can use globals and types declared in the spec file, but not imported types.
+- For cases that need several procedures, a custom `initTRPC` config or document options, use `assertRouterWithHeyApi({ router, options, expectedCodegenType })`. It returns the document, so assert the fragments with `toEqual`. Use `makeRouterCodegenType<{ procedures?: { 'a.b': { input; output } }; types?: { SomeHeyApiName: ... } }>()`.
+
+## Harness rules
+
+- The harness finds the current test in the spec source by its full name. Test names must be unique string literals, and there is no `it.each`.
+- Use one harness call and at most one `makeCodegenType` call per test. Name the variable `procedure`: hey-api names the types after it (`ProcedureData`).
+- Every harness call also validates the whole document, so do not add separate validity tests.
+- Mark a known, unfixed bug with `it.fails` and name the symptom. Do not assert the wrong result.

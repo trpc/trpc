@@ -6,12 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 const cliPath = path.resolve(__dirname, '../src/cli.ts');
 const tsxPath = path.resolve(__dirname, '../../../node_modules/.bin/tsx');
-const routersDir = path.resolve(__dirname, 'routers');
-const appRouterPath = path.resolve(routersDir, 'appRouter.router.ts');
-const errorFormatterRouterPath = path.resolve(
-  routersDir,
-  'errorFormatterRouter.router.ts',
-);
+const routerPath = path.resolve(__dirname, 'fixtures', 'cliRouter.ts');
 
 /** Isolated output directory for CLI tests — gitignored via __generated__ prefix. */
 const outDir = path.resolve(__dirname, '__generated__');
@@ -83,7 +78,7 @@ describe('CLI', () => {
   it('errors when the export name is not found', () => {
     using dir = outDirResource();
     const result = runCli([
-      appRouterPath,
+      routerPath,
       '-e',
       'NonExistentExport',
       '-o',
@@ -98,7 +93,7 @@ describe('CLI', () => {
     const outputPath = path.join(dir.outDir, 'cli-test-output.json');
 
     const result = runCli([
-      appRouterPath,
+      routerPath,
       '-o',
       outputPath,
       '--title',
@@ -123,7 +118,7 @@ describe('CLI', () => {
     const outputPath = path.join(dir.outDir, 'cli-server-url.json');
 
     const result = runCli([
-      appRouterPath,
+      routerPath,
       '-o',
       outputPath,
       '--server-url',
@@ -139,7 +134,7 @@ describe('CLI', () => {
     using dir = outDirResource();
     const outputPath = path.join(dir.outDir, 'cli-no-server-url.json');
 
-    const result = runCli([appRouterPath, '-o', outputPath]);
+    const result = runCli([routerPath, '-o', outputPath]);
 
     expect(result.exitCode).toBe(0);
     const doc = JSON.parse(fs.readFileSync(outputPath, 'utf8'));
@@ -151,9 +146,9 @@ describe('CLI', () => {
     const outputPath = path.join(dir.outDir, 'cli-export-test.json');
 
     const result = runCli([
-      errorFormatterRouterPath,
+      routerPath,
       '-e',
-      'ErrorFormatterRouter',
+      'NamedExportRouter',
       '-o',
       outputPath,
     ]);
@@ -168,7 +163,7 @@ describe('CLI', () => {
     const outputPath = path.join(dir.outDir, 'cli-equals-long.json');
 
     const result = runCli([
-      appRouterPath,
+      routerPath,
       `--output=${outputPath}`,
       '--title=Equals Test',
       '--version=3.0.0',
@@ -185,8 +180,8 @@ describe('CLI', () => {
     const outputPath = path.join(dir.outDir, 'cli-equals-export.json');
 
     const result = runCli([
-      errorFormatterRouterPath,
-      `--export=ErrorFormatterRouter`,
+      routerPath,
+      `--export=NamedExportRouter`,
       `--output=${outputPath}`,
     ]);
 
@@ -201,7 +196,7 @@ describe('CLI', () => {
     const defaultOutput = path.join(dir.outDir, 'openapi.json');
 
     try {
-      execFileSync(tsxPath, [cliPath, appRouterPath], {
+      execFileSync(tsxPath, [cliPath, routerPath], {
         encoding: 'utf8',
         timeout: 60_000,
         cwd: dir.outDir,
