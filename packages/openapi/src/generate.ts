@@ -179,13 +179,26 @@ function isOptionalSymbol(sym: TsSymbol): boolean {
   return (sym.flags & SymbolFlags.Optional) !== 0;
 }
 
-/**
- * Whether `type` is or includes `undefined` or `void`. JSON drops a property
- * set to `undefined`, so such a property may be missing from the payload.
- */
-function includesUndefined(type: Type): boolean {
+function hasUndefinedFlag(type: Type): boolean {
   const members = type.isUnionType() ? type.getTypes() : [type];
   return members.some((m) => hasFlag(m, TypeFlags.Undefined | TypeFlags.Void));
+}
+
+/**
+ * Whether `type` is or includes `undefined` or `void`, either directly or via
+ * `toJSON()`. JSON drops a property set to `undefined`, so such a property may
+ * be missing from the payload, and turns an `undefined` array element into
+ * `null`.
+ */
+function includesUndefined(type: Type, checker: Checker): boolean {
+  const members = type.isUnionType() ? type.getTypes() : [type];
+  return members.some((m) => {
+    if (hasFlag(m, TypeFlags.Undefined | TypeFlags.Void)) {
+      return true;
+    }
+    const jsonType = getToJSONReturnType(m, checker);
+    return jsonType !== null && jsonType !== m && hasUndefinedFlag(jsonType);
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -238,7 +251,14 @@ function reachesUndefinedElement(
   }
   const reaches = (member: Type) =>
     reachesUndefinedElement(member, checker, seen);
-  if (type.isUnionType() || type.isIntersectionType()) {
+  if (type.isUnionType()) {
+    return type.getTypes().some(reaches);
+  }
+  if (type.isIntersectionType()) {
+    const jsonType = getToJSONReturnType(type, checker);
+    if (jsonType && jsonType !== type) {
+      return getToJSONReturnType(jsonType, checker) ? false : reaches(jsonType);
+    }
     return type.getTypes().some(reaches);
   }
   if (!isObjectType(type)) {
@@ -247,10 +267,15 @@ function reachesUndefinedElement(
   if (checker.isArrayType(type) || checker.isTupleType(type)) {
     return checker
       .getTypeArguments(type as TypeReference)
-      .some((elem) => includesUndefined(elem) || reaches(elem));
+      .some((elem) => includesUndefined(elem, checker) || reaches(elem));
   }
   if (type.getSymbol()?.name === 'Promise') {
     return checker.getTypeArguments(type as TypeReference).some(reaches);
+  }
+  // the schema describes what `toJSON()` returns, as `convertToJSONType` does
+  const jsonType = getToJSONReturnType(type, checker);
+  if (jsonType && jsonType !== type) {
+    return getToJSONReturnType(jsonType, checker) ? false : reaches(jsonType);
   }
   const stringIndexType = type.getStringIndexType();
   return (
@@ -753,6 +778,15 @@ function convertIntersectionType(
   // a primitive with a phantom object.  Strip the object members — they are
   // always brand metadata.
   const hasPrimitiveMember = type.getTypes().some(isPrimitive);
+  if (!hasPrimitiveMember) {
+    // An intersection with a `toJSON()` class (e.g. `ObjectId & { __brand }`)
+    // serializes through `toJSON()`, not as `allOf` of the serialized result
+    // and the brand object.
+    const toJsonSchema = convertToJSONType(type, ctx, depth);
+    if (toJsonSchema) {
+      return toJsonSchema;
+    }
+  }
   const nonBrand = hasPrimitiveMember
     ? type.getTypes().filter((m) => !isObjectType(m))
     : type.getTypes();
@@ -854,7 +888,50 @@ function convertWellKnownType(
     return inner ? typeToJsonSchema(inner, ctx, depth + 1) : {};
   }
 
-  return null;
+  return convertToJSONType(type, ctx, depth);
+}
+
+function convertToJSONType(
+  type: Type,
+  ctx: SchemaCtx,
+  depth: number,
+): SchemaObject | null {
+  // `JSON.stringify` sends what `toJSON()` returns, not the object's fields:
+  // a `URL` or Prisma's `Decimal` arrives as a string. A `toJSON()` that
+  // returns `this` sends the fields.
+  const jsonType = getToJSONReturnType(type, ctx.checker);
+  if (!jsonType || jsonType === type) {
+    return null;
+  }
+  // `JSON.stringify` calls `toJSON()` once, so a result with its own
+  // `toJSON()` sends its fields. Describing them would give that type's
+  // component two shapes, so accept any object.
+  if (getToJSONReturnType(jsonType, ctx.checker)) {
+    return { type: 'object' };
+  }
+  // visiting `type` turns a `toJSON()` that leads back to it into a $ref
+  const wasVisited = ctx.visited.has(type);
+  ctx.visited.add(type);
+  const schema = typeToJsonSchema(jsonType, ctx, depth + 1);
+  if (!wasVisited) {
+    ctx.visited.delete(type);
+  }
+  return schema;
+}
+
+function getToJSONReturnType(type: Type, checker: Checker): Type | null {
+  if (
+    isPrimitive(type) ||
+    (type.isIntersectionType() && type.getTypes().some(isPrimitive))
+  ) {
+    return null;
+  }
+  const toJSON = type.getProperty('toJSON');
+  if (!toJSON) {
+    return null;
+  }
+  const [signature] = checker.getTypeOfSymbol(toJSON).getCallSignatures();
+  return signature ? checker.getReturnTypeOfSignature(signature) : null;
 }
 
 function convertArrayType(
@@ -876,7 +953,7 @@ function convertElementType(
   depth: number,
 ): SchemaObject {
   const schema = typeToJsonSchema(elem, ctx, depth + 1);
-  return ctx.direction === 'output' && includesUndefined(elem)
+  return ctx.direction === 'output' && includesUndefined(elem, ctx.checker)
     ? withNull(schema)
     : schema;
 }
@@ -1010,7 +1087,7 @@ function convertPlainObject(
     properties[prop.name] = propSchema;
     if (
       !isOptionalSymbol(prop) &&
-      !includesUndefined(propType) &&
+      !includesUndefined(propType, checker) &&
       !hasFunctionMember(propType)
     ) {
       required.push(prop.name);
@@ -1176,11 +1253,11 @@ function isVoidLikeInput(inputType: Type | null): boolean {
  * `any` and `unknown` accept `undefined` too, but without an `Undefined` flag
  * or union member of their own, so they are checked explicitly.
  */
-function acceptsUndefined(type: Type | null): boolean {
+function acceptsUndefined(type: Type | null, checker: Checker): boolean {
   if (!type) {
     return false;
   }
-  return includesUndefined(type) || isUnknownLikeType(type);
+  return includesUndefined(type, checker) || isUnknownLikeType(type);
 }
 
 interface ProcedureDef {
@@ -1413,9 +1490,9 @@ function extractProcedure(def: ProcedureDef, ctx: WalkCtx): void {
     path: def.path,
     type: def.typeName as 'query' | 'mutation' | 'subscription',
     inputSchema,
-    inputOptional: acceptsUndefined(resolvedInputType),
+    inputOptional: acceptsUndefined(resolvedInputType, checker),
     outputSchema,
-    outputOptional: acceptsUndefined(outputType),
+    outputOptional: acceptsUndefined(outputType, checker),
     errorSchema: extractProcedureErrorSchema($typesType, ctx),
     description: def.description,
   });

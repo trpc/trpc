@@ -36,7 +36,7 @@ export type TrpcRequestInfo = {
   /**
    * The request's URL, if known.
    */
-  url: Url | null;
+  url: string | null;
 };
 
 export type TrpcRequestInfoProcedureCall = {
@@ -50,25 +50,6 @@ export type TrpcRequestInfoProcedureCall = {
 export type AbortSignal = {
   aborted: boolean;
   reason: unknown;
-};
-
-export type Url = {
-  hash: string;
-  host: string;
-  hostname: string;
-  href: string;
-  origin: string;
-  password: string;
-  pathname: string;
-  port: string;
-  protocol: string;
-  search: string;
-  searchParams: UrlSearchParams;
-  username: string;
-};
-
-export type UrlSearchParams = {
-  size: number;
 };
 
 export type LocalNodeModulesImportOutput = {

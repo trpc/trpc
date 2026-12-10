@@ -5,6 +5,74 @@ const t = initTRPC.create();
 
 // ---------- Edge case types ----------
 
+// `JSON.stringify` sends what `toJSON()` returns, as for Prisma's `Decimal`
+class Money {
+  constructor(public cents: number) {}
+  toJSON() {
+    return (this.cents / 100).toFixed(2);
+  }
+}
+
+// `toJSON()` methods that lead back to each other
+class Ping {
+  toJSON(): Pong {
+    return new Pong();
+  }
+}
+class Pong {
+  toJSON(): Ping {
+    return new Ping();
+  }
+}
+
+// `toJSON()` adds an array of optional elements, so the input and output
+// schemas of `Holder` differ
+class Wrapper {
+  constructor(public items: unknown[]) {}
+  toJSON(): { items: Array<string | undefined> } {
+    return { items: ['a', undefined] };
+  }
+}
+type Holder = { value: Wrapper };
+
+// `toJSON()` that can return `undefined` makes a property optional and an
+// array element nullable
+class MaybeString {
+  constructor(public value?: string) {}
+  toJSON(): string | undefined {
+    return this.value;
+  }
+}
+
+class Omitted {
+  toJSON(): undefined {
+    return undefined;
+  }
+}
+
+type BrandedMoney = Money & { __brand: 'Money' };
+
+class SelfReturning {
+  constructor(public count: number) {}
+  toJSON(): this {
+    return this;
+  }
+}
+
+class Timestamped {
+  constructor(public at: Date) {}
+  toJSON(): { at: Date } {
+    return { at: this.at };
+  }
+}
+
+class Box<T> {
+  constructor(public value: T) {}
+  toJSON(): T {
+    return this.value;
+  }
+}
+
 // Intersection with disjoint anonymous properties (should merge into single object)
 type DisjointIntersection = { name: string } & { age: number };
 
@@ -420,6 +488,57 @@ export const EdgeCaseRouter = t.router({
     brandedInput: t.procedure
       .input(z.custom<BrandedShared>())
       .mutation(() => 1),
+  }),
+
+  toJsonMethod: t.router({
+    url: t.procedure.query(() => new URL('https://trpc.io/docs')),
+
+    money: t.procedure.query(() => ({ price: new Money(1999) })),
+
+    plain: t.procedure.query(() => ({ cents: 1999 })),
+
+    cycle: t.procedure.query(() => ({ ping: new Ping() })),
+
+    cycleDirect: t.procedure.query(() => new Ping()),
+
+    cycleUnion: t.procedure.query((): Ping | number => new Ping()),
+
+    holderInput: t.procedure.input(z.custom<Holder>()).mutation(() => 'ok'),
+
+    holderOutput: t.procedure.query((): Holder => ({ value: new Wrapper([]) })),
+
+    maybeProperty: t.procedure.query(() => ({
+      label: 'a',
+      value: new MaybeString(),
+    })),
+
+    maybeArray: t.procedure.query(() => [
+      new MaybeString('a'),
+      new MaybeString(),
+    ]),
+
+    omittedProperty: t.procedure.query(() => ({
+      label: 'a',
+      hidden: new Omitted(),
+    })),
+
+    branded: t.procedure.query(
+      (): BrandedMoney => new Money(1999) as BrandedMoney,
+    ),
+
+    urlInput: t.procedure
+      .input(z.custom<{ u: URL }>())
+      .mutation(({ input }) => String(input.u)),
+
+    selfReturning: t.procedure.query(() => new SelfReturning(3)),
+
+    withDate: t.procedure.query(
+      () => new Timestamped(new Date('2025-06-15T10:00:00.000Z')),
+    ),
+
+    boxedDate: t.procedure.query(
+      () => new Box(new Date('2025-06-15T10:00:00.000Z')),
+    ),
   }),
 });
 

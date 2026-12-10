@@ -83,6 +83,22 @@ export type BrandedShared = {
   id: string;
 };
 
+export type Holder = {
+  value: {
+    items: Array<string>;
+  };
+};
+
+export type Holder2 = {
+  value: {
+    items: Array<string | null>;
+  };
+};
+
+export type SelfReturning = {
+  count: number;
+};
+
 export type DefaultErrorShape = {
   message: string;
   /**
@@ -2372,3 +2388,523 @@ export type UndefinedPropertyBrandedInputResponses = {
 };
 
 export type UndefinedPropertyBrandedInputResponse = UndefinedPropertyBrandedInputResponses[keyof UndefinedPropertyBrandedInputResponses];
+
+export type ToJsonMethodUrlData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/toJsonMethod.url';
+};
+
+export type ToJsonMethodUrlErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type ToJsonMethodUrlError = ToJsonMethodUrlErrors[keyof ToJsonMethodUrlErrors];
+
+export type ToJsonMethodUrlResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: string;
+    };
+  };
+};
+
+export type ToJsonMethodUrlResponse = ToJsonMethodUrlResponses[keyof ToJsonMethodUrlResponses];
+
+export type ToJsonMethodMoneyData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/toJsonMethod.money';
+};
+
+export type ToJsonMethodMoneyErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type ToJsonMethodMoneyError = ToJsonMethodMoneyErrors[keyof ToJsonMethodMoneyErrors];
+
+export type ToJsonMethodMoneyResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: {
+        price: string;
+      };
+    };
+  };
+};
+
+export type ToJsonMethodMoneyResponse = ToJsonMethodMoneyResponses[keyof ToJsonMethodMoneyResponses];
+
+export type ToJsonMethodPlainData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/toJsonMethod.plain';
+};
+
+export type ToJsonMethodPlainErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type ToJsonMethodPlainError = ToJsonMethodPlainErrors[keyof ToJsonMethodPlainErrors];
+
+export type ToJsonMethodPlainResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: {
+        cents: number;
+      };
+    };
+  };
+};
+
+export type ToJsonMethodPlainResponse = ToJsonMethodPlainResponses[keyof ToJsonMethodPlainResponses];
+
+export type ToJsonMethodCycleData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/toJsonMethod.cycle';
+};
+
+export type ToJsonMethodCycleErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type ToJsonMethodCycleError = ToJsonMethodCycleErrors[keyof ToJsonMethodCycleErrors];
+
+export type ToJsonMethodCycleResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: {
+        ping: {
+          [key: string]: unknown;
+        };
+      };
+    };
+  };
+};
+
+export type ToJsonMethodCycleResponse = ToJsonMethodCycleResponses[keyof ToJsonMethodCycleResponses];
+
+export type ToJsonMethodCycleDirectData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/toJsonMethod.cycleDirect';
+};
+
+export type ToJsonMethodCycleDirectErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type ToJsonMethodCycleDirectError = ToJsonMethodCycleDirectErrors[keyof ToJsonMethodCycleDirectErrors];
+
+export type ToJsonMethodCycleDirectResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: {
+        [key: string]: unknown;
+      };
+    };
+  };
+};
+
+export type ToJsonMethodCycleDirectResponse = ToJsonMethodCycleDirectResponses[keyof ToJsonMethodCycleDirectResponses];
+
+export type ToJsonMethodCycleUnionData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/toJsonMethod.cycleUnion';
+};
+
+export type ToJsonMethodCycleUnionErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type ToJsonMethodCycleUnionError = ToJsonMethodCycleUnionErrors[keyof ToJsonMethodCycleUnionErrors];
+
+export type ToJsonMethodCycleUnionResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: number | {
+        [key: string]: unknown;
+      };
+    };
+  };
+};
+
+export type ToJsonMethodCycleUnionResponse = ToJsonMethodCycleUnionResponses[keyof ToJsonMethodCycleUnionResponses];
+
+export type ToJsonMethodHolderInputData = {
+  body: Holder;
+  path?: never;
+  query?: never;
+  url: '/toJsonMethod.holderInput';
+};
+
+export type ToJsonMethodHolderInputErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type ToJsonMethodHolderInputError = ToJsonMethodHolderInputErrors[keyof ToJsonMethodHolderInputErrors];
+
+export type ToJsonMethodHolderInputResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: string;
+    };
+  };
+};
+
+export type ToJsonMethodHolderInputResponse = ToJsonMethodHolderInputResponses[keyof ToJsonMethodHolderInputResponses];
+
+export type ToJsonMethodHolderOutputData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/toJsonMethod.holderOutput';
+};
+
+export type ToJsonMethodHolderOutputErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type ToJsonMethodHolderOutputError = ToJsonMethodHolderOutputErrors[keyof ToJsonMethodHolderOutputErrors];
+
+export type ToJsonMethodHolderOutputResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: Holder2;
+    };
+  };
+};
+
+export type ToJsonMethodHolderOutputResponse = ToJsonMethodHolderOutputResponses[keyof ToJsonMethodHolderOutputResponses];
+
+export type ToJsonMethodMaybePropertyData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/toJsonMethod.maybeProperty';
+};
+
+export type ToJsonMethodMaybePropertyErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type ToJsonMethodMaybePropertyError = ToJsonMethodMaybePropertyErrors[keyof ToJsonMethodMaybePropertyErrors];
+
+export type ToJsonMethodMaybePropertyResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: {
+        label: string;
+        value?: string;
+      };
+    };
+  };
+};
+
+export type ToJsonMethodMaybePropertyResponse = ToJsonMethodMaybePropertyResponses[keyof ToJsonMethodMaybePropertyResponses];
+
+export type ToJsonMethodMaybeArrayData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/toJsonMethod.maybeArray';
+};
+
+export type ToJsonMethodMaybeArrayErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type ToJsonMethodMaybeArrayError = ToJsonMethodMaybeArrayErrors[keyof ToJsonMethodMaybeArrayErrors];
+
+export type ToJsonMethodMaybeArrayResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: Array<string | null>;
+    };
+  };
+};
+
+export type ToJsonMethodMaybeArrayResponse = ToJsonMethodMaybeArrayResponses[keyof ToJsonMethodMaybeArrayResponses];
+
+export type ToJsonMethodOmittedPropertyData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/toJsonMethod.omittedProperty';
+};
+
+export type ToJsonMethodOmittedPropertyErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type ToJsonMethodOmittedPropertyError = ToJsonMethodOmittedPropertyErrors[keyof ToJsonMethodOmittedPropertyErrors];
+
+export type ToJsonMethodOmittedPropertyResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: {
+        label: string;
+        hidden?: unknown;
+      };
+    };
+  };
+};
+
+export type ToJsonMethodOmittedPropertyResponse = ToJsonMethodOmittedPropertyResponses[keyof ToJsonMethodOmittedPropertyResponses];
+
+export type ToJsonMethodBrandedData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/toJsonMethod.branded';
+};
+
+export type ToJsonMethodBrandedErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type ToJsonMethodBrandedError = ToJsonMethodBrandedErrors[keyof ToJsonMethodBrandedErrors];
+
+export type ToJsonMethodBrandedResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: string;
+    };
+  };
+};
+
+export type ToJsonMethodBrandedResponse = ToJsonMethodBrandedResponses[keyof ToJsonMethodBrandedResponses];
+
+export type ToJsonMethodUrlInputData = {
+  body: {
+    u: string;
+  };
+  path?: never;
+  query?: never;
+  url: '/toJsonMethod.urlInput';
+};
+
+export type ToJsonMethodUrlInputErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type ToJsonMethodUrlInputError = ToJsonMethodUrlInputErrors[keyof ToJsonMethodUrlInputErrors];
+
+export type ToJsonMethodUrlInputResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: string;
+    };
+  };
+};
+
+export type ToJsonMethodUrlInputResponse = ToJsonMethodUrlInputResponses[keyof ToJsonMethodUrlInputResponses];
+
+export type ToJsonMethodSelfReturningData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/toJsonMethod.selfReturning';
+};
+
+export type ToJsonMethodSelfReturningErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type ToJsonMethodSelfReturningError = ToJsonMethodSelfReturningErrors[keyof ToJsonMethodSelfReturningErrors];
+
+export type ToJsonMethodSelfReturningResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: SelfReturning;
+    };
+  };
+};
+
+export type ToJsonMethodSelfReturningResponse = ToJsonMethodSelfReturningResponses[keyof ToJsonMethodSelfReturningResponses];
+
+export type ToJsonMethodWithDateData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/toJsonMethod.withDate';
+};
+
+export type ToJsonMethodWithDateErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type ToJsonMethodWithDateError = ToJsonMethodWithDateErrors[keyof ToJsonMethodWithDateErrors];
+
+export type ToJsonMethodWithDateResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: {
+        at: Date;
+      };
+    };
+  };
+};
+
+export type ToJsonMethodWithDateResponse = ToJsonMethodWithDateResponses[keyof ToJsonMethodWithDateResponses];
+
+export type ToJsonMethodBoxedDateData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/toJsonMethod.boxedDate';
+};
+
+export type ToJsonMethodBoxedDateErrors = {
+  /**
+   * Error response
+   */
+  default: {
+    error: DefaultErrorShape;
+  };
+};
+
+export type ToJsonMethodBoxedDateError = ToJsonMethodBoxedDateErrors[keyof ToJsonMethodBoxedDateErrors];
+
+export type ToJsonMethodBoxedDateResponses = {
+  /**
+   * Successful response
+   */
+  200: {
+    result: {
+      data: {
+        [key: string]: unknown;
+      };
+    };
+  };
+};
+
+export type ToJsonMethodBoxedDateResponse = ToJsonMethodBoxedDateResponses[keyof ToJsonMethodBoxedDateResponses];
