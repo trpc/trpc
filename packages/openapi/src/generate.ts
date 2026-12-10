@@ -1376,7 +1376,9 @@ function getInputContentType(type: Type | null): string | null {
     return 'multipart/form-data';
   }
   if (
-    members.every((member) => isNonJsonInputType(member, OCTET_INPUT_TYPE_NAMES))
+    members.every((member) =>
+      isNonJsonInputType(member, OCTET_INPUT_TYPE_NAMES),
+    )
   ) {
     return 'application/octet-stream';
   }
