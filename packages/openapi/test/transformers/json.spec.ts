@@ -1,0 +1,444 @@
+import { initTRPC } from '@trpc/server';
+import { z } from 'zod';
+import { createHeyApiClient } from '../harness/heyApiClient';
+
+interface ErrorBody {
+  error: {
+    code: number;
+    data: { code: string; httpStatus: number; zodError?: unknown };
+  };
+}
+
+declare const brand: unique symbol;
+
+describe('json (no transformer)', () => {
+  it('calls queries and mutations through the generated client', async () => {
+    const t = initTRPC.create();
+    const router = t.router({
+      greeting: t.procedure
+        .input(z.object({ name: z.string() }))
+        .output(z.object({ message: z.string() }))
+        .query(({ input }) => ({ message: `Hello ${input.name}` })),
+      noInput: t.procedure.query(() => 'hello'),
+      createUser: t.procedure
+        .input(z.object({ name: z.string(), age: z.number().optional() }))
+        .mutation(({ input }) => ({ id: 2, ...input })),
+      echo: t.procedure.input(z.string()).mutation(({ input }) => input),
+    });
+    await using client = await createHeyApiClient({ router });
+
+    const greeting = await client.sdk.greeting({
+      query: { input: { name: 'World' } },
+    });
+    const noInput = await client.sdk.noInput();
+    const createUser = await client.sdk.createUser({
+      body: { name: 'Bob', age: 30 },
+    });
+    const echo = await client.sdk.echo({ body: 'test-echo' });
+
+    expect(greeting.data?.result.data).toEqual({ message: 'Hello World' });
+    expect(noInput.data?.result.data).toBe('hello');
+    expect(createUser.data?.result.data).toEqual({
+      id: 2,
+      name: 'Bob',
+      age: 30,
+    });
+    expect(echo.data?.result.data).toBe('test-echo');
+  });
+
+  it('returns custom errorFormatter fields in the error response', async () => {
+    const t = initTRPC.create({
+      errorFormatter(opts) {
+        const { shape } = opts;
+        return {
+          ...shape,
+          data: {
+            ...shape.data,
+            zodError:
+              opts.error.code === 'BAD_REQUEST'
+                ? ((
+                    opts.error.cause as {
+                      issues?: Array<{
+                        message: string;
+                        path: Array<string | number>;
+                      }>;
+                    }
+                  )?.issues ?? null)
+                : null,
+          },
+        };
+      },
+    });
+    const router = t.router({
+      hello: t.procedure
+        .input(z.object({ name: z.string() }))
+        .query(({ input }) => `Hello ${input.name}`),
+    });
+    await using client = await createHeyApiClient({ router });
+
+    const result = await client.sdk.hello({
+      query: { input: { name: 123 } },
+    });
+
+    const error = result.error as ErrorBody;
+    expect(error.error.code).toBe(-32600);
+    expect(error.error.data.code).toBe('BAD_REQUEST');
+    expect(error.error.data.httpStatus).toBe(400);
+    expect(error.error.data).toHaveProperty('zodError');
+  });
+
+  it('round-trips null and literal values of literal unions', async () => {
+    const t = initTRPC.create();
+    type Status = 'active' | 'archived';
+    const router = t.router({
+      status: t.procedure.query((): Status | null => null),
+      priority: t.procedure.query((): 1 | 2 | 3 | null => null),
+      requiredStatus: t.procedure.query((): Status => 'active'),
+      filter: t.procedure
+        .input(z.object({ status: z.enum(['active', 'archived']).nullable() }))
+        .query(({ input }) => input.status),
+    });
+    await using client = await createHeyApiClient({ router });
+
+    const status = await client.sdk.status();
+    const priority = await client.sdk.priority();
+    const requiredStatus = await client.sdk.requiredStatus();
+    const filterNull = await client.sdk.filter({
+      query: { input: { status: null } },
+    });
+    const filterArchived = await client.sdk.filter({
+      query: { input: { status: 'archived' } },
+    });
+
+    expect(status.data?.result.data).toBeNull();
+    expect(priority.data?.result.data).toBeNull();
+    expect(requiredStatus.data?.result.data).toBe('active');
+    expect(filterNull.data?.result.data).toBeNull();
+    expect(filterArchived.data?.result.data).toBe('archived');
+  });
+
+  it('round-trips short and full tuples', async () => {
+    const t = initTRPC.create();
+    type PairWithOptionalMeta = [string, number?];
+    type PairWithExplicitUndefined = [string | undefined, number];
+    type StrictTriple = [string, number, boolean];
+    const router = t.router({
+      pairWithOptionalMeta: t.procedure.query((): PairWithOptionalMeta => [
+        'hello',
+      ]),
+      pairWithExplicitUndefined: t.procedure.query(
+        (): PairWithExplicitUndefined => ['hello', 42],
+      ),
+      strictTriple: t.procedure.query((): StrictTriple => ['hello', 42, true]),
+    });
+    await using client = await createHeyApiClient({ router });
+
+    const pairWithOptionalMeta = await client.sdk.pairWithOptionalMeta();
+    const pairWithExplicitUndefined =
+      await client.sdk.pairWithExplicitUndefined();
+    const strictTriple = await client.sdk.strictTriple();
+
+    expect(pairWithOptionalMeta.data?.result.data).toEqual(['hello']);
+    expect(pairWithExplicitUndefined.data?.result.data).toEqual(['hello', 42]);
+    expect(strictTriple.data?.result.data).toEqual(['hello', 42, true]);
+  });
+
+  it('round-trips mutations that send a body', async () => {
+    const t = initTRPC.create();
+    const router = t.router({
+      optional: t.procedure
+        .input(z.object({ name: z.string() }).optional())
+        .mutation(({ input }) => input?.name ?? 'anonymous'),
+      nullish: t.procedure
+        .input(z.object({ name: z.string() }).nullish())
+        .mutation(({ input }) => input?.name ?? 'anonymous'),
+      nullable: t.procedure
+        .input(z.object({ name: z.string() }).nullable())
+        .mutation(({ input }) => input?.name ?? 'anonymous'),
+      required: t.procedure
+        .input(z.object({ name: z.string() }))
+        .mutation(({ input }) => input.name),
+      voidUnion: t.procedure
+        .input(z.string().or(z.void()))
+        .mutation(({ input }) => input ?? 'anonymous'),
+      any: t.procedure.input(z.any()).mutation(({ input }) => String(input)),
+      unknown: t.procedure
+        .input(z.unknown())
+        .mutation(({ input }) => String(input)),
+    });
+    await using client = await createHeyApiClient({ router });
+
+    const optional = await client.sdk.optional({ body: { name: 'Ann' } });
+    const nullish = await client.sdk.nullish({ body: { name: 'Ann' } });
+    const nullable = await client.sdk.nullable({ body: null });
+    const required = await client.sdk.required({ body: { name: 'Ann' } });
+    const voidUnion = await client.sdk.voidUnion({ body: 'Ann' });
+    const any = await client.sdk.any({ body: 1 });
+    const unknown = await client.sdk.unknown({ body: 1 });
+
+    expect(optional.data?.result.data).toBe('Ann');
+    expect(nullish.data?.result.data).toBe('Ann');
+    expect(nullable.data?.result.data).toBe('anonymous');
+    expect(required.data?.result.data).toBe('Ann');
+    expect(voidUnion.data?.result.data).toBe('Ann');
+    expect(any.data?.result.data).toBe('1');
+    expect(unknown.data?.result.data).toBe('1');
+  });
+
+  it.fails('round-trips optional-input mutations without a body (known failure: the server answers 415)', async () => {
+    const t = initTRPC.create();
+    const router = t.router({
+      optional: t.procedure
+        .input(z.object({ name: z.string() }).optional())
+        .mutation(({ input }) => input?.name ?? 'anonymous'),
+      nullish: t.procedure
+        .input(z.object({ name: z.string() }).nullish())
+        .mutation(({ input }) => input?.name ?? 'anonymous'),
+      voidUnion: t.procedure
+        .input(z.string().or(z.void()))
+        .mutation(({ input }) => input ?? 'anonymous'),
+      any: t.procedure.input(z.any()).mutation(({ input }) => String(input)),
+      unknown: t.procedure
+        .input(z.unknown())
+        .mutation(({ input }) => String(input)),
+    });
+    await using client = await createHeyApiClient({ router });
+
+    const optional = await client.sdk.optional();
+    const nullish = await client.sdk.nullish();
+    const voidUnion = await client.sdk.voidUnion();
+    const any = await client.sdk.any();
+    const unknown = await client.sdk.unknown();
+
+    expect(optional.data?.result.data).toBe('anonymous');
+    expect(nullish.data?.result.data).toBe('anonymous');
+    expect(voidUnion.data?.result.data).toBe('anonymous');
+    expect(any.data?.result.data).toBe('undefined');
+    expect(unknown.data?.result.data).toBe('undefined');
+  });
+
+  it('round-trips a response without data', async () => {
+    const t = initTRPC.create();
+    const router = t.router({
+      optionalOutput: t.procedure
+        .output(z.string().optional())
+        .query(() => undefined),
+      nullishOutput: t.procedure
+        .output(z.string().nullish())
+        .query(() => undefined),
+      requiredOutput: t.procedure.output(z.string()).query(() => 'name'),
+    });
+    await using client = await createHeyApiClient({ router });
+
+    const optionalOutput = await client.sdk.optionalOutput();
+    const nullishOutput = await client.sdk.nullishOutput();
+    const requiredOutput = await client.sdk.requiredOutput();
+
+    expect(optionalOutput.data?.result).toStrictEqual({});
+    expect(nullishOutput.data?.result).toStrictEqual({});
+    expect(requiredOutput.data?.result).toStrictEqual({ data: 'name' });
+  });
+
+  it('round-trips overlapping union values', async () => {
+    const t = initTRPC.create();
+    type Size = 'small' | 'large' | (string & {});
+    const router = t.router({
+      updatedAt: t.procedure.query((): Date | string => new Date()),
+      deletedAt: t.procedure.query((): Date | string | null => null),
+      size: t.procedure.query((): Size => 'small'),
+      literalOrNumber: t.procedure.query((): 'auto' | number => 'auto'),
+    });
+    await using client = await createHeyApiClient({ router });
+
+    const updatedAt = await client.sdk.updatedAt();
+    const deletedAt = await client.sdk.deletedAt();
+    const size = await client.sdk.size();
+    const literalOrNumber = await client.sdk.literalOrNumber();
+
+    expect(updatedAt.data?.result.data).toBeTypeOf('string');
+    expect(
+      Number.isNaN(Date.parse(updatedAt.data?.result.data as string)),
+    ).toBe(false);
+    expect(deletedAt.data?.result.data).toBeNull();
+    expect(size.data?.result.data).toBe('small');
+    expect(literalOrNumber.data?.result.data).toBe('auto');
+  });
+
+  it('round-trips tuples of any length', async () => {
+    const t = initTRPC.create();
+    type TrailingRest = [string, ...number[]];
+    type OptionalThenRest = [string, number?, ...boolean[]];
+    type LeadingRest = [...string[], number];
+    type StrictPair = [string, number];
+    const router = t.router({
+      trailingRest: t.procedure.query((): TrailingRest => ['hello', 1, 2, 3]),
+      optionalThenRest: t.procedure.query((): OptionalThenRest => [
+        'hello',
+        1,
+        true,
+      ]),
+      leadingRest: t.procedure.query((): LeadingRest => ['a', 'b', 1]),
+      strictPair: t.procedure.query((): StrictPair => ['hello', 1]),
+    });
+    await using client = await createHeyApiClient({ router });
+
+    const trailingRest = await client.sdk.trailingRest();
+    const optionalThenRest = await client.sdk.optionalThenRest();
+    const leadingRest = await client.sdk.leadingRest();
+    const strictPair = await client.sdk.strictPair();
+
+    expect(trailingRest.data?.result.data).toEqual(['hello', 1, 2, 3]);
+    expect(optionalThenRest.data?.result.data).toEqual(['hello', 1, true]);
+    expect(leadingRest.data?.result.data).toEqual(['a', 'b', 1]);
+    expect(strictPair.data?.result.data).toEqual(['hello', 1]);
+  });
+
+  it('round-trips template literal values', async () => {
+    const t = initTRPC.create();
+    type UserId = `user_${string}`;
+    type EventName = `a_${string}` | `b_${number}`;
+    type BrandedUserId = UserId & { readonly [brand]: 'UserId' };
+    const router = t.router({
+      userId: t.procedure.query((): UserId => 'user_42'),
+      eventName: t.procedure.query((): EventName => 'a_x'),
+      branded: t.procedure.query(
+        (): BrandedUserId => 'user_42' as BrandedUserId,
+      ),
+    });
+    await using client = await createHeyApiClient({ router });
+
+    const userId = await client.sdk.userId();
+    const eventName = await client.sdk.eventName();
+    const branded = await client.sdk.branded();
+
+    expect(userId.data?.result.data).toBe('user_42');
+    expect(eventName.data?.result.data).toBe('a_x');
+    expect(branded.data?.result.data).toBe('user_42');
+  });
+
+  it('round-trips an object without its undefined property', async () => {
+    const t = initTRPC.create();
+    type UserWithUndefinedNickname = {
+      id: string;
+      nickname: string | undefined;
+    };
+    type UserWithOptionalNickname = {
+      id: string;
+      nickname?: string;
+    };
+    const router = t.router({
+      userWithUndefinedNickname: t.procedure.query(
+        (): UserWithUndefinedNickname => ({ id: '1', nickname: undefined }),
+      ),
+      userWithOptionalNickname: t.procedure.query(
+        (): UserWithOptionalNickname => ({ id: '1' }),
+      ),
+    });
+    await using client = await createHeyApiClient({ router });
+
+    const withUndefined = await client.sdk.userWithUndefinedNickname();
+    const withOptional = await client.sdk.userWithOptionalNickname();
+
+    expect(withUndefined.data?.result.data).toStrictEqual({ id: '1' });
+    expect(withOptional.data?.result.data).toStrictEqual({ id: '1' });
+  });
+
+  it('round-trips undefined array and tuple elements as null', async () => {
+    const t = initTRPC.create();
+    type Status = 'active' | 'archived';
+    type Item = { id: string };
+    type Value = string | null | Value[] | undefined;
+    const router = t.router({
+      array: t.procedure.query((): Array<string | undefined> => [
+        'a',
+        undefined,
+      ]),
+      enumArray: t.procedure.query((): Array<Status | undefined> => [
+        'active',
+        undefined,
+      ]),
+      objectArray: t.procedure.query((): Array<Item | undefined> => [
+        { id: '1' },
+        undefined,
+      ]),
+      tuple: t.procedure.query((): [string | undefined, number] => [
+        undefined,
+        42,
+      ]),
+      optionalTuple: t.procedure.query((): [string, number?] => [
+        'hello',
+        undefined,
+      ]),
+      restTuple: t.procedure.query((): [string, ...(number | undefined)[]] => [
+        'hello',
+        1,
+        undefined,
+      ]),
+      recursive: t.procedure.query((): Value[] => ['a', null, ['b']]),
+      definedArray: t.procedure.query((): string[] => ['a']),
+    });
+    await using client = await createHeyApiClient({ router });
+
+    const array = await client.sdk.array();
+    const enumArray = await client.sdk.enumArray();
+    const objectArray = await client.sdk.objectArray();
+    const tuple = await client.sdk.tuple();
+    const optionalTuple = await client.sdk.optionalTuple();
+    const restTuple = await client.sdk.restTuple();
+    const recursive = await client.sdk.recursive();
+    const definedArray = await client.sdk.definedArray();
+
+    expect(array.data?.result.data).toEqual(['a', null]);
+    expect(enumArray.data?.result.data).toEqual(['active', null]);
+    expect(objectArray.data?.result.data).toEqual([{ id: '1' }, null]);
+    expect(tuple.data?.result.data).toEqual([null, 42]);
+    expect(optionalTuple.data?.result.data).toEqual(['hello', null]);
+    expect(restTuple.data?.result.data).toEqual(['hello', 1, null]);
+    expect(recursive.data?.result.data).toEqual(['a', null, ['b']]);
+    expect(definedArray.data?.result.data).toEqual(['a']);
+  });
+
+  it('round-trips a type shared between input and output', async () => {
+    const t = initTRPC.create();
+    type OutputFirst = { items: Array<string | undefined> };
+    type Plain = { id: string };
+    const router = t.router({
+      outputFirstOutput: t.procedure.query((): OutputFirst => ({
+        items: ['a', undefined],
+      })),
+      outputFirstInput: t.procedure
+        .input(z.custom<OutputFirst>())
+        .mutation(({ input }) => input.items.length),
+      plain: t.procedure
+        .input(z.custom<Plain>())
+        .mutation(({ input }): Plain => input),
+    });
+    await using client = await createHeyApiClient({ router });
+
+    const outputFirstOutput = await client.sdk.outputFirstOutput();
+    const outputFirstInput = await client.sdk.outputFirstInput({
+      body: { items: ['a'] },
+    });
+    const plain = await client.sdk.plain({ body: { id: '1' } });
+
+    expect(outputFirstOutput.data?.result.data).toEqual({ items: ['a', null] });
+    expect(outputFirstInput.data?.result.data).toBe(1);
+    expect(plain.data?.result.data).toEqual({ id: '1' });
+  });
+
+  it('rejects a null input element the schema does not allow', async () => {
+    const t = initTRPC.create();
+    const router = t.router({
+      optionalElementInput: t.procedure
+        .input(z.array(z.string().optional()))
+        .mutation(({ input }) => input.length),
+    });
+    await using client = await createHeyApiClient({ router });
+
+    const valid = await client.sdk.optionalElementInput({ body: ['a'] });
+    const invalid = await client.sdk.optionalElementInput({ body: [null] });
+
+    expect(valid.data?.result.data).toBe(1);
+    expect((invalid.error as ErrorBody).error.data.code).toBe('BAD_REQUEST');
+  });
+});

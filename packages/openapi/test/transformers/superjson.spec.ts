@@ -1,0 +1,195 @@
+import { initTRPC } from '@trpc/server';
+import superjson from 'superjson';
+import { z } from 'zod';
+import { createTRPCHeyApiClientConfig } from '../../src/heyapi';
+import {
+  assertWithHeyApi,
+  makeCodegenType,
+  makeOpenApi,
+} from '../harness/assertWithHeyApi';
+import { createHeyApiClient } from '../harness/heyApiClient';
+
+interface ErrorBody {
+  error: {
+    code: number;
+    message: string;
+    data: { code: string; httpStatus: number };
+  };
+}
+
+const t = initTRPC.create({ transformer: superjson });
+
+describe('superjson', () => {
+  it('returns the raw superjson envelope from an unconfigured client', async () => {
+    const router = t.router({
+      getEvent: t.procedure
+        .input(z.object({ id: z.string(), at: z.date() }))
+        .output(z.object({ id: z.string(), at: z.date() }))
+        .query(({ input }) => input),
+    });
+    await using client = await createHeyApiClient({
+      router,
+      configure: false,
+    });
+    const input = { id: 'evt_1', at: new Date('2025-06-15T10:00:00Z') };
+
+    const unserialized = await client.sdk.getEvent({ query: { input } });
+    const result = await client.sdk.getEvent({
+      query: { input },
+      querySerializer: createTRPCHeyApiClientConfig({ transformer: superjson })
+        .querySerializer,
+    } as Parameters<typeof client.sdk.getEvent>[0]);
+
+    expect(unserialized.data).toBeUndefined();
+    expect(unserialized.error).toMatchInlineSnapshot(
+      `[Error: Deeply-nested arrays/objects aren’t supported. Provide your own \`querySerializer()\` to handle these.]`,
+    );
+    expect(result.error).toBeUndefined();
+    const innerData = result.data?.result.data as {
+      json: { at: unknown };
+      meta: unknown;
+    };
+    expect(innerData).toHaveProperty('json');
+    expect(innerData).toHaveProperty('meta');
+    expect(typeof innerData.json.at).toBe('string');
+  });
+
+  describe('round-trips Dates and bigints with the superjson client config', () => {
+    it('documents a query with a Date input and output', async () => {
+      const procedure = t.procedure
+        .input(z.object({ id: z.string(), at: z.date() }))
+        .output(z.object({ id: z.string(), at: z.date() }))
+        .query(({ input }) => input);
+      const openapi = makeOpenApi({
+        input: {
+          type: 'object',
+          properties: {
+            id: { type: 'string' },
+            at: { type: 'string', format: 'date-time' },
+          },
+          required: ['id', 'at'],
+          additionalProperties: false,
+        },
+        output: {
+          type: 'object',
+          properties: {
+            id: { type: 'string' },
+            at: { type: 'string', format: 'date-time' },
+          },
+          required: ['id', 'at'],
+          additionalProperties: false,
+        },
+      });
+      const expectedCodegenType = makeCodegenType<{
+        input: { id: string; at: Date };
+        output: { id: string; at: Date };
+      }>();
+
+      await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
+    });
+
+    it('documents a mutation with a Date input and output', async () => {
+      const procedure = t.procedure
+        .input(z.object({ name: z.string(), at: z.date() }))
+        .output(z.object({ name: z.string(), at: z.date() }))
+        .mutation(({ input }) => input);
+      const openapi = makeOpenApi({
+        input: {
+          type: 'object',
+          properties: {
+            name: { type: 'string' },
+            at: { type: 'string', format: 'date-time' },
+          },
+          required: ['name', 'at'],
+          additionalProperties: false,
+        },
+        output: {
+          type: 'object',
+          properties: {
+            name: { type: 'string' },
+            at: { type: 'string', format: 'date-time' },
+          },
+          required: ['name', 'at'],
+          additionalProperties: false,
+        },
+      });
+      const expectedCodegenType = makeCodegenType<{
+        input: { name: string; at: Date };
+        output: { name: string; at: Date };
+      }>();
+
+      await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
+    });
+
+    it('echoes Dates and bigints through queries and mutations', async () => {
+      const router = t.router({
+        getEvent: t.procedure
+          .input(z.object({ id: z.string(), at: z.date() }))
+          .output(z.object({ id: z.string(), at: z.date() }))
+          .query(({ input }) => input),
+        createEvent: t.procedure
+          .input(z.object({ name: z.string(), at: z.date() }))
+          .output(z.object({ name: z.string(), at: z.date() }))
+          .mutation(({ input }) => input),
+        getBigInt: t.procedure
+          .input(z.object({ id: z.string(), amount: z.bigint() }))
+          .output(z.object({ id: z.string(), amount: z.bigint() }))
+          .query(({ input }) => input),
+      });
+      await using client = await createHeyApiClient({
+        router,
+        transformer: superjson,
+      });
+
+      const getEvent = await client.sdk.getEvent({
+        query: {
+          input: { id: 'evt_1', at: new Date('2025-06-15T10:00:00Z') },
+        },
+      });
+      const createEvent = await client.sdk.createEvent({
+        body: { name: 'Conference', at: new Date('2025-09-01T09:00:00Z') },
+      });
+      const getBigInt = await client.sdk.getBigInt({
+        query: {
+          input: { id: 'bi_1', amount: BigInt(9007199254740991) },
+        },
+      });
+
+      expect(getEvent.data?.result.data).toEqual({
+        id: 'evt_1',
+        at: new Date('2025-06-15T10:00:00.000Z'),
+      });
+      expect(createEvent.data?.result.data).toEqual({
+        name: 'Conference',
+        at: new Date('2025-09-01T09:00:00.000Z'),
+      });
+      expect(getBigInt.data?.result.data).toEqual({
+        id: 'bi_1',
+        amount: BigInt(9007199254740991),
+      });
+    });
+  });
+
+  it('deserializes the error object through the error interceptor', async () => {
+    const router = t.router({
+      getEvent: t.procedure
+        .input(z.object({ id: z.string(), at: z.date() }))
+        .output(z.object({ id: z.string(), at: z.date() }))
+        .query(({ input }) => input),
+    });
+    await using client = await createHeyApiClient({
+      router,
+      transformer: superjson,
+    });
+
+    const result = await client.sdk.getEvent({
+      query: { input: { id: 123, at: 'not-a-date' } },
+    });
+
+    const error = result.error as ErrorBody;
+    expect(error.error.code).toBe(-32600);
+    expect(error.error.data.code).toBe('BAD_REQUEST');
+    expect(error.error.data.httpStatus).toBe(400);
+    expect(error.error.message).toBeTypeOf('string');
+  });
+});
