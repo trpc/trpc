@@ -1332,13 +1332,19 @@ const OCTET_INPUT_TYPE_NAMES = new Set([
 
 const FORM_DATA_TYPE_NAMES = new Set(['FormData']);
 
-function isBuiltinDeclarationFile(fileName: string): boolean {
+function isBuiltinDeclarationFile(
+  fileName: string,
+  typeName: string,
+): boolean {
   return (
     /(^|[\\/])lib\.[^\\/]*\.d\.ts$/.test(fileName) ||
     /[\\/](@types[\\/]node|undici-types|@trpc[\\/]server)[\\/]/.test(
       fileName,
     ) ||
-    /[\\/]packages[\\/]server[\\/]/.test(fileName)
+    (typeName === 'FileLike' &&
+      /[\\/]packages[\\/]server[\\/].*contentTypeParsers\.ts$/.test(
+        fileName,
+      ))
   );
 }
 
@@ -1351,7 +1357,10 @@ function isNonJsonInputType(member: Type, names: Set<string>): boolean {
   return (
     declarations.length > 0 &&
     declarations.every((declaration) =>
-      isBuiltinDeclarationFile(declaration.getSourceFile().fileName),
+      isBuiltinDeclarationFile(
+        declaration.getSourceFile().fileName,
+        symbol.name,
+      ),
     )
   );
 }

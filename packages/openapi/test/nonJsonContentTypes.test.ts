@@ -87,7 +87,9 @@ describe('generateOpenAPIDocument non-JSON content types', () => {
   it('keeps a user type named File as application/json', async () => {
     const doc = await getDoc();
 
-    expect(Object.keys(getRequestBody(doc, 'userFile').content)).toEqual([
+    expect(
+      Object.keys(getRequestBody(doc, 'userFile')?.content ?? {}),
+    ).toEqual([
       'application/json',
     ]);
   });
