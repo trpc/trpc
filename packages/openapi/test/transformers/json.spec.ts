@@ -185,36 +185,74 @@ describe('json (no transformer)', () => {
     expect(unknown.data?.result.data).toBe('1');
   });
 
-  it.fails('round-trips optional-input mutations without a body (known failure: the server answers 415)', async () => {
+  it.fails('round-trips an optional-input mutation without a body (known failure: the server answers 415)', async () => {
     const t = initTRPC.create();
     const router = t.router({
-      optional: t.procedure
+      procedure: t.procedure
         .input(z.object({ name: z.string() }).optional())
         .mutation(({ input }) => input?.name ?? 'anonymous'),
-      nullish: t.procedure
+    });
+    await using client = await createHeyApiClient({ router });
+
+    const result = await client.sdk.procedure();
+
+    expect(result.data?.result.data).toBe('anonymous');
+  });
+
+  it.fails('round-trips a nullish-input mutation without a body (known failure: the server answers 415)', async () => {
+    const t = initTRPC.create();
+    const router = t.router({
+      procedure: t.procedure
         .input(z.object({ name: z.string() }).nullish())
         .mutation(({ input }) => input?.name ?? 'anonymous'),
-      voidUnion: t.procedure
+    });
+    await using client = await createHeyApiClient({ router });
+
+    const result = await client.sdk.procedure();
+
+    expect(result.data?.result.data).toBe('anonymous');
+  });
+
+  it.fails('round-trips a void-union-input mutation without a body (known failure: the server answers 415)', async () => {
+    const t = initTRPC.create();
+    const router = t.router({
+      procedure: t.procedure
         .input(z.string().or(z.void()))
         .mutation(({ input }) => input ?? 'anonymous'),
-      any: t.procedure.input(z.any()).mutation(({ input }) => String(input)),
-      unknown: t.procedure
+    });
+    await using client = await createHeyApiClient({ router });
+
+    const result = await client.sdk.procedure();
+
+    expect(result.data?.result.data).toBe('anonymous');
+  });
+
+  it.fails('round-trips an any-input mutation without a body (known failure: the server answers 415)', async () => {
+    const t = initTRPC.create();
+    const router = t.router({
+      procedure: t.procedure
+        .input(z.any())
+        .mutation(({ input }) => String(input)),
+    });
+    await using client = await createHeyApiClient({ router });
+
+    const result = await client.sdk.procedure();
+
+    expect(result.data?.result.data).toBe('undefined');
+  });
+
+  it.fails('round-trips an unknown-input mutation without a body (known failure: the server answers 415)', async () => {
+    const t = initTRPC.create();
+    const router = t.router({
+      procedure: t.procedure
         .input(z.unknown())
         .mutation(({ input }) => String(input)),
     });
     await using client = await createHeyApiClient({ router });
 
-    const optional = await client.sdk.optional();
-    const nullish = await client.sdk.nullish();
-    const voidUnion = await client.sdk.voidUnion();
-    const any = await client.sdk.any();
-    const unknown = await client.sdk.unknown();
+    const result = await client.sdk.procedure();
 
-    expect(optional.data?.result.data).toBe('anonymous');
-    expect(nullish.data?.result.data).toBe('anonymous');
-    expect(voidUnion.data?.result.data).toBe('anonymous');
-    expect(any.data?.result.data).toBe('undefined');
-    expect(unknown.data?.result.data).toBe('undefined');
+    expect(result.data?.result.data).toBe('undefined');
   });
 
   it('round-trips a response without data', async () => {

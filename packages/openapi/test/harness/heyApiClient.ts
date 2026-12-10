@@ -19,10 +19,11 @@ import {
   type TRPCHeyApiClientOptions,
 } from '../../src/heyapi';
 import {
-  getPropertyPath,
+  getErrorShapeType,
   locateCurrentTest,
   resolveArgumentSymbol,
 } from './specSource';
+import { validateOpenApi } from './validateOpenApi';
 
 const cacheRoot = path.resolve(import.meta.dirname, '..', '.cache', 'clients');
 
@@ -71,7 +72,7 @@ export async function createHeyApiClient<TRouter extends AnyTRPCRouter>(opts: {
   const doc = generateOpenAPIDocumentFromType({
     checker,
     type,
-    errorShapeType: getPropertyPath(checker, type, [
+    errorShapeType: getErrorShapeType(checker, type, [
       '_def',
       '_config',
       '$types',
@@ -79,6 +80,9 @@ export async function createHeyApiClient<TRouter extends AnyTRPCRouter>(opts: {
     ]),
     router: opts.router,
   });
+
+  const problems = await validateOpenApi(JSON.stringify(doc, null, 2));
+  expect(problems).toEqual([]);
 
   const outputDir = path.join(
     cacheRoot,

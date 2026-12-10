@@ -19,6 +19,7 @@ import {
   checkTypeScriptFile,
   collectLocalTypeDeclarations,
   findSingleCallIn,
+  getErrorShapeType,
   getPropertyPath,
   locateCurrentTest,
   resolveArgumentSymbol,
@@ -103,6 +104,33 @@ function reachableComponents(
   return Object.fromEntries(
     [...names].sort().map((name) => [name, schemas[name]!]),
   );
+}
+
+function assertOperationTransport(
+  doc: Document,
+  name: string,
+  procedureType: AnyTRPCProcedure['_def']['type'],
+) {
+  const pathItem = doc.paths?.[`/${name}`];
+  const method = procedureType === 'query' ? 'get' : 'post';
+  expect(Object.keys(pathItem ?? {})).toEqual([method]);
+
+  const operation = getOperation(doc, name);
+  expect(operation.responses?.['default']).toEqual({
+    $ref: '#/components/responses/Error',
+  });
+  if (method === 'post') {
+    expect(operation.parameters).toBeUndefined();
+    return;
+  }
+  expect(operation.requestBody).toBeUndefined();
+  for (const parameter of operation.parameters ?? []) {
+    expect(parameter).toMatchObject({
+      name: 'input',
+      in: 'query',
+      style: 'deepObject',
+    });
+  }
 }
 
 function getOperation(doc: Document, name: string): OperationObject {
@@ -295,7 +323,7 @@ export async function assertWithHeyApi(opts: AssertWithHeyApiOptions) {
     checker,
     type,
     symbol,
-    errorShapeType: getPropertyPath(checker, type, [
+    errorShapeType: getErrorShapeType(checker, type, [
       '_def',
       '$types',
       'errorShape',
@@ -303,6 +331,7 @@ export async function assertWithHeyApi(opts: AssertWithHeyApiOptions) {
     router: t.router({ [name]: opts.procedure }),
   });
 
+  assertOperationTransport(doc, name, opts.procedure._def.type);
   expect(extractOpenApi(doc, name)).toEqual(opts.openapi);
 
   const problems = await validateOpenApi(JSON.stringify(doc, null, 2));
@@ -346,7 +375,7 @@ export async function assertRouterWithHeyApi(opts: {
   const doc = generateOpenAPIDocumentFromType({
     checker,
     type,
-    errorShapeType: getPropertyPath(checker, type, [
+    errorShapeType: getErrorShapeType(checker, type, [
       '_def',
       '_config',
       '$types',

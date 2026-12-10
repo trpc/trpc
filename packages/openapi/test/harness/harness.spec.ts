@@ -83,6 +83,30 @@ describe('assertWithHeyApi', () => {
     ).rejects.toThrow(/'undefined' is not assignable to type 'string'/);
   });
 
+  it('reads local types from the current test only', async () => {
+    type Scoped = string;
+    const procedure = baseProcedure.query((): Scoped => 'a');
+    const openapi = makeOpenApi({ output: { type: 'string' } });
+    const expectedCodegenType = makeCodegenType<{
+      input: void;
+      output: Scoped;
+    }>();
+
+    await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
+  });
+
+  it('reads a same-named local type from its own test', async () => {
+    type Scoped = number;
+    const procedure = baseProcedure.query((): Scoped => 1);
+    const openapi = makeOpenApi({ output: { type: 'number' } });
+    const expectedCodegenType = makeCodegenType<{
+      input: void;
+      output: Scoped;
+    }>();
+
+    await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
+  });
+
   it('accepts an exact match', async () => {
     const procedure = baseProcedure
       .input(z.object({ a: z.string(), b: z.number().optional() }))

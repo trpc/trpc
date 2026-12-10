@@ -255,12 +255,7 @@ describe('document', () => {
   });
 
   it('throws when the router file does not exist', async () => {
-    const missingPath = path.resolve(
-      import.meta.dirname,
-      '..',
-      'fixtures',
-      'missing.ts',
-    );
+    const missingPath = '/nonexistent/router.ts';
 
     await expect(generateOpenAPIDocument(missingPath)).rejects.toThrow(
       `Could not load TypeScript file: ${missingPath}`,

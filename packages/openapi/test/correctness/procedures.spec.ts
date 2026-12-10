@@ -175,8 +175,19 @@ describe('procedures', () => {
     expect(operation?.post?.parameters).toBeUndefined();
   });
 
-  it('omits result.data for a procedure that returns nothing', async () => {
+  it('omits result.data for a procedure that returns undefined', async () => {
     const procedure = baseProcedure.mutation(() => undefined);
+    const openapi = makeOpenApi({});
+    const expectedCodegenType = makeCodegenType<{
+      input: void;
+      output: void;
+    }>();
+
+    await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
+  });
+
+  it('omits result.data for a procedure that returns void', async () => {
+    const procedure = baseProcedure.mutation((): void => undefined);
     const openapi = makeOpenApi({});
     const expectedCodegenType = makeCodegenType<{
       input: void;

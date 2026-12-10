@@ -19,6 +19,7 @@ import { serverFS } from 'typescript/fs';
 import {
   API,
   SymbolFlags,
+  TypeFlags,
   type Checker,
   type Program,
   type RawCompilerOptions,
@@ -177,6 +178,14 @@ function suiteChain(call: CallExpression): string[] {
   return chain;
 }
 
+function isTestCall(node: Node): node is CallExpression {
+  if (!isCallExpression(node)) {
+    return false;
+  }
+  const name = calleeName(node);
+  return !!name && TEST_CALLEES.has(name) && blockName(node) !== null;
+}
+
 export interface CurrentTest {
   specPath: string;
   program: SpecProgram;
@@ -193,15 +202,10 @@ export function locateCurrentTest(): CurrentTest {
 
   const matches: CallExpression[] = [];
   visit(program.sourceFile, (node) => {
-    if (!isCallExpression(node)) {
-      return;
-    }
-    const name = calleeName(node);
-    const title = blockName(node);
-    if (!name || !TEST_CALLEES.has(name) || title === null) {
-      return;
-    }
-    if ([...suiteChain(node), title].join(' > ') === currentTestName) {
+    if (
+      isTestCall(node) &&
+      [...suiteChain(node), blockName(node)].join(' > ') === currentTestName
+    ) {
       matches.push(node);
     }
   });
@@ -272,6 +276,17 @@ export function resolveArgumentSymbol(
   return symbol;
 }
 
+export function getErrorShapeType(
+  checker: Checker,
+  type: Type,
+  keys: string[],
+): Type | null {
+  const errorShape = getPropertyPath(checker, type, keys);
+  return errorShape && (errorShape.flags & TypeFlags.Any) === 0
+    ? errorShape
+    : null;
+}
+
 export function getPropertyPath(
   checker: Checker,
   type: Type,
@@ -295,11 +310,21 @@ export function collectLocalTypeDeclarations(
   typeText: string,
 ): string[] {
   const declarations = new Map<string, string>();
-  const collect = (node: Node) => {
-    visit(node, (child) => {
-      if (isTypeAliasDeclaration(child) || isInterfaceDeclaration(child)) {
-        declarations.set(child.name.text, child.getText());
+  const collect = (node: Node): void => {
+    if (isTestCall(node) && node !== test.testCall) {
+      return;
+    }
+    if (isTypeAliasDeclaration(node) || isInterfaceDeclaration(node)) {
+      const name = node.name.text;
+      if (declarations.has(name)) {
+        throw new Error(
+          `The type "${name}" is declared twice where the current test can see it. Rename one so the expected codegen type is unambiguous.`,
+        );
       }
+      declarations.set(name, node.getText());
+    }
+    node.forEachChild((child) => {
+      collect(child);
     });
   };
   collect(test.program.sourceFile);
