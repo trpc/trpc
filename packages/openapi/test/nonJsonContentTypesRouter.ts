@@ -9,11 +9,9 @@ export const NonJsonContentTypesRouter = t.router({
     .input(z.instanceof(FormData))
     .mutation(({ input }) => ({ keys: [...input.keys()] })),
 
-  octet: t.procedure
-    .input(octetInputParser)
-    .mutation(async ({ input }) => ({
-      size: (await new Response(input).arrayBuffer()).byteLength,
-    })),
+  octet: t.procedure.input(octetInputParser).mutation(async ({ input }) => ({
+    size: (await new Response(input).arrayBuffer()).byteLength,
+  })),
 
   json: t.procedure
     .input(z.object({ name: z.string() }))

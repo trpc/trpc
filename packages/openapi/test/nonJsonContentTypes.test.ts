@@ -30,8 +30,7 @@ async function serverResource() {
   const { port } = server.address() as AddressInfo;
   return makeAsyncResource(
     { baseUrl: `http://localhost:${port}` },
-    () =>
-      new Promise<void>((resolve) => server.close(() => resolve())),
+    () => new Promise<void>((resolve) => server.close(() => resolve())),
   );
 }
 
