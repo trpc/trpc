@@ -252,7 +252,7 @@ configureTRPCHeyApiClient(client, {
 });
 ```
 
-See the [superjson test](https://github.com/trpc/trpc/blob/main/packages/openapi/test/generate.test.ts) for a full end-to-end example.
+See the [superjson test](https://github.com/trpc/trpc/blob/main/packages/openapi/test/transformers/superjson.spec.ts) for a full end-to-end example.
 
 #### MongoDB Extended JSON v2
 
@@ -286,7 +286,7 @@ configureTRPCHeyApiClient(client, {
 });
 ```
 
-See the [MongoDB EJSON test](https://github.com/trpc/trpc/blob/main/packages/openapi/test/mongoEjson.test.ts) for a full end-to-end example.
+See the [MongoDB EJSON test](https://github.com/trpc/trpc/blob/main/packages/openapi/test/transformers/mongoEjson.spec.ts) for a full end-to-end example.
 
 #### Amazon Ion
 
@@ -298,7 +298,7 @@ Available in: C, C#, D, Go, Java, JavaScript, PHP, Python, Rust
 pnpm add ion-js
 ```
 
-See the [Amazon Ion test](https://github.com/trpc/trpc/blob/main/packages/openapi/test/amazonIon.test.ts) for the transformer implementation, boilerplate, and a full end-to-end example.
+See the [Amazon Ion transformer](https://github.com/trpc/trpc/blob/main/packages/openapi/test/transformers/amazonIonTransformer.ts) for the implementation and boilerplate, and the [Amazon Ion test](https://github.com/trpc/trpc/blob/main/packages/openapi/test/transformers/amazonIon.spec.ts) for a full end-to-end example.
 
 #### Writing a custom transformer
 
@@ -336,7 +336,7 @@ Using this you can quick generate changelogs or detect inadvertent breaking chan
 
 ```sh
 # Get a complete changelog including minor and breaking changes
-$ oasdiff changelog packages/openapi/test/routers/superjsonRouter.openapi.json /tmp/superjsonRouter.openapi.next.json
+$ oasdiff changelog openapi.json openapi.next.json
 
 3 changes: 2 error, 0 warning, 1 info
 error [new-required-request-property] in API POST /createEvent
@@ -347,7 +347,7 @@ info [endpoint-added] in API GET /health
   endpoint added
 
 # Get a list of breaking changes if any
-$ oasdiff breaking packages/openapi/test/routers/superjsonRouter.openapi.json /tmp/superjsonRouter.openapi.next.json
+$ oasdiff breaking openapi.json openapi.next.json
 
 2 changes: 2 error, 0 warning, 0 info
 error [new-required-request-property] in API POST /createEvent
