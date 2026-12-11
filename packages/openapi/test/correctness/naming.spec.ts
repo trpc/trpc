@@ -504,4 +504,69 @@ describe('naming', () => {
       };
     }>();
   });
+
+  it('names input components after every segment of a nested procedure path', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        optionalInput: t.router({
+          any: baseProcedure
+            .input(z.any())
+            .mutation(({ input }) => String(input)),
+          unknown: baseProcedure
+            .input(z.unknown())
+            .mutation(({ input }) => String(input)),
+        }),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "POST /optionalInput.any": {
+          "input?": { "$ref": "#/components/schemas/OptionalInputAnyInput" },
+          "output": { "type": "string" },
+        },
+        "POST /optionalInput.unknown": {
+          "input?": { "$ref": "#/components/schemas/OptionalInputUnknownInput" },
+          "output": { "type": "string" },
+        },
+        "#/components/schemas": { "OptionalInputAnyInput": {}, "OptionalInputUnknownInput": {} },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      'optionalInput.any': { input: unknown; output: string };
+      'optionalInput.unknown': { input: unknown; output: string };
+    }>();
+  });
+
+  it('names error components after every segment of a nested procedure path', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        optionalInput: t.router({
+          tagged: baseProcedure
+            .errors((opts) => ({
+              ...opts.shape,
+              data: { ...opts.shape.data, kind: 'TAGGED' as const },
+            }))
+            .query(() => 1),
+        }),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    await expect(doc).toGenerateHeyApiTypes<{
+      'optionalInput.tagged': { input: void; output: number };
+    }>();
+
+    expect(
+      doc.paths?.['/optionalInput.tagged']?.get?.responses?.['default'],
+    ).toEqual({ $ref: '#/components/responses/OptionalInputTaggedError' });
+    expect(Object.keys(doc.components?.responses ?? {})).toEqual([
+      'Error',
+      'OptionalInputTaggedError',
+    ]);
+    expect(Object.keys(doc.components?.schemas ?? {})).toEqual([
+      'DefaultErrorShape',
+      'DefaultErrorData',
+      'OptionalInputTaggedErrorShape',
+    ]);
+  });
 });

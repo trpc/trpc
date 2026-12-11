@@ -702,6 +702,9 @@ describe('nullability', () => {
         output: string | undefined;
       };
     }>();
+    await expect(doc).toGenerateHeyApiNamedTypes<{
+      ProcedureResponses: { 200: { result: { data?: string } } };
+    }>();
   });
 
   it('does not require result.data when the output is nullish', async () => {
@@ -722,6 +725,9 @@ describe('nullability', () => {
         output: string | null | undefined;
       };
     }>();
+    await expect(doc).toGenerateHeyApiNamedTypes<{
+      ProcedureResponses: { 200: { result: { data?: string | null } } };
+    }>();
   });
 
   it('requires result.data when the output is not optional', async () => {
@@ -739,6 +745,9 @@ describe('nullability', () => {
         input: void;
         output: string;
       };
+    }>();
+    await expect(doc).toGenerateHeyApiNamedTypes<{
+      ProcedureResponses: { 200: { result: { data: string } } };
     }>();
   });
 
