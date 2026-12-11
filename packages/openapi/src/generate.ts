@@ -48,6 +48,7 @@ interface ProcedureInfo {
   path: string;
   type: 'query' | 'mutation' | 'subscription';
   inputSchema: SchemaObject | null;
+  inputContentType: string | null;
   /** `undefined` is a valid input, so a call may leave the input out. */
   inputOptional: boolean;
   outputSchema: SchemaObject | null;
@@ -1835,6 +1836,73 @@ function recoverProcedureInputType(
   return recovered;
 }
 
+const OCTET_INPUT_TYPE_NAMES = new Set([
+  'Blob',
+  'Buffer',
+  'File',
+  'FileLike',
+  'Uint8Array',
+]);
+
+const FORM_DATA_TYPE_NAMES = new Set(['FormData']);
+
+function isBuiltinDeclarationFile(fileName: string, typeName: string): boolean {
+  return (
+    /(^|[\\/])lib\.[^\\/]*\.d\.ts$/.test(fileName) ||
+    /[\\/](@types[\\/]node|undici-types|@trpc[\\/]server)[\\/]/.test(
+      fileName,
+    ) ||
+    (typeName === 'FileLike' &&
+      /[\\/]packages[\\/]server[\\/].*contentTypeParsers\.ts$/.test(fileName))
+  );
+}
+
+function isNonJsonInputType(member: Type, names: Set<string>): boolean {
+  const symbol = member.getSymbol() ?? member.getAliasSymbol();
+  if (!symbol || !names.has(symbol.name)) {
+    return false;
+  }
+  const declarations = getDeclarations(symbol);
+  return (
+    declarations.length > 0 &&
+    declarations.every((declaration) =>
+      isBuiltinDeclarationFile(
+        declaration.getSourceFile().fileName,
+        symbol.name,
+      ),
+    )
+  );
+}
+
+function getInputContentType(type: Type | null): string | null {
+  if (!type) {
+    return null;
+  }
+  const members = type.isUnionType()
+    ? type
+        .getTypes()
+        .filter(
+          (member) => !hasFlag(member, TypeFlags.Undefined | TypeFlags.Void),
+        )
+    : [type];
+  if (members.length === 0) {
+    return null;
+  }
+  if (
+    members.every((member) => isNonJsonInputType(member, FORM_DATA_TYPE_NAMES))
+  ) {
+    return 'multipart/form-data';
+  }
+  if (
+    members.every((member) =>
+      isNonJsonInputType(member, OCTET_INPUT_TYPE_NAMES),
+    )
+  ) {
+    return 'application/octet-stream';
+  }
+  return null;
+}
+
 function extractProcedure(def: ProcedureDef, ctx: WalkCtx): void {
   const { schemaCtx } = ctx;
   const { checker } = schemaCtx;
@@ -1856,9 +1924,14 @@ function extractProcedure(def: ProcedureDef, ctx: WalkCtx): void {
       : inputType;
 
   const inputCtx = ctx.inputSchemaCtx;
+  const inputContentType = getInputContentType(resolvedInputType);
   let inputSchema: SchemaObject | null = null;
   if (!resolvedInputType || isVoidLikeInput(resolvedInputType)) {
     // null is fine
+  } else if (inputContentType === 'multipart/form-data') {
+    inputSchema = { type: 'object' };
+  } else if (inputContentType === 'application/octet-stream') {
+    inputSchema = { type: 'string', format: 'binary' };
   } else {
     // Pre-register recovered parser output types so recursive edges resolve to a
     // stable component ref instead of collapsing into `{}`.
@@ -1926,6 +1999,7 @@ function extractProcedure(def: ProcedureDef, ctx: WalkCtx): void {
     path: def.path,
     type: def.typeName as 'query' | 'mutation' | 'subscription',
     inputSchema,
+    inputContentType,
     inputOptional: acceptsUndefined(resolvedInputType, checker),
     outputSchema,
     outputOptional: acceptsUndefined(outputType, checker),
@@ -2357,7 +2431,11 @@ function buildProcedureOperation(
   } else {
     operation.requestBody = {
       required: inputRequired,
-      content: { 'application/json': { schema: proc.inputSchema } },
+      content: {
+        [proc.inputContentType ?? 'application/json']: {
+          schema: proc.inputSchema,
+        },
+      },
     };
   }
 

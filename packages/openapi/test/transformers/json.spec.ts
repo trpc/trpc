@@ -1,4 +1,5 @@
 import { initTRPC } from '@trpc/server';
+import { octetInputParser } from '@trpc/server/http';
 import { z } from 'zod';
 import { createHeyApiClient } from '../harness/heyApiClient';
 
@@ -67,6 +68,29 @@ describe('json (no transformer)', () => {
     expect(list.data?.result.data).toEqual([{ id: 1, name: 'Alice' }]);
     expect(new URL(create.response.url).pathname).toEqual('/user.create');
     expect(create.data?.result.data).toEqual({ id: 2, name: 'Bob', age: 30 });
+  });
+
+  it('round-trips FormData and octet-stream inputs', async () => {
+    const t = initTRPC.create();
+    const router = t.router({
+      formData: t.procedure
+        .input(z.instanceof(FormData))
+        .mutation(({ input }) => ({ keys: [...input.keys()] })),
+      octet: t.procedure
+        .input(octetInputParser)
+        .mutation(async ({ input }) => ({
+          size: (await new Response(input).arrayBuffer()).byteLength,
+        })),
+    });
+    await using client = await createHeyApiClient({ router });
+
+    const formData = await client.sdk.formData({ body: { name: 'Bilbo' } });
+    const octet = await client.sdk.octet({ body: new Blob(['hello']) });
+
+    expect(formData.response.status).toBe(200);
+    expect(formData.data?.result.data).toEqual({ keys: ['name'] });
+    expect(octet.response.status).toBe(200);
+    expect(octet.data?.result.data).toEqual({ size: 5 });
   });
 
   it('returns custom errorFormatter fields in the error response', async () => {
