@@ -232,7 +232,7 @@ describe('json (no transformer)', () => {
     expect(unknown.data?.result.data).toBe('1');
   });
 
-  it.fails('round-trips an optional-input mutation without a body (known failure: the server answers 415)', async () => {
+  it('round-trips an optional-input mutation without a body', async () => {
     const t = initTRPC.create();
     const router = t.router({
       procedure: t.procedure
@@ -243,10 +243,11 @@ describe('json (no transformer)', () => {
 
     const result = await client.sdk.procedure();
 
+    expect(result.response.status).toBe(200);
     expect(result.data?.result.data).toBe('anonymous');
   });
 
-  it.fails('round-trips a nullish-input mutation without a body (known failure: the server answers 415)', async () => {
+  it('round-trips a nullish-input mutation without a body', async () => {
     const t = initTRPC.create();
     const router = t.router({
       procedure: t.procedure
@@ -257,10 +258,11 @@ describe('json (no transformer)', () => {
 
     const result = await client.sdk.procedure();
 
+    expect(result.response.status).toBe(200);
     expect(result.data?.result.data).toBe('anonymous');
   });
 
-  it.fails('round-trips a void-union-input mutation without a body (known failure: the server answers 415)', async () => {
+  it('round-trips a void-union-input mutation without a body', async () => {
     const t = initTRPC.create();
     const router = t.router({
       procedure: t.procedure
@@ -271,10 +273,11 @@ describe('json (no transformer)', () => {
 
     const result = await client.sdk.procedure();
 
+    expect(result.response.status).toBe(200);
     expect(result.data?.result.data).toBe('anonymous');
   });
 
-  it.fails('round-trips an any-input mutation without a body (known failure: the server answers 415)', async () => {
+  it('round-trips an any-input mutation without a body', async () => {
     const t = initTRPC.create();
     const router = t.router({
       procedure: t.procedure
@@ -285,10 +288,11 @@ describe('json (no transformer)', () => {
 
     const result = await client.sdk.procedure();
 
+    expect(result.response.status).toBe(200);
     expect(result.data?.result.data).toBe('undefined');
   });
 
-  it.fails('round-trips an unknown-input mutation without a body (known failure: the server answers 415)', async () => {
+  it('round-trips an unknown-input mutation without a body', async () => {
     const t = initTRPC.create();
     const router = t.router({
       procedure: t.procedure
@@ -299,6 +303,7 @@ describe('json (no transformer)', () => {
 
     const result = await client.sdk.procedure();
 
+    expect(result.response.status).toBe(200);
     expect(result.data?.result.data).toBe('undefined');
   });
 
