@@ -107,7 +107,7 @@ async function checkHeyApiTypes(opts: {
   const source = [
     `import type { Equal, HeyApiProcedure } from '${helperImport}';`,
     `import type * as Gen from './types.gen';`,
-    ...collectVisibleTypeDeclarations(call, expectedText),
+    ...collectVisibleTypeDeclarations(call, typeArgument),
     `type Expected = ${expectedText};`,
     `type Actual = ${opts.buildActual(typeArgument)};`,
     `type Shown<T> = { [K in keyof T]: { [P in keyof T[K]]: T[K][P] } };`,

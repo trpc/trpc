@@ -7,6 +7,10 @@ import {
   isInterfaceDeclaration,
   isModuleBlock,
   isPropertyAccessExpression,
+  isQualifiedName,
+  isTypeQueryNode,
+  isTypeReferenceNode,
+  isExpressionWithTypeArguments,
   isSourceFile,
   isTypeAliasDeclaration,
   type CallExpression,
@@ -249,10 +253,8 @@ export function locateCallSite(callee: string): CallSite {
   return { program, call: found };
 }
 
-const IDENTIFIER = /[A-Za-z_$][\w$]*/g;
-
-function scopeDeclarations(node: Node): Map<string, string> {
-  const declarations = new Map<string, string>();
+function scopeDeclarations(node: Node): Map<string, Node> {
+  const declarations = new Map<string, Node>();
   for (let scope: Node | undefined = node; scope; scope = scope.parent) {
     if (!isBlock(scope) && !isSourceFile(scope) && !isModuleBlock(scope)) {
       continue;
@@ -263,30 +265,54 @@ function scopeDeclarations(node: Node): Map<string, string> {
           isInterfaceDeclaration(statement)) &&
         !declarations.has(statement.name.text)
       ) {
-        declarations.set(statement.name.text, statement.getText());
+        declarations.set(statement.name.text, statement);
       }
     }
   }
   return declarations;
 }
 
+function leftmostIdentifier(name: Node): string | null {
+  let current = name;
+  while (isQualifiedName(current)) {
+    current = current.left;
+  }
+  return isIdentifier(current) ? current.text : null;
+}
+
+function referencedTypeNames(node: Node): string[] {
+  const names: string[] = [];
+  visit(node, (child) => {
+    const reference = isTypeReferenceNode(child)
+      ? child.typeName
+      : isTypeQueryNode(child)
+        ? child.exprName
+        : isExpressionWithTypeArguments(child)
+          ? child.expression
+          : null;
+    const name = reference ? leftmostIdentifier(reference) : null;
+    if (name) {
+      names.push(name);
+    }
+  });
+  return names;
+}
+
 export function collectVisibleTypeDeclarations(
-  node: Node,
-  typeText: string,
+  scope: Node,
+  type: Node,
 ): string[] {
-  const declarations = scopeDeclarations(node);
-  const included: string[] = [];
-  const seen = new Set<string>();
-  const pending = [typeText];
-  for (let text = pending.pop(); text !== undefined; text = pending.pop()) {
-    for (const [name] of text.matchAll(IDENTIFIER)) {
+  const declarations = scopeDeclarations(scope);
+  const included: Node[] = [];
+  const pending = [type];
+  for (let node = pending.pop(); node; node = pending.pop()) {
+    for (const name of referencedTypeNames(node)) {
       const declaration = declarations.get(name);
-      if (declaration && !seen.has(name)) {
-        seen.add(name);
+      if (declaration && !included.includes(declaration)) {
         included.push(declaration);
         pending.push(declaration);
       }
     }
   }
-  return included;
+  return included.map((declaration) => declaration.getText());
 }

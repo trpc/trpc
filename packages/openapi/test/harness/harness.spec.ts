@@ -220,6 +220,23 @@ describe('toGenerateHeyApiNamedTypes', () => {
   });
 });
 
+describe('expected type declarations', () => {
+  it('ignores a declaration that only shares its name with a key of the expected type', async () => {
+    class Opaque {
+      secret = 1;
+    }
+    type Item = { value: Opaque };
+    const doc = await generateOpenApiDoc(
+      t.router({ procedure: baseProcedure.query(() => ({ Item: 1 })) }),
+    );
+
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: { input: void; output: { Item: number } };
+    }>();
+    expectTypeOf<Item['value']>().toEqualTypeOf<Opaque>();
+  });
+});
+
 describe('openApiSerializer', () => {
   it('prints everything that differs from the defaults', async () => {
     const doc = await generateOpenApiDoc(
