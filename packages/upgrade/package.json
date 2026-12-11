@@ -1,6 +1,6 @@
 {
   "name": "@trpc/upgrade",
-  "version": "11.36.12",
+  "version": "11.36.13",
   "description": "Upgrade scripts for tRPC",
   "author": "juliusmarminge",
   "license": "MIT",
