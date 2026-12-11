@@ -1,11 +1,6 @@
 import { initTRPC } from '@trpc/server';
 import { z } from 'zod';
-import type { SchemaObject } from '../../src/types';
-import {
-  assertWithHeyApi,
-  makeCodegenType,
-  makeOpenApi,
-} from '../harness/assertWithHeyApi';
+import { generateOpenApiDoc } from '../harness/generateOpenApiDoc';
 import { createHeyApiClient } from '../harness/heyApiClient';
 import { mongoEjsonTransformer } from './mongoEjsonTransformer';
 
@@ -27,37 +22,6 @@ type Rich = {
   at: Date;
   meta: { createdBy: string; updatedAt: Date };
   items: Array<{ id: number; label: string }>;
-};
-
-const richOpenApiSchema: SchemaObject = {
-  type: 'object',
-  properties: {
-    name: { type: 'string' },
-    count: { type: 'number' },
-    active: { type: 'boolean' },
-    tags: { type: 'array', items: { type: 'string' } },
-    at: { type: 'string', format: 'date-time' },
-    meta: {
-      type: 'object',
-      properties: {
-        createdBy: { type: 'string' },
-        updatedAt: { type: 'string', format: 'date-time' },
-      },
-      required: ['createdBy', 'updatedAt'],
-      additionalProperties: false,
-    },
-    items: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: { id: { type: 'number' }, label: { type: 'string' } },
-        required: ['id', 'label'],
-        additionalProperties: false,
-      },
-    },
-  },
-  required: ['name', 'count', 'active', 'tags', 'at', 'meta', 'items'],
-  additionalProperties: false,
 };
 
 const richInput = {
@@ -84,37 +48,183 @@ describe('MongoDB Extended JSON v2 transformer', () => {
   });
 
   it('documents a query with rich input and output', async () => {
-    const procedure = t.procedure
-      .input(richSchema)
-      .output(richSchema)
-      .query(({ input }) => input);
-    const openapi = makeOpenApi({
-      input: richOpenApiSchema,
-      output: richOpenApiSchema,
-    });
-    const expectedCodegenType = makeCodegenType<{
-      input: Rich;
-      output: Rich;
+    const doc = generateOpenApiDoc(
+      t.router({
+        procedure: t.procedure
+          .input(richSchema)
+          .output(richSchema)
+          .query(({ input }) => input),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": {
+          "input": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "count": { "type": "number" },
+              "active": { "type": "boolean" },
+              "tags": { "type": "array", "items": { "type": "string" } },
+              "at": { "type": "string", "format": "date-time" },
+              "meta": {
+                "type": "object",
+                "properties": {
+                  "createdBy": { "type": "string" },
+                  "updatedAt": { "type": "string", "format": "date-time" },
+                },
+                "required": ["createdBy", "updatedAt"],
+                "additionalProperties": false,
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "number" },
+                    "label": { "type": "string" },
+                  },
+                  "required": ["id", "label"],
+                  "additionalProperties": false,
+                },
+              },
+            },
+            "required": ["name", "count", "active", "tags", "at", "meta", "items"],
+            "additionalProperties": false,
+          },
+          "output": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "count": { "type": "number" },
+              "active": { "type": "boolean" },
+              "tags": { "type": "array", "items": { "type": "string" } },
+              "at": { "type": "string", "format": "date-time" },
+              "meta": {
+                "type": "object",
+                "properties": {
+                  "createdBy": { "type": "string" },
+                  "updatedAt": { "type": "string", "format": "date-time" },
+                },
+                "required": ["createdBy", "updatedAt"],
+                "additionalProperties": false,
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "number" },
+                    "label": { "type": "string" },
+                  },
+                  "required": ["id", "label"],
+                  "additionalProperties": false,
+                },
+              },
+            },
+            "required": ["name", "count", "active", "tags", "at", "meta", "items"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: Rich;
+        output: Rich;
+      };
     }>();
-
-    await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
   });
 
   it('documents a mutation with rich input and output', async () => {
-    const procedure = t.procedure
-      .input(richSchema)
-      .output(richSchema)
-      .mutation(({ input }) => input);
-    const openapi = makeOpenApi({
-      input: richOpenApiSchema,
-      output: richOpenApiSchema,
-    });
-    const expectedCodegenType = makeCodegenType<{
-      input: Rich;
-      output: Rich;
+    const doc = generateOpenApiDoc(
+      t.router({
+        procedure: t.procedure
+          .input(richSchema)
+          .output(richSchema)
+          .mutation(({ input }) => input),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "POST /procedure": {
+          "input": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "count": { "type": "number" },
+              "active": { "type": "boolean" },
+              "tags": { "type": "array", "items": { "type": "string" } },
+              "at": { "type": "string", "format": "date-time" },
+              "meta": {
+                "type": "object",
+                "properties": {
+                  "createdBy": { "type": "string" },
+                  "updatedAt": { "type": "string", "format": "date-time" },
+                },
+                "required": ["createdBy", "updatedAt"],
+                "additionalProperties": false,
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "number" },
+                    "label": { "type": "string" },
+                  },
+                  "required": ["id", "label"],
+                  "additionalProperties": false,
+                },
+              },
+            },
+            "required": ["name", "count", "active", "tags", "at", "meta", "items"],
+            "additionalProperties": false,
+          },
+          "output": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "count": { "type": "number" },
+              "active": { "type": "boolean" },
+              "tags": { "type": "array", "items": { "type": "string" } },
+              "at": { "type": "string", "format": "date-time" },
+              "meta": {
+                "type": "object",
+                "properties": {
+                  "createdBy": { "type": "string" },
+                  "updatedAt": { "type": "string", "format": "date-time" },
+                },
+                "required": ["createdBy", "updatedAt"],
+                "additionalProperties": false,
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "number" },
+                    "label": { "type": "string" },
+                  },
+                  "required": ["id", "label"],
+                  "additionalProperties": false,
+                },
+              },
+            },
+            "required": ["name", "count", "active", "tags", "at", "meta", "items"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: Rich;
+        output: Rich;
+      };
     }>();
-
-    await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
   });
 
   it('round-trips rich types through a query', async () => {

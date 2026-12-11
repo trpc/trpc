@@ -1,12 +1,6 @@
 import { z } from 'zod';
 import type { Document, SchemaObject } from '../../src/types';
-import {
-  assertRouterWithHeyApi,
-  assertWithHeyApi,
-  makeCodegenType,
-  makeOpenApi,
-  makeRouterCodegenType,
-} from '../harness/assertWithHeyApi';
+import { generateOpenApiDoc } from '../harness/generateOpenApiDoc';
 import { baseProcedure, t } from '../harness/trpc';
 
 function namedSchemas(doc: Document) {
@@ -59,150 +53,249 @@ const addressSchema: SchemaObject = {
 
 describe('naming', () => {
   it('extracts a named type used as a property into a component and types it closed', async () => {
-    const procedure = baseProcedure.query((): { profile: UserProfile } => ({
-      profile: { id: 1, name: 'Alice', email: 'a@b.com' },
-    }));
-    const openapi = makeOpenApi({
-      output: {
-        type: 'object',
-        properties: { profile: { $ref: '#/components/schemas/UserProfile' } },
-        required: ['profile'],
-        additionalProperties: false,
-      },
-      components: { UserProfile: userProfileSchema },
-    });
-    const expectedCodegenType = makeCodegenType<{
-      input: void;
-      output: { profile: UserProfile };
+    const doc = generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure.query((): { profile: UserProfile } => ({
+          profile: { id: 1, name: 'Alice', email: 'a@b.com' },
+        })),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": {
+          "output": {
+            "type": "object",
+            "properties": { "profile": { "$ref": "#/components/schemas/UserProfile" } },
+            "required": ["profile"],
+            "additionalProperties": false,
+          },
+        },
+        "#/components/schemas": {
+          "UserProfile": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "number" },
+              "name": { "type": "string" },
+              "email": { "type": "string" },
+            },
+            "required": ["id", "name", "email"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: void;
+        output: { profile: UserProfile };
+      };
     }>();
-
-    await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
   });
 
   it('extracts a named type used as array items into a component', async () => {
-    const procedure = baseProcedure.query((): { items: OrderItem[] } => ({
-      items: [{ productId: 1, quantity: 2, price: 9.99 }],
-    }));
-    const openapi = makeOpenApi({
-      output: {
-        type: 'object',
-        properties: {
-          items: {
-            type: 'array',
-            items: { $ref: '#/components/schemas/OrderItem' },
+    const doc = generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure.query((): { items: OrderItem[] } => ({
+          items: [{ productId: 1, quantity: 2, price: 9.99 }],
+        })),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": {
+          "output": {
+            "type": "object",
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/OrderItem" },
+              },
+            },
+            "required": ["items"],
+            "additionalProperties": false,
           },
         },
-        required: ['items'],
-        additionalProperties: false,
-      },
-      components: {
-        OrderItem: {
-          type: 'object',
-          properties: {
-            productId: { type: 'number' },
-            quantity: { type: 'number' },
-            price: { type: 'number' },
+        "#/components/schemas": {
+          "OrderItem": {
+            "type": "object",
+            "properties": {
+              "productId": { "type": "number" },
+              "quantity": { "type": "number" },
+              "price": { "type": "number" },
+            },
+            "required": ["productId", "quantity", "price"],
+            "additionalProperties": false,
           },
-          required: ['productId', 'quantity', 'price'],
-          additionalProperties: false,
         },
-      },
-    });
-    const expectedCodegenType = makeCodegenType<{
-      input: void;
-      output: { items: OrderItem[] };
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: void;
+        output: { items: OrderItem[] };
+      };
     }>();
-
-    await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
   });
 
   it('extracts a named Address type into a component', async () => {
-    const procedure = baseProcedure.query((): { address: Address } => ({
-      address: { street: '123 Main', city: 'NYC', zipCode: '10001' },
-    }));
-    const openapi = makeOpenApi({
-      output: {
-        type: 'object',
-        properties: { address: { $ref: '#/components/schemas/Address' } },
-        required: ['address'],
-        additionalProperties: false,
-      },
-      components: { Address: addressSchema },
-    });
-    const expectedCodegenType = makeCodegenType<{
-      input: void;
-      output: { address: Address };
+    const doc = generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure.query((): { address: Address } => ({
+          address: { street: '123 Main', city: 'NYC', zipCode: '10001' },
+        })),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": {
+          "output": {
+            "type": "object",
+            "properties": { "address": { "$ref": "#/components/schemas/Address" } },
+            "required": ["address"],
+            "additionalProperties": false,
+          },
+        },
+        "#/components/schemas": {
+          "Address": {
+            "type": "object",
+            "properties": {
+              "street": { "type": "string" },
+              "city": { "type": "string" },
+              "zipCode": { "type": "string" },
+            },
+            "required": ["street", "city", "zipCode"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: void;
+        output: { address: Address };
+      };
     }>();
-
-    await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
   });
 
   it('extracts two named types used by one output into two components', async () => {
-    const procedure = baseProcedure.query(
-      (): { profile: UserProfile; address: Address } => ({
-        profile: { id: 1, name: 'Alice', email: 'a@b.com' },
-        address: { street: '123 Main', city: 'NYC', zipCode: '10001' },
+    const doc = generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure.query(
+          (): { profile: UserProfile; address: Address } => ({
+            profile: { id: 1, name: 'Alice', email: 'a@b.com' },
+            address: { street: '123 Main', city: 'NYC', zipCode: '10001' },
+          }),
+        ),
       }),
     );
-    const openapi = makeOpenApi({
-      output: {
-        type: 'object',
-        properties: {
-          profile: { $ref: '#/components/schemas/UserProfile' },
-          address: { $ref: '#/components/schemas/Address' },
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": {
+          "output": {
+            "type": "object",
+            "properties": {
+              "profile": { "$ref": "#/components/schemas/UserProfile" },
+              "address": { "$ref": "#/components/schemas/Address" },
+            },
+            "required": ["profile", "address"],
+            "additionalProperties": false,
+          },
         },
-        required: ['profile', 'address'],
-        additionalProperties: false,
-      },
-      components: { Address: addressSchema, UserProfile: userProfileSchema },
-    });
-    const expectedCodegenType = makeCodegenType<{
-      input: void;
-      output: { profile: UserProfile; address: Address };
+        "#/components/schemas": {
+          "UserProfile": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "number" },
+              "name": { "type": "string" },
+              "email": { "type": "string" },
+            },
+            "required": ["id", "name", "email"],
+            "additionalProperties": false,
+          },
+          "Address": {
+            "type": "object",
+            "properties": {
+              "street": { "type": "string" },
+              "city": { "type": "string" },
+              "zipCode": { "type": "string" },
+            },
+            "required": ["street", "city", "zipCode"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: void;
+        output: { profile: UserProfile; address: Address };
+      };
     }>();
-
-    await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
   });
 
   it('extracts a named type nested three levels deep into a component', async () => {
-    const procedure = baseProcedure.query(
-      (): { data: { nested: { profile: UserProfile } } } => ({
-        data: {
-          nested: { profile: { id: 1, name: 'Alice', email: 'a@b.com' } },
-        },
+    const doc = generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure.query(
+          (): { data: { nested: { profile: UserProfile } } } => ({
+            data: {
+              nested: { profile: { id: 1, name: 'Alice', email: 'a@b.com' } },
+            },
+          }),
+        ),
       }),
     );
-    const openapi = makeOpenApi({
-      output: {
-        type: 'object',
-        properties: {
-          data: {
-            type: 'object',
-            properties: {
-              nested: {
-                type: 'object',
-                properties: {
-                  profile: { $ref: '#/components/schemas/UserProfile' },
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": {
+          "output": {
+            "type": "object",
+            "properties": {
+              "data": {
+                "type": "object",
+                "properties": {
+                  "nested": {
+                    "type": "object",
+                    "properties": {
+                      "profile": { "$ref": "#/components/schemas/UserProfile" },
+                    },
+                    "required": ["profile"],
+                    "additionalProperties": false,
+                  },
                 },
-                required: ['profile'],
-                additionalProperties: false,
+                "required": ["nested"],
+                "additionalProperties": false,
               },
             },
-            required: ['nested'],
-            additionalProperties: false,
+            "required": ["data"],
+            "additionalProperties": false,
           },
         },
-        required: ['data'],
-        additionalProperties: false,
-      },
-      components: { UserProfile: userProfileSchema },
-    });
-    const expectedCodegenType = makeCodegenType<{
-      input: void;
-      output: { data: { nested: { profile: UserProfile } } };
+        "#/components/schemas": {
+          "UserProfile": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "number" },
+              "name": { "type": "string" },
+              "email": { "type": "string" },
+            },
+            "required": ["id", "name", "email"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: void;
+        output: { data: { nested: { profile: UserProfile } } };
+      };
     }>();
-
-    await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
   });
 
   it('reuses one component for a named type returned by several procedures', async () => {
@@ -224,22 +317,24 @@ describe('naming', () => {
         }),
       ),
     });
-    const expectedCodegenType = makeRouterCodegenType<{
-      procedures: {
-        withProfile: { input: void; output: { profile: UserProfile } };
-        profileAndAddress: {
-          input: void;
-          output: { profile: UserProfile; address: Address };
-        };
-        deepNested: {
-          input: void;
-          output: { data: { nested: { profile: UserProfile } } };
-        };
-      };
-      types: { UserProfile: UserProfile; Address: Address };
-    }>();
 
-    const doc = await assertRouterWithHeyApi({ router, expectedCodegenType });
+    const doc = generateOpenApiDoc(router);
+    await expect(doc).toBeValidOpenApiDoc();
+    await expect(doc).toGenerateHeyApiTypes<{
+      withProfile: { input: void; output: { profile: UserProfile } };
+      profileAndAddress: {
+        input: void;
+        output: { profile: UserProfile; address: Address };
+      };
+      deepNested: {
+        input: void;
+        output: { data: { nested: { profile: UserProfile } } };
+      };
+    }>();
+    await expect(doc).toGenerateHeyApiNamedTypes<{
+      UserProfile: UserProfile;
+      Address: Address;
+    }>();
 
     expect(Object.keys(namedSchemas(doc)).sort()).toEqual([
       'Address',
@@ -258,24 +353,23 @@ describe('naming', () => {
         .input(z.custom<OutputFirst>())
         .mutation(({ input }) => input.items.length),
     });
-    const expectedCodegenType = makeRouterCodegenType<{
-      procedures: {
-        outputFirstOutput: {
-          input: void;
-          output: { items: Array<string | null> };
-        };
-        outputFirstInput: {
-          input: { items: Array<string> };
-          output: number;
-        };
+
+    const doc = generateOpenApiDoc(router);
+    await expect(doc).toBeValidOpenApiDoc();
+    await expect(doc).toGenerateHeyApiTypes<{
+      outputFirstOutput: {
+        input: void;
+        output: { items: Array<string | null> };
       };
-      types: {
-        OutputFirst: { items: Array<string | null> };
-        OutputFirst2: { items: Array<string> };
+      outputFirstInput: {
+        input: { items: Array<string> };
+        output: number;
       };
     }>();
-
-    const doc = await assertRouterWithHeyApi({ router, expectedCodegenType });
+    await expect(doc).toGenerateHeyApiNamedTypes<{
+      OutputFirst: { items: Array<string | null> };
+      OutputFirst2: { items: Array<string> };
+    }>();
 
     expect(namedSchemas(doc)).toEqual({
       OutputFirst: {
@@ -305,21 +399,20 @@ describe('naming', () => {
         items: ['a', undefined],
       })),
     });
-    const expectedCodegenType = makeRouterCodegenType<{
-      procedures: {
-        inputFirstInput: { input: { items: Array<string> }; output: number };
-        inputFirstOutput: {
-          input: void;
-          output: { items: Array<string | null> };
-        };
-      };
-      types: {
-        InputFirst: { items: Array<string> };
-        InputFirst2: { items: Array<string | null> };
+
+    const doc = generateOpenApiDoc(router);
+    await expect(doc).toBeValidOpenApiDoc();
+    await expect(doc).toGenerateHeyApiTypes<{
+      inputFirstInput: { input: { items: Array<string> }; output: number };
+      inputFirstOutput: {
+        input: void;
+        output: { items: Array<string | null> };
       };
     }>();
-
-    const doc = await assertRouterWithHeyApi({ router, expectedCodegenType });
+    await expect(doc).toGenerateHeyApiNamedTypes<{
+      InputFirst: { items: Array<string> };
+      InputFirst2: { items: Array<string | null> };
+    }>();
 
     expect(namedSchemas(doc)).toEqual({
       InputFirst: {
@@ -350,15 +443,16 @@ describe('naming', () => {
         .input(z.custom<BrandedShared>())
         .mutation(() => 1),
     });
-    const expectedCodegenType = makeRouterCodegenType<{
-      procedures: {
-        brandedOutput: { input: void; output: { id: string } };
-        brandedInput: { input: { id: string }; output: number };
-      };
-      types: { BrandedShared: { id: string } };
-    }>();
 
-    const doc = await assertRouterWithHeyApi({ router, expectedCodegenType });
+    const doc = generateOpenApiDoc(router);
+    await expect(doc).toBeValidOpenApiDoc();
+    await expect(doc).toGenerateHeyApiTypes<{
+      brandedOutput: { input: void; output: { id: string } };
+      brandedInput: { input: { id: string }; output: number };
+    }>();
+    await expect(doc).toGenerateHeyApiNamedTypes<{
+      BrandedShared: { id: string };
+    }>();
 
     expect(namedSchemas(doc)).toEqual({
       BrandedShared: {
@@ -372,25 +466,42 @@ describe('naming', () => {
 
   it('keeps one component for a type used as input and output without undefined elements', async () => {
     type Plain = { id: string };
-    const procedure = baseProcedure
-      .input(z.custom<Plain>())
-      .mutation(({ input }): Plain => input);
     const plain: SchemaObject = {
       type: 'object',
       properties: { id: { type: 'string' } },
       required: ['id'],
       additionalProperties: false,
     };
-    const openapi = makeOpenApi({
-      input: { $ref: '#/components/schemas/Plain' },
-      output: { $ref: '#/components/schemas/Plain' },
-      components: { Plain: plain },
-    });
-    const expectedCodegenType = makeCodegenType<{
-      input: Plain;
-      output: Plain;
-    }>();
 
-    await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
+    const doc = generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure
+          .input(z.custom<Plain>())
+          .mutation(({ input }): Plain => input),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "POST /procedure": {
+          "input": { "$ref": "#/components/schemas/Plain" },
+          "output": { "$ref": "#/components/schemas/Plain" },
+        },
+        "#/components/schemas": {
+          "Plain": {
+            "type": "object",
+            "properties": { "id": { "type": "string" } },
+            "required": ["id"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: Plain;
+        output: Plain;
+      };
+    }>();
   });
 });

@@ -2,11 +2,7 @@ import { initTRPC } from '@trpc/server';
 import superjson from 'superjson';
 import { z } from 'zod';
 import { createTRPCHeyApiClientConfig } from '../../src/heyapi';
-import {
-  assertWithHeyApi,
-  makeCodegenType,
-  makeOpenApi,
-} from '../harness/assertWithHeyApi';
+import { generateOpenApiDoc } from '../harness/generateOpenApiDoc';
 import { createHeyApiClient } from '../harness/heyApiClient';
 
 interface ErrorBody {
@@ -56,69 +52,87 @@ describe('superjson', () => {
 
   describe('round-trips Dates and bigints with the superjson client config', () => {
     it('documents a query with a Date input and output', async () => {
-      const procedure = t.procedure
-        .input(z.object({ id: z.string(), at: z.date() }))
-        .output(z.object({ id: z.string(), at: z.date() }))
-        .query(({ input }) => input);
-      const openapi = makeOpenApi({
-        input: {
-          type: 'object',
-          properties: {
-            id: { type: 'string' },
-            at: { type: 'string', format: 'date-time' },
+      const doc = generateOpenApiDoc(
+        t.router({
+          procedure: t.procedure
+            .input(z.object({ id: z.string(), at: z.date() }))
+            .output(z.object({ id: z.string(), at: z.date() }))
+            .query(({ input }) => input),
+        }),
+      );
+      await expect(doc).toBeValidOpenApiDoc();
+      expect(doc).toMatchInlineSnapshot(`
+        {
+          "GET /procedure": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "at": { "type": "string", "format": "date-time" },
+              },
+              "required": ["id", "at"],
+              "additionalProperties": false,
+            },
+            "output": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "at": { "type": "string", "format": "date-time" },
+              },
+              "required": ["id", "at"],
+              "additionalProperties": false,
+            },
           },
-          required: ['id', 'at'],
-          additionalProperties: false,
-        },
-        output: {
-          type: 'object',
-          properties: {
-            id: { type: 'string' },
-            at: { type: 'string', format: 'date-time' },
-          },
-          required: ['id', 'at'],
-          additionalProperties: false,
-        },
-      });
-      const expectedCodegenType = makeCodegenType<{
-        input: { id: string; at: Date };
-        output: { id: string; at: Date };
+        }
+      `);
+      await expect(doc).toGenerateHeyApiTypes<{
+        procedure: {
+          input: { id: string; at: Date };
+          output: { id: string; at: Date };
+        };
       }>();
-
-      await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
     });
 
     it('documents a mutation with a Date input and output', async () => {
-      const procedure = t.procedure
-        .input(z.object({ name: z.string(), at: z.date() }))
-        .output(z.object({ name: z.string(), at: z.date() }))
-        .mutation(({ input }) => input);
-      const openapi = makeOpenApi({
-        input: {
-          type: 'object',
-          properties: {
-            name: { type: 'string' },
-            at: { type: 'string', format: 'date-time' },
+      const doc = generateOpenApiDoc(
+        t.router({
+          procedure: t.procedure
+            .input(z.object({ name: z.string(), at: z.date() }))
+            .output(z.object({ name: z.string(), at: z.date() }))
+            .mutation(({ input }) => input),
+        }),
+      );
+      await expect(doc).toBeValidOpenApiDoc();
+      expect(doc).toMatchInlineSnapshot(`
+        {
+          "POST /procedure": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string" },
+                "at": { "type": "string", "format": "date-time" },
+              },
+              "required": ["name", "at"],
+              "additionalProperties": false,
+            },
+            "output": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string" },
+                "at": { "type": "string", "format": "date-time" },
+              },
+              "required": ["name", "at"],
+              "additionalProperties": false,
+            },
           },
-          required: ['name', 'at'],
-          additionalProperties: false,
-        },
-        output: {
-          type: 'object',
-          properties: {
-            name: { type: 'string' },
-            at: { type: 'string', format: 'date-time' },
-          },
-          required: ['name', 'at'],
-          additionalProperties: false,
-        },
-      });
-      const expectedCodegenType = makeCodegenType<{
-        input: { name: string; at: Date };
-        output: { name: string; at: Date };
+        }
+      `);
+      await expect(doc).toGenerateHeyApiTypes<{
+        procedure: {
+          input: { name: string; at: Date };
+          output: { name: string; at: Date };
+        };
       }>();
-
-      await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
     });
 
     it('echoes Dates and bigints through queries and mutations', async () => {

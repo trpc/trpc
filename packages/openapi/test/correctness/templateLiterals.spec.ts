@@ -1,9 +1,5 @@
-import {
-  assertWithHeyApi,
-  makeCodegenType,
-  makeOpenApi,
-} from '../harness/assertWithHeyApi';
-import { baseProcedure } from '../harness/trpc';
+import { generateOpenApiDoc } from '../harness/generateOpenApiDoc';
+import { baseProcedure, t } from '../harness/trpc';
 
 type UserId = `user_${string}`;
 type EventName = `a_${string}` | `b_${number}`;
@@ -12,37 +8,58 @@ type BrandedUserId = UserId & { readonly [brand]: 'UserId' };
 
 describe('template literals', () => {
   it('documents a template literal output as a string', async () => {
-    const procedure = baseProcedure.query((): UserId => 'user_42');
-    const openapi = makeOpenApi({ output: { type: 'string' } });
-    const expectedCodegenType = makeCodegenType<{
-      input: void;
-      output: string;
+    const doc = generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure.query((): UserId => 'user_42'),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(
+      `{ "GET /procedure": { "output": { "type": "string" } } }`,
+    );
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: void;
+        output: string;
+      };
     }>();
-
-    await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
   });
 
   it('documents a union of template literals as a string', async () => {
-    const procedure = baseProcedure.query((): EventName => 'a_x');
-    const openapi = makeOpenApi({ output: { type: 'string' } });
-    const expectedCodegenType = makeCodegenType<{
-      input: void;
-      output: string;
+    const doc = generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure.query((): EventName => 'a_x'),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(
+      `{ "GET /procedure": { "output": { "type": "string" } } }`,
+    );
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: void;
+        output: string;
+      };
     }>();
-
-    await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
   });
 
   it('strips a unique-symbol brand from a template literal', async () => {
-    const procedure = baseProcedure.query(
-      (): BrandedUserId => 'user_42' as BrandedUserId,
+    const doc = generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure.query(
+          (): BrandedUserId => 'user_42' as BrandedUserId,
+        ),
+      }),
     );
-    const openapi = makeOpenApi({ output: { type: 'string' } });
-    const expectedCodegenType = makeCodegenType<{
-      input: void;
-      output: string;
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(
+      `{ "GET /procedure": { "output": { "type": "string" } } }`,
+    );
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: void;
+        output: string;
+      };
     }>();
-
-    await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
   });
 });

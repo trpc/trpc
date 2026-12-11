@@ -3,13 +3,7 @@ import type { AliasOptions } from 'vite';
 import type { Diagnostic } from 'vscode-languageserver-types';
 import { z } from 'zod';
 import type { Document, SchemaObject } from '../../src/types';
-import {
-  assertRouterWithHeyApi,
-  assertWithHeyApi,
-  makeCodegenType,
-  makeOpenApi,
-  makeRouterCodegenType,
-} from '../harness/assertWithHeyApi';
+import { generateOpenApiDoc } from '../harness/generateOpenApiDoc';
 import { baseProcedure, t } from '../harness/trpc';
 
 function asType<T>() {
@@ -151,11 +145,12 @@ describe('descriptions', () => {
           )
           .query(({ input }) => `Hello ${input.name}`),
       });
-      const expectedCodegenType = makeRouterCodegenType<{
-        procedures: { hello: { input: { name: string }; output: string } };
-      }>();
 
-      const doc = await assertRouterWithHeyApi({ router, expectedCodegenType });
+      const doc = generateOpenApiDoc(router);
+      await expect(doc).toBeValidOpenApiDoc();
+      await expect(doc).toGenerateHeyApiTypes<{
+        hello: { input: { name: string }; output: string };
+      }>();
 
       expect(operationFragment(doc, '/hello', 'get')).toEqual({
         description: 'Hello zod Procedure details',
@@ -205,22 +200,21 @@ describe('descriptions', () => {
             .query(({ input }) => `Hello ${input.name}`),
         },
       });
-      const expectedCodegenType = makeRouterCodegenType<{
-        procedures: {
-          'subrouter.hello': {
-            input: {
-              name: string;
-              children: Array<{
-                child: string;
-                gender: 'female' | 'male' | 'other';
-              }>;
-            };
-            output: string;
+
+      const doc = generateOpenApiDoc(router);
+      await expect(doc).toBeValidOpenApiDoc();
+      await expect(doc).toGenerateHeyApiTypes<{
+        'subrouter.hello': {
+          input: {
+            name: string;
+            children: Array<{
+              child: string;
+              gender: 'female' | 'male' | 'other';
+            }>;
           };
+          output: string;
         };
       }>();
-
-      const doc = await assertRouterWithHeyApi({ router, expectedCodegenType });
 
       expect(operationFragment(doc, '/subrouter.hello', 'get')).toEqual({
         description: 'Hello zod Procedure details',
@@ -272,13 +266,12 @@ describe('descriptions', () => {
           )
           .mutation((opts) => opts.input),
       });
-      const expectedCodegenType = makeRouterCodegenType<{
-        procedures: {
-          directArray: { input: Array<string>; output: Array<string> };
-        };
-      }>();
 
-      const doc = await assertRouterWithHeyApi({ router, expectedCodegenType });
+      const doc = generateOpenApiDoc(router);
+      await expect(doc).toBeValidOpenApiDoc();
+      await expect(doc).toGenerateHeyApiTypes<{
+        directArray: { input: Array<string>; output: Array<string> };
+      }>();
 
       expect(operationFragment(doc, '/directArray', 'post')).toEqual({
         description: 'direct array zod procedure',
@@ -296,50 +289,57 @@ describe('descriptions', () => {
     });
 
     it('describes properties inside optional array items', async () => {
-      /**
-       * Nullable array item descriptions
-       */
-      const procedure = baseProcedure
-        .output(
-          z.object({
-            items: z.array(
-              z.object({ id: z.string().describe('Item ID') }).optional(),
-            ),
-          }),
-        )
-        .query(() => ({ items: [{ id: '1' }, undefined] }));
-      const openapi = makeOpenApi({
-        description: 'Nullable array item descriptions',
-        output: {
-          type: 'object',
-          properties: {
-            items: {
-              type: 'array',
-              items: {
-                anyOf: [
-                  {
-                    type: 'object',
-                    properties: {
-                      id: { type: 'string', description: 'Item ID' },
-                    },
-                    required: ['id'],
-                    additionalProperties: false,
+      const doc = generateOpenApiDoc(
+        t.router({
+          /**
+           * Nullable array item descriptions
+           */
+          procedure: baseProcedure
+            .output(
+              z.object({
+                items: z.array(
+                  z.object({ id: z.string().describe('Item ID') }).optional(),
+                ),
+              }),
+            )
+            .query(() => ({ items: [{ id: '1' }, undefined] })),
+        }),
+      );
+      await expect(doc).toBeValidOpenApiDoc();
+      expect(doc).toMatchInlineSnapshot(`
+        {
+          "GET /procedure": {
+            "description": "Nullable array item descriptions",
+            "output": {
+              "type": "object",
+              "properties": {
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": { "id": { "type": "string", "description": "Item ID" } },
+                        "required": ["id"],
+                        "additionalProperties": false,
+                      },
+                      { "type": "null" },
+                    ],
                   },
-                  { type: 'null' },
-                ],
+                },
               },
+              "required": ["items"],
+              "additionalProperties": false,
             },
           },
-          required: ['items'],
-          additionalProperties: false,
-        },
-      });
-      const expectedCodegenType = makeCodegenType<{
-        input: void;
-        output: { items: Array<{ id: string } | null> };
+        }
+      `);
+      await expect(doc).toGenerateHeyApiTypes<{
+        procedure: {
+          input: void;
+          output: { items: Array<{ id: string } | null> };
+        };
       }>();
-
-      await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
     });
 
     it('describes a zod array and its element properties when the element is a shared schema', async () => {
@@ -349,56 +349,66 @@ describe('descriptions', () => {
       const describedParentSchema = z.object({
         children: z.array(describedChildSchema).describe('Child collection'),
       });
-      /**
-       * Referenced child descriptions
-       */
-      const procedure = baseProcedure
-        .input(describedParentSchema)
-        .query(({ input }) => input);
-      const openapi = makeOpenApi({
-        description: 'Referenced child descriptions',
-        input: {
-          type: 'object',
-          properties: {
-            children: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  name: { type: 'string', description: 'Child name' },
-                },
-                required: ['name'],
-                additionalProperties: false,
-              },
-              description: 'Child collection',
-            },
-          },
-          required: ['children'],
-          additionalProperties: false,
-        },
-        output: {
-          type: 'object',
-          properties: {
-            children: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: { name: { type: 'string' } },
-                required: ['name'],
-                additionalProperties: false,
-              },
-            },
-          },
-          required: ['children'],
-          additionalProperties: false,
-        },
-      });
-      const expectedCodegenType = makeCodegenType<{
-        input: { children: Array<{ name: string }> };
-        output: { children: Array<{ name: string }> };
-      }>();
 
-      await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
+      const doc = generateOpenApiDoc(
+        t.router({
+          /**
+           * Referenced child descriptions
+           */
+          procedure: baseProcedure
+            .input(describedParentSchema)
+            .query(({ input }) => input),
+        }),
+      );
+      await expect(doc).toBeValidOpenApiDoc();
+      expect(doc).toMatchInlineSnapshot(`
+        {
+          "GET /procedure": {
+            "description": "Referenced child descriptions",
+            "input": {
+              "type": "object",
+              "properties": {
+                "children": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": { "type": "string", "description": "Child name" },
+                    },
+                    "required": ["name"],
+                    "additionalProperties": false,
+                  },
+                  "description": "Child collection",
+                },
+              },
+              "required": ["children"],
+              "additionalProperties": false,
+            },
+            "output": {
+              "type": "object",
+              "properties": {
+                "children": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": { "name": { "type": "string" } },
+                    "required": ["name"],
+                    "additionalProperties": false,
+                  },
+                },
+              },
+              "required": ["children"],
+              "additionalProperties": false,
+            },
+          },
+        }
+      `);
+      await expect(doc).toGenerateHeyApiTypes<{
+        procedure: {
+          input: { children: Array<{ name: string }> };
+          output: { children: Array<{ name: string }> };
+        };
+      }>();
     });
 
     it('wraps a described $ref property in allOf to carry the description', async () => {
@@ -410,186 +420,230 @@ describe('descriptions', () => {
       const recursiveLeafInputSchema = z.object({
         child: recursiveLeafNodeSchema.describe('Recursive child'),
       });
-      /**
-       * Referenced child leaf description in output
-       */
-      const procedure = baseProcedure
-        .output(recursiveLeafInputSchema)
-        .query(() => ({ child: null as unknown as RecursiveLeafNode }));
-      const openapi = makeOpenApi({
-        description: 'Referenced child leaf description in output',
-        output: {
-          type: 'object',
-          properties: {
-            child: {
-              allOf: [{ $ref: '#/components/schemas/RecursiveLeafNode' }],
-              description: 'Recursive child',
-            },
-          },
-          required: ['child'],
-          additionalProperties: false,
-        },
-        components: {
-          RecursiveLeafNode: {
-            type: 'object',
-            properties: {
-              child: { $ref: '#/components/schemas/RecursiveLeafNode' },
-            },
-            required: ['child'],
-            additionalProperties: false,
-          },
-        },
-      });
-      const expectedCodegenType = makeCodegenType<{
-        input: void;
-        output: { child: RecursiveLeafNode };
-      }>();
 
-      await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
+      const doc = generateOpenApiDoc(
+        t.router({
+          /**
+           * Referenced child leaf description in output
+           */
+          procedure: baseProcedure
+            .output(recursiveLeafInputSchema)
+            .query(() => ({ child: null as unknown as RecursiveLeafNode })),
+        }),
+      );
+      await expect(doc).toBeValidOpenApiDoc();
+      expect(doc).toMatchInlineSnapshot(`
+        {
+          "GET /procedure": {
+            "description": "Referenced child leaf description in output",
+            "output": {
+              "type": "object",
+              "properties": {
+                "child": {
+                  "allOf": [{ "$ref": "#/components/schemas/RecursiveLeafNode" }],
+                  "description": "Recursive child",
+                },
+              },
+              "required": ["child"],
+              "additionalProperties": false,
+            },
+          },
+          "#/components/schemas": {
+            "RecursiveLeafNode": {
+              "type": "object",
+              "properties": { "child": { "$ref": "#/components/schemas/RecursiveLeafNode" } },
+              "required": ["child"],
+              "additionalProperties": false,
+            },
+          },
+        }
+      `);
+      await expect(doc).toGenerateHeyApiTypes<{
+        procedure: {
+          input: void;
+          output: { child: RecursiveLeafNode };
+        };
+      }>();
     });
 
     it('describes a property of a nested zod object', async () => {
-      const procedure = baseProcedure
-        .input(
-          z.object({
-            address: z.object({
-              street: z.string().describe('Street name'),
-            }),
-          }),
-        )
-        .query(({ input }) => input.address.street);
-      const openapi = makeOpenApi({
-        input: {
-          type: 'object',
-          properties: {
-            address: {
-              type: 'object',
-              properties: {
-                street: { type: 'string', description: 'Street name' },
+      const doc = generateOpenApiDoc(
+        t.router({
+          procedure: baseProcedure
+            .input(
+              z.object({
+                address: z.object({
+                  street: z.string().describe('Street name'),
+                }),
+              }),
+            )
+            .query(({ input }) => input.address.street),
+        }),
+      );
+      await expect(doc).toBeValidOpenApiDoc();
+      expect(doc).toMatchInlineSnapshot(`
+        {
+          "GET /procedure": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "address": {
+                  "type": "object",
+                  "properties": {
+                    "street": { "type": "string", "description": "Street name" },
+                  },
+                  "required": ["street"],
+                  "additionalProperties": false,
+                },
               },
-              required: ['street'],
-              additionalProperties: false,
+              "required": ["address"],
+              "additionalProperties": false,
             },
+            "output": { "type": "string" },
           },
-          required: ['address'],
-          additionalProperties: false,
-        },
-        output: { type: 'string' },
-      });
-      const expectedCodegenType = makeCodegenType<{
-        input: { address: { street: string } };
-        output: string;
+        }
+      `);
+      await expect(doc).toGenerateHeyApiTypes<{
+        procedure: {
+          input: { address: { street: string } };
+          output: string;
+        };
       }>();
-
-      await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
     });
 
     it('keeps the description of an optional zod property', async () => {
-      const procedure = baseProcedure
-        .input(
-          z.object({
-            nickname: z.string().describe('Optional nickname').optional(),
-          }),
-        )
-        .query(({ input }) => input.nickname ?? '');
-      const openapi = makeOpenApi({
-        input: {
-          type: 'object',
-          properties: {
-            nickname: { type: 'string', description: 'Optional nickname' },
+      const doc = generateOpenApiDoc(
+        t.router({
+          procedure: baseProcedure
+            .input(
+              z.object({
+                nickname: z.string().describe('Optional nickname').optional(),
+              }),
+            )
+            .query(({ input }) => input.nickname ?? ''),
+        }),
+      );
+      await expect(doc).toBeValidOpenApiDoc();
+      expect(doc).toMatchInlineSnapshot(`
+        {
+          "GET /procedure": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "nickname": { "type": "string", "description": "Optional nickname" },
+              },
+              "additionalProperties": false,
+            },
+            "output": { "type": "string" },
           },
-          additionalProperties: false,
-        },
-        output: { type: 'string' },
-      });
-      const expectedCodegenType = makeCodegenType<{
-        input: { nickname?: string };
-        output: string;
+        }
+      `);
+      await expect(doc).toGenerateHeyApiTypes<{
+        procedure: {
+          input: { nickname?: string };
+          output: string;
+        };
       }>();
-
-      await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
     });
 
     it('keeps the description of a nullable zod property', async () => {
-      const procedure = baseProcedure
-        .input(
-          z.object({
-            bio: z.string().describe('User bio').nullable(),
-          }),
-        )
-        .query(({ input }) => input.bio ?? '');
-      const openapi = makeOpenApi({
-        input: {
-          type: 'object',
-          properties: {
-            bio: { type: ['string', 'null'], description: 'User bio' },
+      const doc = generateOpenApiDoc(
+        t.router({
+          procedure: baseProcedure
+            .input(
+              z.object({
+                bio: z.string().describe('User bio').nullable(),
+              }),
+            )
+            .query(({ input }) => input.bio ?? ''),
+        }),
+      );
+      await expect(doc).toBeValidOpenApiDoc();
+      expect(doc).toMatchInlineSnapshot(`
+        {
+          "GET /procedure": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "bio": { "type": ["string", "null"], "description": "User bio" },
+              },
+              "required": ["bio"],
+              "additionalProperties": false,
+            },
+            "output": { "type": "string" },
           },
-          required: ['bio'],
-          additionalProperties: false,
-        },
-        output: { type: 'string' },
-      });
-      const expectedCodegenType = makeCodegenType<{
-        input: { bio: string | null };
-        output: string;
+        }
+      `);
+      await expect(doc).toGenerateHeyApiTypes<{
+        procedure: {
+          input: { bio: string | null };
+          output: string;
+        };
       }>();
-
-      await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
     });
 
     it('describes properties inside nested arrays of zod objects', async () => {
-      const procedure = baseProcedure
-        .input(
-          z.object({
-            groups: z.array(
+      const doc = generateOpenApiDoc(
+        t.router({
+          procedure: baseProcedure
+            .input(
               z.object({
-                members: z.array(
+                groups: z.array(
                   z.object({
-                    id: z.string().describe('Member ID'),
+                    members: z.array(
+                      z.object({
+                        id: z.string().describe('Member ID'),
+                      }),
+                    ),
                   }),
                 ),
               }),
-            ),
-          }),
-        )
-        .query(({ input }) => input.groups.length);
-      const openapi = makeOpenApi({
-        input: {
-          type: 'object',
-          properties: {
-            groups: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  members: {
-                    type: 'array',
-                    items: {
-                      type: 'object',
-                      properties: {
-                        id: { type: 'string', description: 'Member ID' },
+            )
+            .query(({ input }) => input.groups.length),
+        }),
+      );
+      await expect(doc).toBeValidOpenApiDoc();
+      expect(doc).toMatchInlineSnapshot(`
+        {
+          "GET /procedure": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "groups": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "members": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": { "type": "string", "description": "Member ID" },
+                          },
+                          "required": ["id"],
+                          "additionalProperties": false,
+                        },
                       },
-                      required: ['id'],
-                      additionalProperties: false,
                     },
+                    "required": ["members"],
+                    "additionalProperties": false,
                   },
                 },
-                required: ['members'],
-                additionalProperties: false,
               },
+              "required": ["groups"],
+              "additionalProperties": false,
             },
+            "output": { "type": "number" },
           },
-          required: ['groups'],
-          additionalProperties: false,
-        },
-        output: { type: 'number' },
-      });
-      const expectedCodegenType = makeCodegenType<{
-        input: { groups: Array<{ members: Array<{ id: string }> }> };
-        output: number;
+        }
+      `);
+      await expect(doc).toGenerateHeyApiTypes<{
+        procedure: {
+          input: { groups: Array<{ members: Array<{ id: string }> }> };
+          output: number;
+        };
       }>();
-
-      await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
     });
 
     it('collects descriptions from a recursive z.lazy schema without recursing forever', async () => {
@@ -599,33 +653,43 @@ describe('descriptions', () => {
           children: z.array(lazyCategorySchema),
         }),
       );
-      const procedure = baseProcedure
-        .input(lazyCategorySchema)
-        .query(({ input }) => input.name);
-      const openapi = makeOpenApi({
-        input: { $ref: '#/components/schemas/LazyCategory' },
-        output: { type: 'string' },
-        components: {
-          LazyCategory: {
-            type: 'object',
-            properties: {
-              name: { type: 'string', description: 'Category name' },
-              children: {
-                type: 'array',
-                items: { $ref: '#/components/schemas/LazyCategory' },
-              },
-            },
-            required: ['name', 'children'],
-            additionalProperties: false,
-          },
-        },
-      });
-      const expectedCodegenType = makeCodegenType<{
-        input: LazyCategory;
-        output: string;
-      }>();
 
-      await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
+      const doc = generateOpenApiDoc(
+        t.router({
+          procedure: baseProcedure
+            .input(lazyCategorySchema)
+            .query(({ input }) => input.name),
+        }),
+      );
+      await expect(doc).toBeValidOpenApiDoc();
+      expect(doc).toMatchInlineSnapshot(`
+        {
+          "GET /procedure": {
+            "input": { "$ref": "#/components/schemas/LazyCategory" },
+            "output": { "type": "string" },
+          },
+          "#/components/schemas": {
+            "LazyCategory": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string", "description": "Category name" },
+                "children": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/LazyCategory" },
+                },
+              },
+              "required": ["name", "children"],
+              "additionalProperties": false,
+            },
+          },
+        }
+      `);
+      await expect(doc).toGenerateHeyApiTypes<{
+        procedure: {
+          input: LazyCategory;
+          output: string;
+        };
+      }>();
     });
 
     it('collects descriptions through a deeper z.lazy cycle without recursing forever', async () => {
@@ -642,240 +706,284 @@ describe('descriptions', () => {
           ),
         }),
       );
-      const procedure = baseProcedure
-        .input(deepCategorySchema)
-        .query(({ input }) => input.name);
-      const openapi = makeOpenApi({
-        input: { $ref: '#/components/schemas/DeepCategory' },
-        output: { type: 'string' },
-        components: {
-          DeepCategory: {
-            type: 'object',
-            properties: {
-              name: { type: 'string', description: 'Category name' },
-              children: {
-                type: 'array',
-                items: {
-                  type: 'object',
-                  properties: {
-                    foo: {
-                      type: 'object',
-                      properties: {
-                        label: { type: 'string', description: 'Foo label' },
-                        category: {
-                          $ref: '#/components/schemas/DeepCategory',
+
+      const doc = generateOpenApiDoc(
+        t.router({
+          procedure: baseProcedure
+            .input(deepCategorySchema)
+            .query(({ input }) => input.name),
+        }),
+      );
+      await expect(doc).toBeValidOpenApiDoc();
+      expect(doc).toMatchInlineSnapshot(`
+        {
+          "GET /procedure": {
+            "input": { "$ref": "#/components/schemas/DeepCategory" },
+            "output": { "type": "string" },
+          },
+          "#/components/schemas": {
+            "DeepCategory": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string", "description": "Category name" },
+                "children": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "foo": {
+                        "type": "object",
+                        "properties": {
+                          "label": { "type": "string", "description": "Foo label" },
+                          "category": { "$ref": "#/components/schemas/DeepCategory" },
                         },
+                        "required": ["label", "category"],
+                        "additionalProperties": false,
                       },
-                      required: ['label', 'category'],
-                      additionalProperties: false,
                     },
+                    "required": ["foo"],
+                    "additionalProperties": false,
                   },
-                  required: ['foo'],
-                  additionalProperties: false,
                 },
               },
+              "required": ["name", "children"],
+              "additionalProperties": false,
             },
-            required: ['name', 'children'],
-            additionalProperties: false,
           },
-        },
-      });
-      const expectedCodegenType = makeCodegenType<{
-        input: DeepCategory;
-        output: string;
+        }
+      `);
+      await expect(doc).toGenerateHeyApiTypes<{
+        procedure: {
+          input: DeepCategory;
+          output: string;
+        };
       }>();
-
-      await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
     });
 
     it('merges chained zod inputs and keeps both sets of descriptions', async () => {
-      const procedure = baseProcedure
-        .input(z.object({ a: z.string().describe('First') }))
-        .input(z.object({ b: z.number().describe('Second') }))
-        .query(({ input }) => `${input.a}${input.b}`);
-      const openapi = makeOpenApi({
-        input: {
-          type: 'object',
-          properties: {
-            a: { type: 'string', description: 'First' },
-            b: { type: 'number', description: 'Second' },
+      const doc = generateOpenApiDoc(
+        t.router({
+          procedure: baseProcedure
+            .input(z.object({ a: z.string().describe('First') }))
+            .input(z.object({ b: z.number().describe('Second') }))
+            .query(({ input }) => `${input.a}${input.b}`),
+        }),
+      );
+      await expect(doc).toBeValidOpenApiDoc();
+      expect(doc).toMatchInlineSnapshot(`
+        {
+          "GET /procedure": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "a": { "type": "string", "description": "First" },
+                "b": { "type": "number", "description": "Second" },
+              },
+              "required": ["a", "b"],
+              "additionalProperties": false,
+            },
+            "output": { "type": "string" },
           },
-          required: ['a', 'b'],
-          additionalProperties: false,
-        },
-        output: { type: 'string' },
-      });
-      const expectedCodegenType = makeCodegenType<{
-        input: { a: string; b: number };
-        output: string;
+        }
+      `);
+      await expect(doc).toGenerateHeyApiTypes<{
+        procedure: {
+          input: { a: string; b: number };
+          output: string;
+        };
       }>();
-
-      await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
     });
   });
 
   describe('JSDoc', () => {
     it('reads JSDoc from inline input type properties and resolves a primitive alias output to its base type', async () => {
-      /**
-       * Hello Procedure details
-       */
-      const procedure = baseProcedure
-        .input(
-          asType<{
-            /**
-             * doc comment on name
-             */
-            name: string;
-          }>(),
-        )
-        .query((): HelloInlineGreeting => `Greetings`);
-      const openapi = makeOpenApi({
-        description: 'Hello Procedure details',
-        input: {
-          type: 'object',
-          properties: {
-            name: { type: 'string', description: 'doc comment on name' },
+      const doc = generateOpenApiDoc(
+        t.router({
+          /**
+           * Hello Procedure details
+           */
+          procedure: baseProcedure
+            .input(
+              asType<{
+                /**
+                 * doc comment on name
+                 */
+                name: string;
+              }>(),
+            )
+            .query((): HelloInlineGreeting => `Greetings`),
+        }),
+      );
+      await expect(doc).toBeValidOpenApiDoc();
+      expect(doc).toMatchInlineSnapshot(`
+        {
+          "GET /procedure": {
+            "description": "Hello Procedure details",
+            "input": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string", "description": "doc comment on name" },
+              },
+              "required": ["name"],
+              "additionalProperties": false,
+            },
+            "output": { "type": "string" },
           },
-          required: ['name'],
-          additionalProperties: false,
-        },
-        output: { type: 'string' },
-      });
-      const expectedCodegenType = makeCodegenType<{
-        input: { name: string };
-        output: string;
+        }
+      `);
+      await expect(doc).toGenerateHeyApiTypes<{
+        procedure: {
+          input: { name: string };
+          output: string;
+        };
       }>();
-
-      await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
     });
 
     it('reads JSDoc from nested inline input properties and from an output type declared in the resolver', async () => {
-      /**
-       * Hello Procedure details
-       */
-      const procedure = baseProcedure
-        .input(
-          asType<{
-            /**
-             * doc comment on name
-             */
-            name: string;
-            /**
-             * children list
-             */
-            children: {
-              /** Child name */
-              child: string;
-              /** Child gender */
-              gender: 'male' | 'female' | 'other';
-            }[];
-          }>(),
-        )
-        .query(() => {
+      const doc = generateOpenApiDoc(
+        t.router({
           /**
-           * Response type for the hello procedure
+           * Hello Procedure details
            */
-          type HelloInlineResponse = {
-            /**
-             * Name of the user
-             */
-            name: string;
-            /**
-             * Date of the greeting
-             */
-            date: Date;
-          };
+          procedure: baseProcedure
+            .input(
+              asType<{
+                /**
+                 * doc comment on name
+                 */
+                name: string;
+                /**
+                 * children list
+                 */
+                children: {
+                  /** Child name */
+                  child: string;
+                  /** Child gender */
+                  gender: 'male' | 'female' | 'other';
+                }[];
+              }>(),
+            )
+            .query(() => {
+              /**
+               * Response type for the hello procedure
+               */
+              type HelloInlineResponse = {
+                /**
+                 * Name of the user
+                 */
+                name: string;
+                /**
+                 * Date of the greeting
+                 */
+                date: Date;
+              };
 
-          const response: HelloInlineResponse = {
-            name: 'hello',
-            date: new Date(),
-          };
-          return response;
-        });
-      const openapi = makeOpenApi({
-        description: 'Hello Procedure details',
-        input: {
-          type: 'object',
-          properties: {
-            name: { type: 'string', description: 'doc comment on name' },
-            children: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  child: { type: 'string', description: 'Child name' },
-                  gender: {
-                    type: 'string',
-                    enum: ['female', 'male', 'other'],
-                    description: 'Child gender',
+              const response: HelloInlineResponse = {
+                name: 'hello',
+                date: new Date(),
+              };
+              return response;
+            }),
+        }),
+      );
+      await expect(doc).toBeValidOpenApiDoc();
+      expect(doc).toMatchInlineSnapshot(`
+        {
+          "GET /procedure": {
+            "description": "Hello Procedure details",
+            "input": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string", "description": "doc comment on name" },
+                "children": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "child": { "type": "string", "description": "Child name" },
+                      "gender": {
+                        "type": "string",
+                        "enum": ["female", "male", "other"],
+                        "description": "Child gender",
+                      },
+                    },
+                    "required": ["child", "gender"],
+                    "additionalProperties": false,
                   },
+                  "description": "children list",
                 },
-                required: ['child', 'gender'],
-                additionalProperties: false,
               },
-              description: 'children list',
+              "required": ["name", "children"],
+              "additionalProperties": false,
+            },
+            "output": { "$ref": "#/components/schemas/HelloInlineResponse" },
+          },
+          "#/components/schemas": {
+            "HelloInlineResponse": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string", "description": "Name of the user" },
+                "date": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "Date of the greeting",
+                },
+              },
+              "required": ["name", "date"],
+              "additionalProperties": false,
             },
           },
-          required: ['name', 'children'],
-          additionalProperties: false,
-        },
-        output: { $ref: '#/components/schemas/HelloInlineResponse' },
-        components: {
-          HelloInlineResponse: {
-            type: 'object',
-            properties: {
-              name: { type: 'string', description: 'Name of the user' },
-              date: {
-                type: 'string',
-                format: 'date-time',
-                description: 'Date of the greeting',
-              },
-            },
-            required: ['name', 'date'],
-            additionalProperties: false,
-          },
-        },
-      });
-      const expectedCodegenType = makeCodegenType<{
-        input: {
-          name: string;
-          children: Array<{
-            child: string;
-            gender: 'female' | 'male' | 'other';
-          }>;
+        }
+      `);
+      await expect(doc).toGenerateHeyApiTypes<{
+        procedure: {
+          input: {
+            name: string;
+            children: Array<{
+              child: string;
+              gender: 'female' | 'male' | 'other';
+            }>;
+          };
+          output: { name: string; date: Date };
         };
-        output: { name: string; date: Date };
       }>();
-
-      await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
     });
 
     it('reads JSDoc from type aliases used as input and output', async () => {
-      /**
-       * directArrayInline procedure
-       */
-      const procedure = baseProcedure
-        .input(asType<InputStrings>())
-        .mutation((opts): DirectArrayInlineOutputStrings => opts.input);
-      const openapi = makeOpenApi({
-        description: 'directArrayInline procedure',
-        input: {
-          type: 'array',
-          items: { type: 'string' },
-          description: 'Array of inputs strings',
-        },
-        output: {
-          type: 'array',
-          items: { type: 'string' },
-          description: 'Array of output strings',
-        },
-      });
-      const expectedCodegenType = makeCodegenType<{
-        input: Array<string>;
-        output: Array<string>;
+      const doc = generateOpenApiDoc(
+        t.router({
+          /**
+           * directArrayInline procedure
+           */
+          procedure: baseProcedure
+            .input(asType<InputStrings>())
+            .mutation((opts): DirectArrayInlineOutputStrings => opts.input),
+        }),
+      );
+      await expect(doc).toBeValidOpenApiDoc();
+      expect(doc).toMatchInlineSnapshot(`
+        {
+          "POST /procedure": {
+            "description": "directArrayInline procedure",
+            "input": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "Array of inputs strings",
+            },
+            "output": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "Array of output strings",
+            },
+          },
+        }
+      `);
+      await expect(doc).toGenerateHeyApiTypes<{
+        procedure: {
+          input: Array<string>;
+          output: Array<string>;
+        };
       }>();
-
-      await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
     });
   });
 
@@ -884,324 +992,350 @@ describe('descriptions', () => {
       type MonorepoImportOutput = {
         requestInfo: TRPCRequestInfo;
       };
-      const procedure = baseProcedure.query(() => ({}) as MonorepoImportOutput);
-      const openapi = makeOpenApi({
-        output: { $ref: '#/components/schemas/MonorepoImportOutput' },
-        components: {
-          MonorepoImportOutput: {
-            type: 'object',
-            properties: {
-              requestInfo: { $ref: '#/components/schemas/TRPCRequestInfo' },
-            },
-            required: ['requestInfo'],
-            additionalProperties: false,
-          },
-          TRPCRequestInfo: {
-            type: 'object',
-            properties: {
-              accept: {
-                oneOf: [
-                  { type: 'string', const: 'application/jsonl' },
-                  { type: 'null' },
-                ],
-                description: 'The `trpc-accept` header.',
-              },
-              type: {
-                type: 'string',
-                enum: ['mutation', 'query', 'subscription', 'unknown'],
-                description: 'The type of the procedures called.',
-              },
-              isBatchCall: {
-                type: 'boolean',
-                description: 'Whether the request is a batch.',
-              },
-              calls: {
-                type: 'array',
-                items: {
-                  $ref: '#/components/schemas/TRPCRequestInfoProcedureCall',
-                },
-                description: 'The procedure calls in the request.',
-              },
-              connectionParams: {
-                oneOf: [
-                  {
-                    type: 'object',
-                    additionalProperties: { type: 'string' },
-                    description:
-                      'An object with string keys whose values may be `undefined`.',
-                  },
-                  { type: 'null' },
-                ],
-                description:
-                  'The connection params the client sent with `httpSubscriptionLink` or\n`createWSClient`.',
-              },
-              signal: { $ref: '#/components/schemas/AbortSignal' },
-              url: {
-                oneOf: [{ $ref: '#/components/schemas/URL' }, { type: 'null' }],
-                description: "The request's URL, if known.",
-              },
-            },
-            required: [
-              'accept',
-              'type',
-              'isBatchCall',
-              'calls',
-              'connectionParams',
-              'signal',
-              'url',
-            ],
-            additionalProperties: false,
-          },
-          TRPCRequestInfoProcedureCall: {
-            type: 'object',
-            properties: {
-              path: { type: 'string' },
-              batchIndex: {
-                type: 'number',
-                description: 'The index of this call in a batch request.',
-              },
-            },
-            required: ['path', 'batchIndex'],
-            additionalProperties: false,
-          },
-          AbortSignal: {
-            type: 'object',
-            properties: { aborted: { type: 'boolean' }, reason: {} },
-            required: ['aborted', 'reason'],
-            additionalProperties: false,
-          },
-          URL: {
-            type: 'object',
-            properties: {
-              hash: { type: 'string' },
-              host: { type: 'string' },
-              hostname: { type: 'string' },
-              href: { type: 'string' },
-              origin: { type: 'string' },
-              password: { type: 'string' },
-              pathname: { type: 'string' },
-              port: { type: 'string' },
-              protocol: { type: 'string' },
-              search: { type: 'string' },
-              searchParams: { $ref: '#/components/schemas/URLSearchParams' },
-              username: { type: 'string' },
-            },
-            required: [
-              'hash',
-              'host',
-              'hostname',
-              'href',
-              'origin',
-              'password',
-              'pathname',
-              'port',
-              'protocol',
-              'search',
-              'searchParams',
-              'username',
-            ],
-            additionalProperties: false,
-          },
-          URLSearchParams: {
-            type: 'object',
-            properties: { size: { type: 'number' } },
-            required: ['size'],
-            additionalProperties: false,
-          },
-        },
-      });
-      const expectedCodegenType = makeCodegenType<{
-        input: void;
-        output: { requestInfo: RequestInfoMirror };
-      }>();
 
-      await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
+      const doc = generateOpenApiDoc(
+        t.router({
+          procedure: baseProcedure.query(() => ({}) as MonorepoImportOutput),
+        }),
+      );
+      await expect(doc).toBeValidOpenApiDoc();
+      expect(doc).toMatchInlineSnapshot(`
+        {
+          "GET /procedure": { "output": { "$ref": "#/components/schemas/MonorepoImportOutput" } },
+          "#/components/schemas": {
+            "MonorepoImportOutput": {
+              "type": "object",
+              "properties": {
+                "requestInfo": { "$ref": "#/components/schemas/TRPCRequestInfo" },
+              },
+              "required": ["requestInfo"],
+              "additionalProperties": false,
+            },
+            "TRPCRequestInfo": {
+              "type": "object",
+              "properties": {
+                "accept": {
+                  "oneOf": [
+                    { "type": "string", "const": "application/jsonl" },
+                    { "type": "null" },
+                  ],
+                  "description": "The \`trpc-accept\` header.",
+                },
+                "type": {
+                  "type": "string",
+                  "enum": ["mutation", "query", "subscription", "unknown"],
+                  "description": "The type of the procedures called.",
+                },
+                "isBatchCall": {
+                  "type": "boolean",
+                  "description": "Whether the request is a batch.",
+                },
+                "calls": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TRPCRequestInfoProcedureCall",
+                  },
+                  "description": "The procedure calls in the request.",
+                },
+                "connectionParams": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": { "type": "string" },
+                      "description": "An object with string keys whose values may be \`undefined\`.",
+                    },
+                    { "type": "null" },
+                  ],
+                  "description": "The connection params the client sent with \`httpSubscriptionLink\` or\\n\`createWSClient\`.",
+                },
+                "signal": { "$ref": "#/components/schemas/AbortSignal" },
+                "url": {
+                  "oneOf": [{ "$ref": "#/components/schemas/URL" }, { "type": "null" }],
+                  "description": "The request's URL, if known.",
+                },
+              },
+              "required": [
+                "accept",
+                "type",
+                "isBatchCall",
+                "calls",
+                "connectionParams",
+                "signal",
+                "url",
+              ],
+              "additionalProperties": false,
+            },
+            "TRPCRequestInfoProcedureCall": {
+              "type": "object",
+              "properties": {
+                "path": { "type": "string" },
+                "batchIndex": {
+                  "type": "number",
+                  "description": "The index of this call in a batch request.",
+                },
+              },
+              "required": ["path", "batchIndex"],
+              "additionalProperties": false,
+            },
+            "AbortSignal": {
+              "type": "object",
+              "properties": { "aborted": { "type": "boolean" }, "reason": {} },
+              "required": ["aborted", "reason"],
+              "additionalProperties": false,
+            },
+            "URL": {
+              "type": "object",
+              "properties": {
+                "hash": { "type": "string" },
+                "host": { "type": "string" },
+                "hostname": { "type": "string" },
+                "href": { "type": "string" },
+                "origin": { "type": "string" },
+                "password": { "type": "string" },
+                "pathname": { "type": "string" },
+                "port": { "type": "string" },
+                "protocol": { "type": "string" },
+                "search": { "type": "string" },
+                "searchParams": { "$ref": "#/components/schemas/URLSearchParams" },
+                "username": { "type": "string" },
+              },
+              "required": [
+                "hash",
+                "host",
+                "hostname",
+                "href",
+                "origin",
+                "password",
+                "pathname",
+                "port",
+                "protocol",
+                "search",
+                "searchParams",
+                "username",
+              ],
+              "additionalProperties": false,
+            },
+            "URLSearchParams": {
+              "type": "object",
+              "properties": { "size": { "type": "number" } },
+              "required": ["size"],
+              "additionalProperties": false,
+            },
+          },
+        }
+      `);
+      await expect(doc).toGenerateHeyApiTypes<{
+        procedure: {
+          input: void;
+          output: { requestInfo: RequestInfoMirror };
+        };
+      }>();
     });
 
     it('ignores JSDoc from external packages in the local node_modules', async () => {
       type LocalNodeModulesImportOutput = {
         diagnostic: Diagnostic;
       };
-      const procedure = baseProcedure.query(
-        () => ({}) as LocalNodeModulesImportOutput,
-      );
-      const openapi = makeOpenApi({
-        output: {
-          $ref: '#/components/schemas/LocalNodeModulesImportOutput',
-        },
-        components: {
-          LocalNodeModulesImportOutput: {
-            type: 'object',
-            properties: {
-              diagnostic: { $ref: '#/components/schemas/Diagnostic' },
-            },
-            required: ['diagnostic'],
-            additionalProperties: false,
-          },
-          Diagnostic: {
-            type: 'object',
-            properties: {
-              range: { $ref: '#/components/schemas/Range' },
-              severity: { type: 'number', enum: [1, 2, 3, 4] },
-              code: { type: ['string', 'number'] },
-              codeDescription: {
-                $ref: '#/components/schemas/CodeDescription',
-              },
-              source: { type: 'string' },
-              message: { type: 'string' },
-              tags: { type: 'array', items: { type: 'number', enum: [1, 2] } },
-              relatedInformation: {
-                type: 'array',
-                items: {
-                  $ref: '#/components/schemas/DiagnosticRelatedInformation',
-                },
-              },
-              data: {},
-            },
-            required: ['range', 'message'],
-            additionalProperties: false,
-          },
-          Range: {
-            type: 'object',
-            properties: {
-              start: { $ref: '#/components/schemas/Position' },
-              end: { $ref: '#/components/schemas/Position' },
-            },
-            required: ['start', 'end'],
-            additionalProperties: false,
-          },
-          CodeDescription: {
-            type: 'object',
-            properties: { href: { type: 'string' } },
-            required: ['href'],
-            additionalProperties: false,
-          },
-          DiagnosticRelatedInformation: {
-            type: 'object',
-            properties: {
-              location: { $ref: '#/components/schemas/Location' },
-              message: { type: 'string' },
-            },
-            required: ['location', 'message'],
-            additionalProperties: false,
-          },
-          Position: {
-            type: 'object',
-            properties: {
-              line: { type: 'number' },
-              character: { type: 'number' },
-            },
-            required: ['line', 'character'],
-            additionalProperties: false,
-          },
-          Location: {
-            type: 'object',
-            properties: {
-              uri: { type: 'string' },
-              range: { $ref: '#/components/schemas/Range' },
-            },
-            required: ['uri', 'range'],
-            additionalProperties: false,
-          },
-        },
-      });
-      const expectedCodegenType = makeCodegenType<{
-        input: void;
-        output: { diagnostic: DiagnosticMirror };
-      }>();
 
-      await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
+      const doc = generateOpenApiDoc(
+        t.router({
+          procedure: baseProcedure.query(
+            () => ({}) as LocalNodeModulesImportOutput,
+          ),
+        }),
+      );
+      await expect(doc).toBeValidOpenApiDoc();
+      expect(doc).toMatchInlineSnapshot(`
+        {
+          "GET /procedure": {
+            "output": { "$ref": "#/components/schemas/LocalNodeModulesImportOutput" },
+          },
+          "#/components/schemas": {
+            "LocalNodeModulesImportOutput": {
+              "type": "object",
+              "properties": { "diagnostic": { "$ref": "#/components/schemas/Diagnostic" } },
+              "required": ["diagnostic"],
+              "additionalProperties": false,
+            },
+            "Diagnostic": {
+              "type": "object",
+              "properties": {
+                "range": { "$ref": "#/components/schemas/Range" },
+                "severity": { "type": "number", "enum": [1, 2, 3, 4] },
+                "code": { "type": ["string", "number"] },
+                "codeDescription": { "$ref": "#/components/schemas/CodeDescription" },
+                "source": { "type": "string" },
+                "message": { "type": "string" },
+                "tags": {
+                  "type": "array",
+                  "items": { "type": "number", "enum": [1, 2] },
+                },
+                "relatedInformation": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DiagnosticRelatedInformation",
+                  },
+                },
+                "data": {},
+              },
+              "required": ["range", "message"],
+              "additionalProperties": false,
+            },
+            "Range": {
+              "type": "object",
+              "properties": {
+                "start": { "$ref": "#/components/schemas/Position" },
+                "end": { "$ref": "#/components/schemas/Position" },
+              },
+              "required": ["start", "end"],
+              "additionalProperties": false,
+            },
+            "Position": {
+              "type": "object",
+              "properties": {
+                "line": { "type": "number" },
+                "character": { "type": "number" },
+              },
+              "required": ["line", "character"],
+              "additionalProperties": false,
+            },
+            "CodeDescription": {
+              "type": "object",
+              "properties": { "href": { "type": "string" } },
+              "required": ["href"],
+              "additionalProperties": false,
+            },
+            "DiagnosticRelatedInformation": {
+              "type": "object",
+              "properties": {
+                "location": { "$ref": "#/components/schemas/Location" },
+                "message": { "type": "string" },
+              },
+              "required": ["location", "message"],
+              "additionalProperties": false,
+            },
+            "Location": {
+              "type": "object",
+              "properties": {
+                "uri": { "type": "string" },
+                "range": { "$ref": "#/components/schemas/Range" },
+              },
+              "required": ["uri", "range"],
+              "additionalProperties": false,
+            },
+          },
+        }
+      `);
+      await expect(doc).toGenerateHeyApiTypes<{
+        procedure: {
+          input: void;
+          output: { diagnostic: DiagnosticMirror };
+        };
+      }>();
     });
 
     it('ignores JSDoc from external packages in the root node_modules', async () => {
       type RootNodeModulesImportOutput = {
         aliasOptions: AliasOptions;
       };
-      const procedure = baseProcedure.query(
-        () => ({}) as RootNodeModulesImportOutput,
+
+      const doc = generateOpenApiDoc(
+        t.router({
+          procedure: baseProcedure.query(
+            () => ({}) as RootNodeModulesImportOutput,
+          ),
+        }),
       );
-      const openapi = makeOpenApi({
-        output: { $ref: '#/components/schemas/RootNodeModulesImportOutput' },
-        components: {
-          RootNodeModulesImportOutput: {
-            type: 'object',
-            properties: {
-              aliasOptions: {
-                oneOf: [
-                  {
-                    type: 'array',
-                    items: { $ref: '#/components/schemas/Alias' },
-                  },
-                  { type: 'object', additionalProperties: { type: 'string' } },
-                ],
-              },
-            },
-            required: ['aliasOptions'],
-            additionalProperties: false,
+      await expect(doc).toBeValidOpenApiDoc();
+      expect(doc).toMatchInlineSnapshot(`
+        {
+          "GET /procedure": {
+            "output": { "$ref": "#/components/schemas/RootNodeModulesImportOutput" },
           },
-          Alias: {
-            type: 'object',
-            properties: {
-              find: {
-                oneOf: [
-                  { type: 'string' },
-                  { $ref: '#/components/schemas/RegExp' },
-                ],
+          "#/components/schemas": {
+            "RootNodeModulesImportOutput": {
+              "type": "object",
+              "properties": {
+                "aliasOptions": {
+                  "oneOf": [
+                    {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/Alias" },
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": { "type": "string" },
+                    },
+                  ],
+                },
               },
-              replacement: { type: 'string' },
-              customResolver: {
-                oneOf: [
-                  { $ref: '#/components/schemas/ResolverObject' },
-                  { type: 'null' },
-                ],
+              "required": ["aliasOptions"],
+              "additionalProperties": false,
+            },
+            "Alias": {
+              "type": "object",
+              "properties": {
+                "find": {
+                  "oneOf": [
+                    { "type": "string" },
+                    { "$ref": "#/components/schemas/RegExp" },
+                  ],
+                },
+                "replacement": { "type": "string" },
+                "customResolver": {
+                  "oneOf": [
+                    { "$ref": "#/components/schemas/ResolverObject" },
+                    { "type": "null" },
+                  ],
+                },
               },
+              "required": ["find", "replacement"],
+              "additionalProperties": false,
             },
-            required: ['find', 'replacement'],
-            additionalProperties: false,
-          },
-          RegExp: {
-            type: 'object',
-            properties: {
-              source: { type: 'string' },
-              global: { type: 'boolean' },
-              ignoreCase: { type: 'boolean' },
-              multiline: { type: 'boolean' },
-              lastIndex: { type: 'number' },
-              flags: { type: 'string' },
-              sticky: { type: 'boolean' },
-              unicode: { type: 'boolean' },
-              dotAll: { type: 'boolean' },
-              hasIndices: { type: 'boolean' },
+            "RegExp": {
+              "type": "object",
+              "properties": {
+                "source": { "type": "string" },
+                "global": { "type": "boolean" },
+                "ignoreCase": { "type": "boolean" },
+                "multiline": { "type": "boolean" },
+                "lastIndex": { "type": "number" },
+                "flags": { "type": "string" },
+                "sticky": { "type": "boolean" },
+                "unicode": { "type": "boolean" },
+                "dotAll": { "type": "boolean" },
+                "hasIndices": { "type": "boolean" },
+              },
+              "required": [
+                "source",
+                "global",
+                "ignoreCase",
+                "multiline",
+                "lastIndex",
+                "flags",
+                "sticky",
+                "unicode",
+                "dotAll",
+                "hasIndices",
+              ],
+              "additionalProperties": false,
             },
-            required: [
-              'source',
-              'global',
-              'ignoreCase',
-              'multiline',
-              'lastIndex',
-              'flags',
-              'sticky',
-              'unicode',
-              'dotAll',
-              'hasIndices',
-            ],
-            additionalProperties: false,
+            "ResolverObject": { "type": "object", "additionalProperties": false },
           },
-          ResolverObject: { type: 'object', additionalProperties: false },
-        },
-      });
-      const expectedCodegenType = makeCodegenType<{
-        input: void;
-        output: {
-          aliasOptions:
-            | Array<AliasMirror>
-            | {
-                [key: string]: string;
-              };
+        }
+      `);
+      await expect(doc).toGenerateHeyApiTypes<{
+        procedure: {
+          input: void;
+          output: {
+            aliasOptions:
+              | Array<AliasMirror>
+              | {
+                  [key: string]: string;
+                };
+          };
         };
       }>();
-
-      await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
     });
   });
 });

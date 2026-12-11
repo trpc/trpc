@@ -1,9 +1,7 @@
-import * as fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { createClient } from '@hey-api/openapi-ts';
 import type {
   AnyTRPCProcedure,
   AnyTRPCRouter,
@@ -11,6 +9,13 @@ import type {
 } from '@trpc/server';
 import { createHTTPHandler } from '@trpc/server/adapters/standalone';
 import { makeAsyncResource } from '@trpc/server/unstable-core-do-not-import/stream/utils/disposable';
+import {
+  isIdentifier,
+  isObjectLiteralExpression,
+  isPropertyAssignment,
+  isShorthandPropertyAssignment,
+  type Node,
+} from 'typescript/ast';
 import { expect } from 'vitest';
 import { generateOpenAPIDocumentFromType } from '../../src/generate';
 import {
@@ -18,12 +23,8 @@ import {
   createTRPCHeyApiTypeResolvers,
   type TRPCHeyApiClientOptions,
 } from '../../src/heyapi';
-import {
-  getErrorShapeType,
-  locateCurrentTest,
-  resolveArgumentSymbol,
-} from './specSource';
-import { validateOpenApi } from './validateOpenApi';
+import { generateHeyApiOutput } from './heyApiCodegen';
+import { getErrorShapeType, locateCallSite } from './typescript';
 
 const cacheRoot = path.resolve(import.meta.dirname, '..', '.cache', 'clients');
 
@@ -52,11 +53,22 @@ export interface HeyApiClient<
   sdk: HeyApiSdk<TRouter['_def']['record']>;
 }
 
-function slugify(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '');
+function findRouterArgument(argument: Node | undefined): Node {
+  if (argument && isObjectLiteralExpression(argument)) {
+    for (const property of argument.properties) {
+      if (
+        (isPropertyAssignment(property) ||
+          isShorthandPropertyAssignment(property)) &&
+        isIdentifier(property.name) &&
+        property.name.text === 'router'
+      ) {
+        return isPropertyAssignment(property)
+          ? property.initializer
+          : property.name;
+      }
+    }
+  }
+  throw new Error('createHeyApiClient() needs an object literal with `router`');
 }
 
 export async function createHeyApiClient<TRouter extends AnyTRPCRouter>(opts: {
@@ -64,35 +76,22 @@ export async function createHeyApiClient<TRouter extends AnyTRPCRouter>(opts: {
   transformer?: TRPCHeyApiClientOptions['transformer'];
   configure?: boolean;
 }): Promise<HeyApiClient<TRouter> & AsyncDisposable> {
-  const test = locateCurrentTest();
-  const { checker } = test.program;
-  const symbol = resolveArgumentSymbol(test, 'createHeyApiClient', 'router');
-  const type = checker.getTypeOfSymbol(symbol);
+  const { program, call } = locateCallSite('createHeyApiClient');
+  const routerNode = findRouterArgument(call.arguments[0]);
+  const { checker } = program;
+  const type = checker.getTypeAtLocation(routerNode);
 
   const doc = generateOpenAPIDocumentFromType({
     checker,
     type,
-    errorShapeType: getErrorShapeType(checker, type, [
-      '_def',
-      '_config',
-      '$types',
-      'errorShape',
-    ]),
+    errorShapeType: getErrorShapeType(checker, type),
     router: opts.router,
   });
+  await expect(doc).toBeValidOpenApiDoc();
 
-  const problems = await validateOpenApi(JSON.stringify(doc, null, 2));
-  expect(problems).toEqual([]);
-
-  const outputDir = path.join(
+  const outputDir = await generateHeyApiOutput({
     cacheRoot,
-    path.basename(test.specPath, '.spec.ts'),
-    slugify(expect.getState().currentTestName ?? 'client'),
-  );
-  fs.rmSync(outputDir, { recursive: true, force: true });
-  await createClient({
-    input: doc as unknown as Record<string, unknown>,
-    output: outputDir,
+    doc,
     plugins: [
       {
         name: '@hey-api/typescript',
@@ -100,7 +99,6 @@ export async function createHeyApiClient<TRouter extends AnyTRPCRouter>(opts: {
       },
       { name: '@hey-api/sdk', operations: { strategy: 'single' } },
     ],
-    logs: { level: 'silent' },
   });
 
   const version = `?t=${Date.now()}`;

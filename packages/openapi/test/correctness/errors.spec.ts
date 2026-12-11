@@ -1,10 +1,7 @@
 import { initTRPC } from '@trpc/server';
 import { z } from 'zod';
 import type { SchemaObject } from '../../src/types';
-import {
-  assertRouterWithHeyApi,
-  makeRouterCodegenType,
-} from '../harness/assertWithHeyApi';
+import { generateOpenApiDoc } from '../harness/generateOpenApiDoc';
 import { t } from '../harness/trpc';
 
 class RateLimitError extends Error {
@@ -246,16 +243,17 @@ describe('router-wide error formatter', () => {
     const router = t.router({
       simpleQuery: t.procedure.query(() => 42),
     });
-    const expectedCodegenType = makeRouterCodegenType<{
-      procedures: { simpleQuery: { input: void; output: number } };
-      types: {
-        SimpleQueryError: { error: DefaultErrorShape };
-        DefaultErrorShape: DefaultErrorShape;
-        DefaultErrorData: DefaultErrorData;
-      };
-    }>();
 
-    const doc = await assertRouterWithHeyApi({ router, expectedCodegenType });
+    const doc = generateOpenApiDoc(router);
+    await expect(doc).toBeValidOpenApiDoc();
+    await expect(doc).toGenerateHeyApiTypes<{
+      simpleQuery: { input: void; output: number };
+    }>();
+    await expect(doc).toGenerateHeyApiNamedTypes<{
+      SimpleQueryError: { error: DefaultErrorShape };
+      DefaultErrorShape: DefaultErrorShape;
+      DefaultErrorData: DefaultErrorData;
+    }>();
 
     expect(doc.paths?.['/simpleQuery']?.get?.responses?.['default']).toEqual(
       sharedErrorRef,
@@ -297,29 +295,30 @@ describe('router-wide error formatter', () => {
         .input(z.object({ name: z.string() }))
         .query(({ input }) => `Hello ${input.name}`),
     });
-    const expectedCodegenType = makeRouterCodegenType<{
-      procedures: { hello: { input: { name: string }; output: string } };
-      types: {
-        HelloError: {
-          error: {
-            message: string;
-            code: JsonRpcCode;
-            data: {
-              code: ErrorCodeName;
-              httpStatus: number;
-              path?: string;
-              stack?: string;
-              zodError: Array<{
-                message: string;
-                path: Array<string | number>;
-              }> | null;
-            };
+
+    const doc = generateOpenApiDoc(router);
+    await expect(doc).toBeValidOpenApiDoc();
+    await expect(doc).toGenerateHeyApiTypes<{
+      hello: { input: { name: string }; output: string };
+    }>();
+    await expect(doc).toGenerateHeyApiNamedTypes<{
+      HelloError: {
+        error: {
+          message: string;
+          code: JsonRpcCode;
+          data: {
+            code: ErrorCodeName;
+            httpStatus: number;
+            path?: string;
+            stack?: string;
+            zodError: Array<{
+              message: string;
+              path: Array<string | number>;
+            }> | null;
           };
         };
       };
     }>();
-
-    const doc = await assertRouterWithHeyApi({ router, expectedCodegenType });
 
     expect(doc.paths?.['/hello']?.get?.responses?.['default']).toEqual(
       sharedErrorRef,
@@ -367,12 +366,15 @@ describe('procedure .errors() handlers', () => {
         .input(z.object({ name: z.string() }))
         .query(({ input }) => `Hello ${input.name}`),
     });
-    const expectedCodegenType = makeRouterCodegenType<{
-      procedures: { plain: { input: { name: string }; output: string } };
-      types: { PlainError: { error: RequestIdErrorShape } };
-    }>();
 
-    const doc = await assertRouterWithHeyApi({ router, expectedCodegenType });
+    const doc = generateOpenApiDoc(router);
+    await expect(doc).toBeValidOpenApiDoc();
+    await expect(doc).toGenerateHeyApiTypes<{
+      plain: { input: { name: string }; output: string };
+    }>();
+    await expect(doc).toGenerateHeyApiNamedTypes<{
+      PlainError: { error: RequestIdErrorShape };
+    }>();
 
     expect(doc.paths?.['/plain']?.get?.responses?.['default']).toEqual(
       sharedErrorRef,
@@ -402,17 +404,16 @@ describe('procedure .errors() handlers', () => {
         .input(z.object({ message: z.string() }))
         .mutation(() => ({ ok: true })),
     });
-    const expectedCodegenType = makeRouterCodegenType<{
-      procedures: {
-        limited: { input: { message: string }; output: { ok: boolean } };
-      };
-      types: {
-        LimitedErrorShape: RequestIdErrorShape | RateLimitErrorShape;
-        LimitedError: { error: RequestIdErrorShape | RateLimitErrorShape };
-      };
-    }>();
 
-    const doc = await assertRouterWithHeyApi({ router, expectedCodegenType });
+    const doc = generateOpenApiDoc(router);
+    await expect(doc).toBeValidOpenApiDoc();
+    await expect(doc).toGenerateHeyApiTypes<{
+      limited: { input: { message: string }; output: { ok: boolean } };
+    }>();
+    await expect(doc).toGenerateHeyApiNamedTypes<{
+      LimitedErrorShape: RequestIdErrorShape | RateLimitErrorShape;
+      LimitedError: { error: RequestIdErrorShape | RateLimitErrorShape };
+    }>();
 
     expect(doc.paths?.['/limited']?.post?.responses?.['default']).toEqual({
       $ref: '#/components/responses/LimitedError',
@@ -462,22 +463,21 @@ describe('procedure .errors() handlers', () => {
         .input(z.object({ message: z.string() }))
         .mutation(() => ({ ok: true })),
     });
-    const expectedCodegenType = makeRouterCodegenType<{
-      procedures: {
-        chained: { input: { message: string }; output: { ok: boolean } };
-      };
-      types: {
-        ChainedErrorShape:
-          | RequestIdErrorShape
-          | RateLimitErrorShape
-          | ConflictErrorShape;
-        ChainedError: {
-          error: RequestIdErrorShape | RateLimitErrorShape | ConflictErrorShape;
-        };
+
+    const doc = generateOpenApiDoc(router);
+    await expect(doc).toBeValidOpenApiDoc();
+    await expect(doc).toGenerateHeyApiTypes<{
+      chained: { input: { message: string }; output: { ok: boolean } };
+    }>();
+    await expect(doc).toGenerateHeyApiNamedTypes<{
+      ChainedErrorShape:
+        | RequestIdErrorShape
+        | RateLimitErrorShape
+        | ConflictErrorShape;
+      ChainedError: {
+        error: RequestIdErrorShape | RateLimitErrorShape | ConflictErrorShape;
       };
     }>();
-
-    const doc = await assertRouterWithHeyApi({ router, expectedCodegenType });
 
     expect(doc.paths?.['/chained']?.post?.responses?.['default']).toEqual({
       $ref: '#/components/responses/ChainedError',
@@ -531,22 +531,21 @@ describe('procedure .errors() handlers', () => {
         .input(z.object({ message: z.string() }))
         .mutation(() => ({ ok: true })),
     });
-    const expectedCodegenType = makeRouterCodegenType<{
-      procedures: {
-        chainedDuplicate: {
-          input: { message: string };
-          output: { ok: boolean };
-        };
-      };
-      types: {
-        ChainedDuplicateErrorShape: RequestIdErrorShape | RateLimitErrorShape;
-        ChainedDuplicateError: {
-          error: RequestIdErrorShape | RateLimitErrorShape;
-        };
+
+    const doc = generateOpenApiDoc(router);
+    await expect(doc).toBeValidOpenApiDoc();
+    await expect(doc).toGenerateHeyApiTypes<{
+      chainedDuplicate: {
+        input: { message: string };
+        output: { ok: boolean };
       };
     }>();
-
-    const doc = await assertRouterWithHeyApi({ router, expectedCodegenType });
+    await expect(doc).toGenerateHeyApiNamedTypes<{
+      ChainedDuplicateErrorShape: RequestIdErrorShape | RateLimitErrorShape;
+      ChainedDuplicateError: {
+        error: RequestIdErrorShape | RateLimitErrorShape;
+      };
+    }>();
 
     expect(
       doc.paths?.['/chainedDuplicate']?.post?.responses?.['default'],
@@ -593,22 +592,21 @@ describe('procedure .errors() handlers', () => {
         .input(z.object({ message: z.string() }))
         .mutation(() => ({ ok: true })),
     });
-    const expectedCodegenType = makeRouterCodegenType<{
-      procedures: {
-        multiShape: { input: { message: string }; output: { ok: boolean } };
-      };
-      types: {
-        MultiShapeErrorShape:
-          | RequestIdErrorShape
-          | RateLimitErrorShape
-          | ConflictErrorShape;
-        MultiShapeError: {
-          error: RequestIdErrorShape | RateLimitErrorShape | ConflictErrorShape;
-        };
+
+    const doc = generateOpenApiDoc(router);
+    await expect(doc).toBeValidOpenApiDoc();
+    await expect(doc).toGenerateHeyApiTypes<{
+      multiShape: { input: { message: string }; output: { ok: boolean } };
+    }>();
+    await expect(doc).toGenerateHeyApiNamedTypes<{
+      MultiShapeErrorShape:
+        | RequestIdErrorShape
+        | RateLimitErrorShape
+        | ConflictErrorShape;
+      MultiShapeError: {
+        error: RequestIdErrorShape | RateLimitErrorShape | ConflictErrorShape;
       };
     }>();
-
-    const doc = await assertRouterWithHeyApi({ router, expectedCodegenType });
 
     expect(doc.paths?.['/multiShape']?.post?.responses?.['default']).toEqual({
       $ref: '#/components/responses/MultiShapeError',
@@ -637,14 +635,15 @@ describe('procedure .errors() handlers', () => {
         .input(z.object({ message: z.string() }))
         .mutation(() => ({ ok: true })),
     });
-    const expectedCodegenType = makeRouterCodegenType<{
-      procedures: {
-        neverClaims: { input: { message: string }; output: { ok: boolean } };
-      };
-      types: { NeverClaimsError: { error: RequestIdErrorShape } };
-    }>();
 
-    const doc = await assertRouterWithHeyApi({ router, expectedCodegenType });
+    const doc = generateOpenApiDoc(router);
+    await expect(doc).toBeValidOpenApiDoc();
+    await expect(doc).toGenerateHeyApiTypes<{
+      neverClaims: { input: { message: string }; output: { ok: boolean } };
+    }>();
+    await expect(doc).toGenerateHeyApiNamedTypes<{
+      NeverClaimsError: { error: RequestIdErrorShape };
+    }>();
 
     expect(doc.paths?.['/neverClaims']?.post?.responses?.['default']).toEqual(
       sharedErrorRef,
@@ -739,24 +738,34 @@ describe('procedure .errors() handlers', () => {
         .input(z.object({ message: z.string() }))
         .mutation(() => ({ ok: true })),
     });
-    const expectedCodegenType = makeRouterCodegenType<{
-      types: {
-        PlainError: { error: RequestIdErrorShape };
-        NeverClaimsError: { error: RequestIdErrorShape };
-        LimitedError: { error: RequestIdErrorShape | RateLimitErrorShape };
-        ChainedDuplicateError: {
-          error: RequestIdErrorShape | RateLimitErrorShape;
-        };
-        ChainedError: {
-          error: RequestIdErrorShape | RateLimitErrorShape | ConflictErrorShape;
-        };
-        MultiShapeError: {
-          error: RequestIdErrorShape | RateLimitErrorShape | ConflictErrorShape;
-        };
+
+    const doc = generateOpenApiDoc(router);
+    await expect(doc).toBeValidOpenApiDoc();
+    await expect(doc).toGenerateHeyApiTypes<{
+      plain: { input: { name: string }; output: string };
+      limited: { input: { message: string }; output: { ok: boolean } };
+      chained: { input: { message: string }; output: { ok: boolean } };
+      chainedDuplicate: {
+        input: { message: string };
+        output: { ok: boolean };
+      };
+      neverClaims: { input: { message: string }; output: { ok: boolean } };
+      multiShape: { input: { message: string }; output: { ok: boolean } };
+    }>();
+    await expect(doc).toGenerateHeyApiNamedTypes<{
+      PlainError: { error: RequestIdErrorShape };
+      NeverClaimsError: { error: RequestIdErrorShape };
+      LimitedError: { error: RequestIdErrorShape | RateLimitErrorShape };
+      ChainedDuplicateError: {
+        error: RequestIdErrorShape | RateLimitErrorShape;
+      };
+      ChainedError: {
+        error: RequestIdErrorShape | RateLimitErrorShape | ConflictErrorShape;
+      };
+      MultiShapeError: {
+        error: RequestIdErrorShape | RateLimitErrorShape | ConflictErrorShape;
       };
     }>();
-
-    const doc = await assertRouterWithHeyApi({ router, expectedCodegenType });
 
     expect({
       plain: doc.paths?.['/plain']?.get?.responses?.['default'],
@@ -810,12 +819,15 @@ describe('procedure .errors() handlers with the default error formatter', () => 
         .input(z.object({ name: z.string() }))
         .query(({ input }) => `Hello ${input.name}`),
     });
-    const expectedCodegenType = makeRouterCodegenType<{
-      procedures: { plain: { input: { name: string }; output: string } };
-      types: { PlainError: { error: DefaultErrorShape } };
-    }>();
 
-    const doc = await assertRouterWithHeyApi({ router, expectedCodegenType });
+    const doc = generateOpenApiDoc(router);
+    await expect(doc).toBeValidOpenApiDoc();
+    await expect(doc).toGenerateHeyApiTypes<{
+      plain: { input: { name: string }; output: string };
+    }>();
+    await expect(doc).toGenerateHeyApiNamedTypes<{
+      PlainError: { error: DefaultErrorShape };
+    }>();
 
     expect(doc.paths?.['/plain']?.get?.responses?.['default']).toEqual(
       sharedErrorRef,
@@ -848,17 +860,16 @@ describe('procedure .errors() handlers with the default error formatter', () => 
         .input(z.object({ message: z.string() }))
         .mutation(() => ({ ok: true })),
     });
-    const expectedCodegenType = makeRouterCodegenType<{
-      procedures: {
-        limited: { input: { message: string }; output: { ok: boolean } };
-      };
-      types: {
-        LimitedErrorShape: DefaultErrorShape | RateLimitErrorShape;
-        LimitedError: { error: DefaultErrorShape | RateLimitErrorShape };
-      };
-    }>();
 
-    const doc = await assertRouterWithHeyApi({ router, expectedCodegenType });
+    const doc = generateOpenApiDoc(router);
+    await expect(doc).toBeValidOpenApiDoc();
+    await expect(doc).toGenerateHeyApiTypes<{
+      limited: { input: { message: string }; output: { ok: boolean } };
+    }>();
+    await expect(doc).toGenerateHeyApiNamedTypes<{
+      LimitedErrorShape: DefaultErrorShape | RateLimitErrorShape;
+      LimitedError: { error: DefaultErrorShape | RateLimitErrorShape };
+    }>();
 
     expect(doc.paths?.['/limited']?.post?.responses?.['default']).toEqual({
       $ref: '#/components/responses/LimitedError',
@@ -893,14 +904,15 @@ describe('procedure .errors() handlers with the default error formatter', () => 
         .input(z.object({ id: z.string() }))
         .mutation(() => ({ ok: true })),
     });
-    const expectedCodegenType = makeRouterCodegenType<{
-      procedures: {
-        sanitized: { input: { id: string }; output: { ok: boolean } };
-      };
-      types: { SanitizedError: { error: DefaultErrorShape } };
-    }>();
 
-    const doc = await assertRouterWithHeyApi({ router, expectedCodegenType });
+    const doc = generateOpenApiDoc(router);
+    await expect(doc).toBeValidOpenApiDoc();
+    await expect(doc).toGenerateHeyApiTypes<{
+      sanitized: { input: { id: string }; output: { ok: boolean } };
+    }>();
+    await expect(doc).toGenerateHeyApiNamedTypes<{
+      SanitizedError: { error: DefaultErrorShape };
+    }>();
 
     expect(doc.paths?.['/sanitized']?.post?.responses?.['default']).toEqual(
       sharedErrorRef,
@@ -932,28 +944,27 @@ describe('procedure .errors() handlers with the default error formatter', () => 
         .input(z.object({ id: z.string() }))
         .mutation(() => ({ ok: true })),
     });
-    const expectedCodegenType = makeRouterCodegenType<{
-      procedures: {
-        optionalExtra: { input: { id: string }; output: { ok: boolean } };
-      };
-      types: {
-        OptionalExtraErrorShape:
-          | DefaultErrorShape
-          | {
-              message: string;
-              code: JsonRpcCode;
-              data: {
-                code: ErrorCodeName;
-                httpStatus: number;
-                path?: string;
-                stack?: string;
-                retryAfterMs?: number;
-              };
-            };
-      };
-    }>();
 
-    const doc = await assertRouterWithHeyApi({ router, expectedCodegenType });
+    const doc = generateOpenApiDoc(router);
+    await expect(doc).toBeValidOpenApiDoc();
+    await expect(doc).toGenerateHeyApiTypes<{
+      optionalExtra: { input: { id: string }; output: { ok: boolean } };
+    }>();
+    await expect(doc).toGenerateHeyApiNamedTypes<{
+      OptionalExtraErrorShape:
+        | DefaultErrorShape
+        | {
+            message: string;
+            code: JsonRpcCode;
+            data: {
+              code: ErrorCodeName;
+              httpStatus: number;
+              path?: string;
+              stack?: string;
+              retryAfterMs?: number;
+            };
+          };
+    }>();
 
     expect(doc.paths?.['/optionalExtra']?.post?.responses?.['default']).toEqual(
       { $ref: '#/components/responses/OptionalExtraError' },
@@ -1002,29 +1013,28 @@ describe('procedure .errors() handlers with the default error formatter', () => 
         .input(z.object({ id: z.string() }))
         .mutation(() => ({ ok: true })),
     });
-    const expectedCodegenType = makeRouterCodegenType<{
-      procedures: {
-        keywordNamedExtra: { input: { id: string }; output: { ok: boolean } };
-      };
-      types: {
-        KeywordNamedExtraErrorShape:
-          | DefaultErrorShape
-          | {
-              message: string;
-              code: JsonRpcCode;
-              data: {
-                code: ErrorCodeName;
-                httpStatus: number;
-                path?: string;
-                stack?: string;
-                description?: string;
-                $ref?: string;
-              };
-            };
-      };
-    }>();
 
-    const doc = await assertRouterWithHeyApi({ router, expectedCodegenType });
+    const doc = generateOpenApiDoc(router);
+    await expect(doc).toBeValidOpenApiDoc();
+    await expect(doc).toGenerateHeyApiTypes<{
+      keywordNamedExtra: { input: { id: string }; output: { ok: boolean } };
+    }>();
+    await expect(doc).toGenerateHeyApiNamedTypes<{
+      KeywordNamedExtraErrorShape:
+        | DefaultErrorShape
+        | {
+            message: string;
+            code: JsonRpcCode;
+            data: {
+              code: ErrorCodeName;
+              httpStatus: number;
+              path?: string;
+              stack?: string;
+              description?: string;
+              $ref?: string;
+            };
+          };
+    }>();
 
     expect(
       doc.paths?.['/keywordNamedExtra']?.post?.responses?.['default'],

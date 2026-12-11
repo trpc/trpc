@@ -1,47 +1,62 @@
 import { z } from 'zod';
-import {
-  assertRouterWithHeyApi,
-  assertWithHeyApi,
-  makeCodegenType,
-  makeOpenApi,
-  makeRouterCodegenType,
-} from '../harness/assertWithHeyApi';
+import { generateOpenApiDoc } from '../harness/generateOpenApiDoc';
 import { baseProcedure, t } from '../harness/trpc';
 
 describe('procedures', () => {
   it('omits the input parameter and infers a string output for a query without input', async () => {
-    const procedure = baseProcedure.query(() => 'hello');
-    const openapi = makeOpenApi({ output: { type: 'string' } });
-    const expectedCodegenType = makeCodegenType<{
-      input: void;
-      output: string;
+    const doc = generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure.query(() => 'hello'),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(
+      `{ "GET /procedure": { "output": { "type": "string" } } }`,
+    );
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: void;
+        output: string;
+      };
     }>();
-
-    await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
   });
 
   it('omits the input parameter for a z.undefined() input', async () => {
-    const procedure = baseProcedure
-      .input(z.undefined())
-      .query(() => 'undefined input');
-    const openapi = makeOpenApi({ output: { type: 'string' } });
-    const expectedCodegenType = makeCodegenType<{
-      input: void;
-      output: string;
+    const doc = generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure
+          .input(z.undefined())
+          .query(() => 'undefined input'),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(
+      `{ "GET /procedure": { "output": { "type": "string" } } }`,
+    );
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: void;
+        output: string;
+      };
     }>();
-
-    await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
   });
 
   it('omits the input parameter for a z.void() input', async () => {
-    const procedure = baseProcedure.input(z.void()).query(() => 'void input');
-    const openapi = makeOpenApi({ output: { type: 'string' } });
-    const expectedCodegenType = makeCodegenType<{
-      input: void;
-      output: string;
+    const doc = generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure.input(z.void()).query(() => 'void input'),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(
+      `{ "GET /procedure": { "output": { "type": "string" } } }`,
+    );
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: void;
+        output: string;
+      };
     }>();
-
-    await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
   });
 
   it("sends a query's input as a required deepObject `input` parameter and wraps the output in result.data", async () => {
@@ -51,13 +66,12 @@ describe('procedures', () => {
         .output(z.object({ message: z.string() }))
         .query(({ input }) => ({ message: `Hello ${input.name}` })),
     });
-    const expectedCodegenType = makeRouterCodegenType<{
-      procedures: {
-        procedure: { input: { name: string }; output: { message: string } };
-      };
-    }>();
 
-    const doc = await assertRouterWithHeyApi({ router, expectedCodegenType });
+    const doc = generateOpenApiDoc(router);
+    await expect(doc).toBeValidOpenApiDoc();
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: { input: { name: string }; output: { message: string } };
+    }>();
 
     const operation = doc.paths?.['/procedure'];
     expect(Object.keys(operation ?? {})).toEqual(['get']);
@@ -111,16 +125,15 @@ describe('procedures', () => {
         .input(z.object({ name: z.string(), age: z.number().optional() }))
         .mutation(({ input }) => ({ id: 2, ...input })),
     });
-    const expectedCodegenType = makeRouterCodegenType<{
-      procedures: {
-        procedure: {
-          input: { name: string; age?: number };
-          output: { name: string; age?: number; id: number };
-        };
+
+    const doc = generateOpenApiDoc(router);
+    await expect(doc).toBeValidOpenApiDoc();
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: { name: string; age?: number };
+        output: { name: string; age?: number; id: number };
       };
     }>();
-
-    const doc = await assertRouterWithHeyApi({ router, expectedCodegenType });
 
     const operation = doc.paths?.['/procedure'];
     expect(Object.keys(operation ?? {})).toEqual(['post']);
@@ -144,11 +157,12 @@ describe('procedures', () => {
     const router = t.router({
       procedure: baseProcedure.input(z.string()).mutation(({ input }) => input),
     });
-    const expectedCodegenType = makeRouterCodegenType<{
-      procedures: { procedure: { input: string; output: string } };
-    }>();
 
-    const doc = await assertRouterWithHeyApi({ router, expectedCodegenType });
+    const doc = generateOpenApiDoc(router);
+    await expect(doc).toBeValidOpenApiDoc();
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: { input: string; output: string };
+    }>();
 
     const operation = doc.paths?.['/procedure'];
     expect(Object.keys(operation ?? {})).toEqual(['post']);
@@ -163,11 +177,12 @@ describe('procedures', () => {
     const router = t.router({
       procedure: baseProcedure.mutation(() => ({ success: true })),
     });
-    const expectedCodegenType = makeRouterCodegenType<{
-      procedures: { procedure: { input: void; output: { success: boolean } } };
-    }>();
 
-    const doc = await assertRouterWithHeyApi({ router, expectedCodegenType });
+    const doc = generateOpenApiDoc(router);
+    await expect(doc).toBeValidOpenApiDoc();
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: { input: void; output: { success: boolean } };
+    }>();
 
     const operation = doc.paths?.['/procedure'];
     expect(Object.keys(operation ?? {})).toEqual(['post']);
@@ -176,25 +191,35 @@ describe('procedures', () => {
   });
 
   it('omits result.data for a procedure that returns undefined', async () => {
-    const procedure = baseProcedure.mutation(() => undefined);
-    const openapi = makeOpenApi({});
-    const expectedCodegenType = makeCodegenType<{
-      input: void;
-      output: void;
+    const doc = generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure.mutation(() => undefined),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`{ "POST /procedure": {} }`);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: void;
+        output: void;
+      };
     }>();
-
-    await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
   });
 
   it('omits result.data for a procedure that returns void', async () => {
-    const procedure = baseProcedure.mutation((): void => undefined);
-    const openapi = makeOpenApi({});
-    const expectedCodegenType = makeCodegenType<{
-      input: void;
-      output: void;
+    const doc = generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure.mutation((): void => undefined),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`{ "POST /procedure": {} }`);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: void;
+        output: void;
+      };
     }>();
-
-    await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
   });
 
   it('excludes subscriptions and their types from the document', async () => {
@@ -204,7 +229,9 @@ describe('procedures', () => {
       }),
     });
 
-    const doc = await assertRouterWithHeyApi({ router });
+    const doc = generateOpenApiDoc(router);
+    await expect(doc).toBeValidOpenApiDoc();
+    await expect(doc).toGenerateHeyApiTypes<{}>();
 
     expect(Object.keys(doc.paths ?? {})).toEqual([]);
     expect(

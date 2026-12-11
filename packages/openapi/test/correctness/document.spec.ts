@@ -2,10 +2,7 @@ import * as path from 'node:path';
 import { initTRPC } from '@trpc/server';
 import { z } from 'zod';
 import { generateOpenAPIDocument } from '../../src/generate';
-import {
-  assertRouterWithHeyApi,
-  makeRouterCodegenType,
-} from '../harness/assertWithHeyApi';
+import { generateOpenApiDoc } from '../harness/generateOpenApiDoc';
 import { createHeyApiClient } from '../harness/heyApiClient';
 import { t } from '../harness/trpc';
 
@@ -91,14 +88,35 @@ describe('document', () => {
         .mutation(() => ({ ok: true })),
     });
 
-    const doc = await assertRouterWithHeyApi({
-      router,
-      options: {
-        title: 'Mixed API',
-        version: '1.0.0',
-        servers: [{ url: 'https://api.example.com/trpc' }],
-      },
+    const doc = generateOpenApiDoc(router, {
+      title: 'Mixed API',
+      version: '1.0.0',
+      servers: [{ url: 'https://api.example.com/trpc' }],
     });
+    await expect(doc).toBeValidOpenApiDoc();
+    await expect(doc).toGenerateHeyApiTypes<{
+      primitive: { input: void; output: number };
+      object: {
+        input: { name: string; age?: number | undefined };
+        output: { name: string; age?: number | undefined };
+      };
+      optionalInput: { input: string | undefined; output: string | null };
+      'user.profile': { input: void; output: Profile };
+      tree: { input: void; output: TreeNode };
+      collections: {
+        input: void;
+        output: {
+          list: number[];
+          pair: [string, number];
+          record: { [key: string]: boolean };
+          status: 'off' | 'on' | null;
+          slug: string;
+        };
+      };
+      dates: { input: { at: Date }; output: Date };
+      branded: { input: { userId: string }; output: string };
+      limited: { input: void; output: { ok: boolean } };
+    }>();
 
     expect(Object.keys(doc.paths ?? {})).toEqual([
       '/primitive',
@@ -123,10 +141,15 @@ describe('document', () => {
       }),
     });
 
-    const doc = await assertRouterWithHeyApi({
-      router,
-      options: { title: 'Test API', version: '1.0.0' },
+    const doc = generateOpenApiDoc(router, {
+      title: 'Test API',
+      version: '1.0.0',
     });
+    await expect(doc).toBeValidOpenApiDoc();
+    await expect(doc).toGenerateHeyApiTypes<{
+      greeting: { input: void; output: string };
+      'user.create': { input: { name: string }; output: { name: string } };
+    }>();
 
     expect(doc.openapi).toEqual('3.1.1');
     expect(doc.jsonSchemaDialect).toEqual(
@@ -148,15 +171,16 @@ describe('document', () => {
       greeting: t.procedure.query(() => 'hello'),
     });
 
-    const doc = await assertRouterWithHeyApi({
-      router,
-      options: {
-        servers: [
-          { url: 'https://api.example.com/trpc', description: 'production' },
-          { url: 'http://localhost:3000/trpc' },
-        ],
-      },
+    const doc = generateOpenApiDoc(router, {
+      servers: [
+        { url: 'https://api.example.com/trpc', description: 'production' },
+        { url: 'http://localhost:3000/trpc' },
+      ],
     });
+    await expect(doc).toBeValidOpenApiDoc();
+    await expect(doc).toGenerateHeyApiTypes<{
+      greeting: { input: void; output: string };
+    }>();
     const withoutServers = await generateOpenAPIDocument(fixturePath);
 
     expect(doc.servers).toEqual([
@@ -175,21 +199,16 @@ describe('document', () => {
           .query(({ input }) => input),
       }),
     });
-    const expectedCodegenType = makeRouterCodegenType<{
-      procedures: {
-        greeting: { input: void; output: string };
-        'complexTypes.passthrough': {
-          input: { id: number };
-          output: { id: number };
-        };
+
+    const doc = generateOpenApiDoc(router, { pathSeparator: '~' });
+    await expect(doc).toBeValidOpenApiDoc();
+    await expect(doc).toGenerateHeyApiTypes<{
+      greeting: { input: void; output: string };
+      'complexTypes.passthrough': {
+        input: { id: number };
+        output: { id: number };
       };
     }>();
-
-    const doc = await assertRouterWithHeyApi({
-      router,
-      options: { pathSeparator: '~' },
-      expectedCodegenType,
-    });
 
     expect(Object.keys(doc.paths ?? {})).toEqual([
       '/greeting',
@@ -225,14 +244,13 @@ describe('document', () => {
         }),
       }),
     });
-    const expectedCodegenType = makeRouterCodegenType<{
-      procedures: {
-        simpleQuery: { input: void; output: number };
-        'level1.level2.level3.deep': { input: void; output: string };
-      };
-    }>();
 
-    const doc = await assertRouterWithHeyApi({ router, expectedCodegenType });
+    const doc = generateOpenApiDoc(router);
+    await expect(doc).toBeValidOpenApiDoc();
+    await expect(doc).toGenerateHeyApiTypes<{
+      simpleQuery: { input: void; output: number };
+      'level1.level2.level3.deep': { input: void; output: string };
+    }>();
     const deep = doc.paths?.['/level1.level2.level3.deep']?.get;
     const simpleQuery = doc.paths?.['/simpleQuery']?.get;
 
@@ -274,7 +292,16 @@ describe('document', () => {
       fn: t.procedure.query(() => ({ name: 'a', run: () => 1 })),
     });
 
-    const doc = await assertRouterWithHeyApi({ router });
+    const doc = generateOpenApiDoc(router);
+    await expect(doc).toBeValidOpenApiDoc();
+    await expect(doc).toGenerateHeyApiTypes<{
+      zodBrand: { input: { userId: string }; output: { userId: string } };
+      uniqueSymbolBrand: { input: void; output: { slug: string } };
+      symbolKey: { input: void; output: { name: string } };
+      bytes: { input: void; output: { bytes: Blob | File } };
+      promise: { input: void; output: { later: number } };
+      fn: { input: void; output: { name: string } };
+    }>();
 
     expect(JSON.stringify(doc)).not.toMatch(/__@/);
     expect(doc.paths?.['/symbolKey']?.get?.responses?.['200']).toEqual({

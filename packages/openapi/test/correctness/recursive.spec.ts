@@ -1,10 +1,5 @@
 import * as z from 'zod';
-import {
-  assertRouterWithHeyApi,
-  assertWithHeyApi,
-  makeCodegenType,
-  makeOpenApi,
-} from '../harness/assertWithHeyApi';
+import { generateOpenApiDoc } from '../harness/generateOpenApiDoc';
 import { baseProcedure, t } from '../harness/trpc';
 
 interface TreeNode {
@@ -153,555 +148,688 @@ const zodCommentSchema: z.ZodType<ZodComment> = z.lazy(() =>
 
 describe('recursive types', () => {
   it('documents a self-referencing array property with a component $ref', async () => {
-    /** Tree: children is array of self */
-    const procedure = baseProcedure.query((): TreeNode => ({
-      value: 'root',
-      children: [{ value: 'child', children: [] }],
-    }));
-    const openapi = makeOpenApi({
-      output: { $ref: '#/components/schemas/TreeNode' },
-      components: {
-        TreeNode: {
-          type: 'object',
-          properties: {
-            value: { type: 'string' },
-            children: {
-              type: 'array',
-              items: { $ref: '#/components/schemas/TreeNode' },
-            },
-          },
-          required: ['value', 'children'],
-          additionalProperties: false,
+    const doc = generateOpenApiDoc(
+      t.router({
+        /** Tree: children is array of self */
+        procedure: baseProcedure.query((): TreeNode => ({
+          value: 'root',
+          children: [{ value: 'child', children: [] }],
+        })),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": {
+          "description": "Tree: children is array of self",
+          "output": { "$ref": "#/components/schemas/TreeNode" },
         },
-      },
-      description: 'Tree: children is array of self',
-    });
-    const expectedCodegenType = makeCodegenType<{
-      input: void;
-      output: TreeNode;
+        "#/components/schemas": {
+          "TreeNode": {
+            "type": "object",
+            "properties": {
+              "value": { "type": "string" },
+              "children": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/TreeNode" },
+              },
+            },
+            "required": ["value", "children"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: void;
+        output: TreeNode;
+      };
     }>();
-
-    await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
   });
 
   it('documents a nullable self reference with oneOf null', async () => {
-    /** Linked list: nullable self-reference */
-    const procedure = baseProcedure.query((): LinkedListNode => ({
-      value: 1,
-      next: { value: 2, next: null },
-    }));
-    const openapi = makeOpenApi({
-      output: { $ref: '#/components/schemas/LinkedListNode' },
-      components: {
-        LinkedListNode: {
-          type: 'object',
-          properties: {
-            value: { type: 'number' },
-            next: {
-              oneOf: [
-                { $ref: '#/components/schemas/LinkedListNode' },
-                { type: 'null' },
-              ],
-            },
-          },
-          required: ['value', 'next'],
-          additionalProperties: false,
+    const doc = generateOpenApiDoc(
+      t.router({
+        /** Linked list: nullable self-reference */
+        procedure: baseProcedure.query((): LinkedListNode => ({
+          value: 1,
+          next: { value: 2, next: null },
+        })),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": {
+          "description": "Linked list: nullable self-reference",
+          "output": { "$ref": "#/components/schemas/LinkedListNode" },
         },
-      },
-      description: 'Linked list: nullable self-reference',
-    });
-    const expectedCodegenType = makeCodegenType<{
-      input: void;
-      output: LinkedListNode;
+        "#/components/schemas": {
+          "LinkedListNode": {
+            "type": "object",
+            "properties": {
+              "value": { "type": "number" },
+              "next": {
+                "oneOf": [
+                  { "$ref": "#/components/schemas/LinkedListNode" },
+                  { "type": "null" },
+                ],
+              },
+            },
+            "required": ["value", "next"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: void;
+        output: LinkedListNode;
+      };
     }>();
-
-    await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
   });
 
   it('documents a recursive z.lazy input and its inferred output with one component', async () => {
-    const procedure = baseProcedure
-      .input(categorySchema)
-      .query(({ input }) => input);
-    const openapi = makeOpenApi({
-      input: { $ref: '#/components/schemas/Category' },
-      output: { $ref: '#/components/schemas/Category' },
-      components: {
-        Category: {
-          type: 'object',
-          properties: {
-            name: { type: 'string' },
-            subcategories: {
-              type: 'array',
-              items: { $ref: '#/components/schemas/Category' },
-            },
-          },
-          required: ['name', 'subcategories'],
-          additionalProperties: false,
+    const doc = generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure
+          .input(categorySchema)
+          .query(({ input }) => input),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": {
+          "input": { "$ref": "#/components/schemas/Category" },
+          "output": { "$ref": "#/components/schemas/Category" },
         },
-      },
-    });
-    const expectedCodegenType = makeCodegenType<{
-      input: Category;
-      output: Category;
+        "#/components/schemas": {
+          "Category": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "subcategories": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/Category" },
+              },
+            },
+            "required": ["name", "subcategories"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: Category;
+        output: Category;
+      };
     }>();
-
-    await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
   });
 
   it('documents a graph node whose neighbours are itself', async () => {
-    /** Graph: array of self (cyclic) */
-    const procedure = baseProcedure.query((): GraphNode => {
-      const node: GraphNode = { id: '1', label: 'A', neighbors: [] };
-      return node;
-    });
-    const openapi = makeOpenApi({
-      output: { $ref: '#/components/schemas/GraphNode' },
-      components: {
-        GraphNode: {
-          type: 'object',
-          properties: {
-            id: { type: 'string' },
-            label: { type: 'string' },
-            neighbors: {
-              type: 'array',
-              items: { $ref: '#/components/schemas/GraphNode' },
-            },
-          },
-          required: ['id', 'label', 'neighbors'],
-          additionalProperties: false,
+    const doc = generateOpenApiDoc(
+      t.router({
+        /** Graph: array of self (cyclic) */
+        procedure: baseProcedure.query((): GraphNode => {
+          const node: GraphNode = { id: '1', label: 'A', neighbors: [] };
+          return node;
+        }),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": {
+          "description": "Graph: array of self (cyclic)",
+          "output": { "$ref": "#/components/schemas/GraphNode" },
         },
-      },
-      description: 'Graph: array of self (cyclic)',
-    });
-    const expectedCodegenType = makeCodegenType<{
-      input: void;
-      output: GraphNode;
+        "#/components/schemas": {
+          "GraphNode": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string" },
+              "label": { "type": "string" },
+              "neighbors": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/GraphNode" },
+              },
+            },
+            "required": ["id", "label", "neighbors"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: void;
+        output: GraphNode;
+      };
     }>();
-
-    await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
   });
 
   it('documents mutually recursive types as two components', async () => {
-    /** Mutual recursion: Person <-> Pet */
-    const procedure = baseProcedure.query((): Person => ({
-      name: 'Alice',
-      pets: [{ name: 'Rex', owner: { name: 'Alice', pets: [] } }],
-    }));
-    const openapi = makeOpenApi({
-      output: { $ref: '#/components/schemas/Person' },
-      components: {
-        Person: {
-          type: 'object',
-          properties: {
-            name: { type: 'string' },
-            pets: {
-              type: 'array',
-              items: { $ref: '#/components/schemas/Pet' },
+    const doc = generateOpenApiDoc(
+      t.router({
+        /** Mutual recursion: Person <-> Pet */
+        procedure: baseProcedure.query((): Person => ({
+          name: 'Alice',
+          pets: [{ name: 'Rex', owner: { name: 'Alice', pets: [] } }],
+        })),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": {
+          "description": "Mutual recursion: Person <-> Pet",
+          "output": { "$ref": "#/components/schemas/Person" },
+        },
+        "#/components/schemas": {
+          "Person": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "pets": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/Pet" },
+              },
             },
+            "required": ["name", "pets"],
+            "additionalProperties": false,
           },
-          required: ['name', 'pets'],
-          additionalProperties: false,
-        },
-        Pet: {
-          type: 'object',
-          properties: {
-            name: { type: 'string' },
-            owner: { $ref: '#/components/schemas/Person' },
+          "Pet": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "owner": { "$ref": "#/components/schemas/Person" },
+            },
+            "required": ["name", "owner"],
+            "additionalProperties": false,
           },
-          required: ['name', 'owner'],
-          additionalProperties: false,
         },
-      },
-      description: 'Mutual recursion: Person <-> Pet',
-    });
-    const expectedCodegenType = makeCodegenType<{
-      input: void;
-      output: Person;
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: void;
+        output: Person;
+      };
     }>();
-
-    await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
   });
 
   it('documents a recursive JSON value union', async () => {
-    /** JSON-like recursive union type */
-    const procedure = baseProcedure.query((): { data: JsonValue } => ({
-      data: { key: [1, 'two', true, null, { nested: 'value' }] },
-    }));
-    const openapi = makeOpenApi({
-      output: {
-        type: 'object',
-        properties: { data: { $ref: '#/components/schemas/JsonValue' } },
-        required: ['data'],
-        additionalProperties: false,
-      },
-      components: {
-        JsonValue: {
-          oneOf: [
-            { type: 'string' },
-            { type: 'number' },
-            {
-              type: 'array',
-              items: { $ref: '#/components/schemas/JsonValue' },
-            },
-            {
-              type: 'object',
-              additionalProperties: { $ref: '#/components/schemas/JsonValue' },
-            },
-            { type: 'boolean' },
-            { type: 'null' },
-          ],
+    const doc = generateOpenApiDoc(
+      t.router({
+        /** JSON-like recursive union type */
+        procedure: baseProcedure.query((): { data: JsonValue } => ({
+          data: { key: [1, 'two', true, null, { nested: 'value' }] },
+        })),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": {
+          "description": "JSON-like recursive union type",
+          "output": {
+            "type": "object",
+            "properties": { "data": { "$ref": "#/components/schemas/JsonValue" } },
+            "required": ["data"],
+            "additionalProperties": false,
+          },
         },
-      },
-      description: 'JSON-like recursive union type',
-    });
-    const expectedCodegenType = makeCodegenType<{
-      input: void;
-      output: { data: JsonValue };
+        "#/components/schemas": {
+          "JsonValue": {
+            "oneOf": [
+              { "type": "string" },
+              { "type": "number" },
+              {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/JsonValue" },
+              },
+              {
+                "type": "object",
+                "additionalProperties": { "$ref": "#/components/schemas/JsonValue" },
+              },
+              { "type": "boolean" },
+              { "type": "null" },
+            ],
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: void;
+        output: { data: JsonValue };
+      };
     }>();
-
-    await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
   });
 
   it('leaves an optional self reference out of required', async () => {
-    /** Optional self-reference */
-    const procedure = baseProcedure.query((): Comment => ({
-      text: 'Hello',
-      replies: [{ text: 'Reply' }],
-    }));
-    const openapi = makeOpenApi({
-      output: { $ref: '#/components/schemas/Comment' },
-      components: {
-        Comment: {
-          type: 'object',
-          properties: {
-            text: { type: 'string' },
-            replies: {
-              type: 'array',
-              items: { $ref: '#/components/schemas/Comment' },
-            },
-          },
-          required: ['text'],
-          additionalProperties: false,
+    const doc = generateOpenApiDoc(
+      t.router({
+        /** Optional self-reference */
+        procedure: baseProcedure.query((): Comment => ({
+          text: 'Hello',
+          replies: [{ text: 'Reply' }],
+        })),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": {
+          "description": "Optional self-reference",
+          "output": { "$ref": "#/components/schemas/Comment" },
         },
-      },
-      description: 'Optional self-reference',
-    });
-    const expectedCodegenType = makeCodegenType<{
-      input: void;
-      output: Comment;
+        "#/components/schemas": {
+          "Comment": {
+            "type": "object",
+            "properties": {
+              "text": { "type": "string" },
+              "replies": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/Comment" },
+              },
+            },
+            "required": ["text"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: void;
+        output: Comment;
+      };
     }>();
-
-    await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
   });
 
   it('documents a recursive type nested in a non-recursive wrapper', async () => {
-    /** Recursive type nested inside a non-recursive wrapper */
-    const procedure = baseProcedure.query((): Organization => ({
-      name: 'Acme',
-      rootDepartment: {
-        name: 'Engineering',
-        manager: 'Alice',
-        subdepartments: [],
-      },
-    }));
-    const openapi = makeOpenApi({
-      output: { $ref: '#/components/schemas/Organization' },
-      components: {
-        Organization: {
-          type: 'object',
-          properties: {
-            name: { type: 'string' },
-            rootDepartment: { $ref: '#/components/schemas/Department' },
+    const doc = generateOpenApiDoc(
+      t.router({
+        /** Recursive type nested inside a non-recursive wrapper */
+        procedure: baseProcedure.query((): Organization => ({
+          name: 'Acme',
+          rootDepartment: {
+            name: 'Engineering',
+            manager: 'Alice',
+            subdepartments: [],
           },
-          required: ['name', 'rootDepartment'],
-          additionalProperties: false,
+        })),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": {
+          "description": "Recursive type nested inside a non-recursive wrapper",
+          "output": { "$ref": "#/components/schemas/Organization" },
         },
-        Department: {
-          type: 'object',
-          properties: {
-            name: { type: 'string' },
-            manager: { type: 'string' },
-            subdepartments: {
-              type: 'array',
-              items: { $ref: '#/components/schemas/Department' },
+        "#/components/schemas": {
+          "Organization": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "rootDepartment": { "$ref": "#/components/schemas/Department" },
             },
+            "required": ["name", "rootDepartment"],
+            "additionalProperties": false,
           },
-          required: ['name', 'manager', 'subdepartments'],
-          additionalProperties: false,
+          "Department": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "manager": { "type": "string" },
+              "subdepartments": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/Department" },
+              },
+            },
+            "required": ["name", "manager", "subdepartments"],
+            "additionalProperties": false,
+          },
         },
-      },
-      description: 'Recursive type nested inside a non-recursive wrapper',
-    });
-    const expectedCodegenType = makeCodegenType<{
-      input: void;
-      output: Organization;
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: void;
+        output: Organization;
+      };
     }>();
-
-    await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
   });
 
   it('documents array and nullable self references on one type', async () => {
-    /** FileSystem with both array and nullable self-reference */
-    const procedure = baseProcedure.query((): FileSystemEntry => ({
-      name: 'root',
-      entries: [{ name: 'file.txt', entries: [], parent: null }],
-      parent: null,
-    }));
-    const openapi = makeOpenApi({
-      output: { $ref: '#/components/schemas/FileSystemEntry' },
-      components: {
-        FileSystemEntry: {
-          type: 'object',
-          properties: {
-            name: { type: 'string' },
-            entries: {
-              type: 'array',
-              items: { $ref: '#/components/schemas/FileSystemEntry' },
-            },
-            parent: {
-              oneOf: [
-                { $ref: '#/components/schemas/FileSystemEntry' },
-                { type: 'null' },
-              ],
-            },
-          },
-          required: ['name', 'entries', 'parent'],
-          additionalProperties: false,
+    const doc = generateOpenApiDoc(
+      t.router({
+        /** FileSystem with both array and nullable self-reference */
+        procedure: baseProcedure.query((): FileSystemEntry => ({
+          name: 'root',
+          entries: [{ name: 'file.txt', entries: [], parent: null }],
+          parent: null,
+        })),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": {
+          "description": "FileSystem with both array and nullable self-reference",
+          "output": { "$ref": "#/components/schemas/FileSystemEntry" },
         },
-      },
-      description: 'FileSystem with both array and nullable self-reference',
-    });
-    const expectedCodegenType = makeCodegenType<{
-      input: void;
-      output: FileSystemEntry;
+        "#/components/schemas": {
+          "FileSystemEntry": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "entries": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/FileSystemEntry" },
+              },
+              "parent": {
+                "oneOf": [
+                  { "$ref": "#/components/schemas/FileSystemEntry" },
+                  { "type": "null" },
+                ],
+              },
+            },
+            "required": ["name", "entries", "parent"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: void;
+        output: FileSystemEntry;
+      };
     }>();
-
-    await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
   });
 
   it('documents recursion through a Record value', async () => {
-    /** Recursive type through Record */
-    const procedure = baseProcedure.query((): CategoryMap => ({
-      name: 'root',
-      children: {
-        child1: { name: 'child1', children: {} },
-      },
-    }));
-    const openapi = makeOpenApi({
-      output: { $ref: '#/components/schemas/CategoryMap' },
-      components: {
-        CategoryMap: {
-          type: 'object',
-          properties: {
-            name: { type: 'string' },
-            children: {
-              type: 'object',
-              additionalProperties: {
-                $ref: '#/components/schemas/CategoryMap',
+    const doc = generateOpenApiDoc(
+      t.router({
+        /** Recursive type through Record */
+        procedure: baseProcedure.query((): CategoryMap => ({
+          name: 'root',
+          children: {
+            child1: { name: 'child1', children: {} },
+          },
+        })),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": {
+          "description": "Recursive type through Record",
+          "output": { "$ref": "#/components/schemas/CategoryMap" },
+        },
+        "#/components/schemas": {
+          "CategoryMap": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "children": {
+                "type": "object",
+                "additionalProperties": { "$ref": "#/components/schemas/CategoryMap" },
               },
             },
+            "required": ["name", "children"],
+            "additionalProperties": false,
           },
-          required: ['name', 'children'],
-          additionalProperties: false,
         },
-      },
-      description: 'Recursive type through Record',
-    });
-    const expectedCodegenType = makeCodegenType<{
-      input: void;
-      output: CategoryMap;
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: void;
+        output: CategoryMap;
+      };
     }>();
-
-    await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
   });
 
   it('documents a three-type recursion cycle', async () => {
-    /** Triple mutual recursion: A -> B -> C -> A */
-    const procedure = baseProcedure.query((): NodeA => ({
-      value: 'a',
-      toB: {
-        value: 1,
-        toC: {
-          value: true,
-          toA: null,
-        },
-      },
-    }));
-    const openapi = makeOpenApi({
-      output: { $ref: '#/components/schemas/NodeA' },
-      components: {
-        NodeA: {
-          type: 'object',
-          properties: {
-            value: { type: 'string' },
-            toB: { $ref: '#/components/schemas/NodeB' },
-          },
-          required: ['value', 'toB'],
-          additionalProperties: false,
-        },
-        NodeB: {
-          type: 'object',
-          properties: {
-            value: { type: 'number' },
-            toC: { $ref: '#/components/schemas/NodeC' },
-          },
-          required: ['value', 'toC'],
-          additionalProperties: false,
-        },
-        NodeC: {
-          type: 'object',
-          properties: {
-            value: { type: 'boolean' },
-            toA: {
-              oneOf: [{ $ref: '#/components/schemas/NodeA' }, { type: 'null' }],
+    const doc = generateOpenApiDoc(
+      t.router({
+        /** Triple mutual recursion: A -> B -> C -> A */
+        procedure: baseProcedure.query((): NodeA => ({
+          value: 'a',
+          toB: {
+            value: 1,
+            toC: {
+              value: true,
+              toA: null,
             },
           },
-          required: ['value', 'toA'],
-          additionalProperties: false,
+        })),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": {
+          "description": "Triple mutual recursion: A -> B -> C -> A",
+          "output": { "$ref": "#/components/schemas/NodeA" },
         },
-      },
-      description: 'Triple mutual recursion: A -> B -> C -> A',
-    });
-    const expectedCodegenType = makeCodegenType<{
-      input: void;
-      output: NodeA;
+        "#/components/schemas": {
+          "NodeA": {
+            "type": "object",
+            "properties": {
+              "value": { "type": "string" },
+              "toB": { "$ref": "#/components/schemas/NodeB" },
+            },
+            "required": ["value", "toB"],
+            "additionalProperties": false,
+          },
+          "NodeB": {
+            "type": "object",
+            "properties": {
+              "value": { "type": "number" },
+              "toC": { "$ref": "#/components/schemas/NodeC" },
+            },
+            "required": ["value", "toC"],
+            "additionalProperties": false,
+          },
+          "NodeC": {
+            "type": "object",
+            "properties": {
+              "value": { "type": "boolean" },
+              "toA": {
+                "oneOf": [{ "$ref": "#/components/schemas/NodeA" }, { "type": "null" }],
+              },
+            },
+            "required": ["value", "toA"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: void;
+        output: NodeA;
+      };
     }>();
-
-    await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
   });
 
   it('documents a recursive z.lazy category with a Date property', async () => {
-    /** Zod recursive category tree */
-    const procedure = baseProcedure
-      .input(zodCategorySchema)
-      .query(({ input }) => input);
-    const openapi = makeOpenApi({
-      input: { $ref: '#/components/schemas/ZodCategory' },
-      output: { $ref: '#/components/schemas/ZodCategory' },
-      components: {
-        ZodCategory: {
-          type: 'object',
-          properties: {
-            name: { type: 'string' },
-            createdAt: { type: 'string', format: 'date-time' },
-            subcategories: {
-              type: 'array',
-              items: { $ref: '#/components/schemas/ZodCategory' },
-            },
-          },
-          required: ['name', 'createdAt', 'subcategories'],
-          additionalProperties: false,
+    const doc = generateOpenApiDoc(
+      t.router({
+        /** Zod recursive category tree */
+        procedure: baseProcedure
+          .input(zodCategorySchema)
+          .query(({ input }) => input),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": {
+          "description": "Zod recursive category tree",
+          "input": { "$ref": "#/components/schemas/ZodCategory" },
+          "output": { "$ref": "#/components/schemas/ZodCategory" },
         },
-      },
-      description: 'Zod recursive category tree',
-    });
-    const expectedCodegenType = makeCodegenType<{
-      input: ZodCategory;
-      output: ZodCategory;
+        "#/components/schemas": {
+          "ZodCategory": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "createdAt": { "type": "string", "format": "date-time" },
+              "subcategories": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/ZodCategory" },
+              },
+            },
+            "required": ["name", "createdAt", "subcategories"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: ZodCategory;
+        output: ZodCategory;
+      };
     }>();
-
-    await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
   });
 
   it('documents a recursive z.lazy tree node', async () => {
-    /** Zod recursive tree node */
-    const procedure = baseProcedure
-      .input(zodTreeNodeSchema)
-      .query(({ input }) => input);
-    const openapi = makeOpenApi({
-      input: { $ref: '#/components/schemas/ZodTreeNode' },
-      output: { $ref: '#/components/schemas/ZodTreeNode' },
-      components: {
-        ZodTreeNode: {
-          type: 'object',
-          properties: {
-            value: { type: 'string' },
-            createdAt: { type: 'string', format: 'date-time' },
-            children: {
-              type: 'array',
-              items: { $ref: '#/components/schemas/ZodTreeNode' },
-            },
-          },
-          required: ['value', 'createdAt', 'children'],
-          additionalProperties: false,
+    const doc = generateOpenApiDoc(
+      t.router({
+        /** Zod recursive tree node */
+        procedure: baseProcedure
+          .input(zodTreeNodeSchema)
+          .query(({ input }) => input),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": {
+          "description": "Zod recursive tree node",
+          "input": { "$ref": "#/components/schemas/ZodTreeNode" },
+          "output": { "$ref": "#/components/schemas/ZodTreeNode" },
         },
-      },
-      description: 'Zod recursive tree node',
-    });
-    const expectedCodegenType = makeCodegenType<{
-      input: ZodTreeNode;
-      output: ZodTreeNode;
+        "#/components/schemas": {
+          "ZodTreeNode": {
+            "type": "object",
+            "properties": {
+              "value": { "type": "string" },
+              "createdAt": { "type": "string", "format": "date-time" },
+              "children": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/ZodTreeNode" },
+              },
+            },
+            "required": ["value", "createdAt", "children"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: ZodTreeNode;
+        output: ZodTreeNode;
+      };
     }>();
-
-    await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
   });
 
   it('documents a recursive z.lazy linked list with a nullable self reference', async () => {
-    /** Zod recursive linked list with nullable */
-    const procedure = baseProcedure
-      .input(zodLinkedListSchema)
-      .query(({ input }) => input);
-    const openapi = makeOpenApi({
-      input: { $ref: '#/components/schemas/ZodLinkedList' },
-      output: { $ref: '#/components/schemas/ZodLinkedList' },
-      components: {
-        ZodLinkedList: {
-          type: 'object',
-          properties: {
-            value: { type: 'number' },
-            createdAt: { type: 'string', format: 'date-time' },
-            next: {
-              oneOf: [
-                { $ref: '#/components/schemas/ZodLinkedList' },
-                { type: 'null' },
-              ],
-            },
-          },
-          required: ['value', 'createdAt', 'next'],
-          additionalProperties: false,
+    const doc = generateOpenApiDoc(
+      t.router({
+        /** Zod recursive linked list with nullable */
+        procedure: baseProcedure
+          .input(zodLinkedListSchema)
+          .query(({ input }) => input),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": {
+          "description": "Zod recursive linked list with nullable",
+          "input": { "$ref": "#/components/schemas/ZodLinkedList" },
+          "output": { "$ref": "#/components/schemas/ZodLinkedList" },
         },
-      },
-      description: 'Zod recursive linked list with nullable',
-    });
-    const expectedCodegenType = makeCodegenType<{
-      input: ZodLinkedList;
-      output: ZodLinkedList;
+        "#/components/schemas": {
+          "ZodLinkedList": {
+            "type": "object",
+            "properties": {
+              "value": { "type": "number" },
+              "createdAt": { "type": "string", "format": "date-time" },
+              "next": {
+                "oneOf": [
+                  { "$ref": "#/components/schemas/ZodLinkedList" },
+                  { "type": "null" },
+                ],
+              },
+            },
+            "required": ["value", "createdAt", "next"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: ZodLinkedList;
+        output: ZodLinkedList;
+      };
     }>();
-
-    await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
   });
 
   it('documents a recursive z.lazy comment with an optional self reference', async () => {
-    /** Zod recursive comment with optional */
-    const procedure = baseProcedure
-      .input(zodCommentSchema)
-      .query(({ input }) => input);
-    const openapi = makeOpenApi({
-      input: { $ref: '#/components/schemas/ZodComment' },
-      output: { $ref: '#/components/schemas/ZodComment' },
-      components: {
-        ZodComment: {
-          type: 'object',
-          properties: {
-            text: { type: 'string' },
-            createdAt: { type: 'string', format: 'date-time' },
-            replies: {
-              type: 'array',
-              items: { $ref: '#/components/schemas/ZodComment' },
-            },
-          },
-          required: ['text', 'createdAt'],
-          additionalProperties: false,
+    const doc = generateOpenApiDoc(
+      t.router({
+        /** Zod recursive comment with optional */
+        procedure: baseProcedure
+          .input(zodCommentSchema)
+          .query(({ input }) => input),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": {
+          "description": "Zod recursive comment with optional",
+          "input": { "$ref": "#/components/schemas/ZodComment" },
+          "output": { "$ref": "#/components/schemas/ZodComment" },
         },
-      },
-      description: 'Zod recursive comment with optional',
-    });
-    const expectedCodegenType = makeCodegenType<{
-      input: ZodComment;
-      output: ZodComment;
+        "#/components/schemas": {
+          "ZodComment": {
+            "type": "object",
+            "properties": {
+              "text": { "type": "string" },
+              "createdAt": { "type": "string", "format": "date-time" },
+              "replies": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/ZodComment" },
+              },
+            },
+            "required": ["text", "createdAt"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: ZodComment;
+        output: ZodComment;
+      };
     }>();
-
-    await assertWithHeyApi({ procedure, openapi, expectedCodegenType });
   });
 
   it('emits no empty component schemas and no dangling $refs for recursive types', async () => {
@@ -721,7 +849,15 @@ describe('recursive types', () => {
         .query(({ input }) => input),
     });
 
-    const doc = await assertRouterWithHeyApi({ router });
+    const doc = generateOpenApiDoc(router);
+    await expect(doc).toBeValidOpenApiDoc();
+    await expect(doc).toGenerateHeyApiTypes<{
+      tree: { input: void; output: TreeNode };
+      mutual: { input: void; output: Person };
+      json: { input: void; output: { data: JsonValue } };
+      categoryMap: { input: void; output: CategoryMap };
+      zodCategory: { input: ZodCategory; output: ZodCategory };
+    }>();
 
     const schemas = doc.components?.schemas ?? {};
     expect(Object.keys(schemas).sort()).toEqual([

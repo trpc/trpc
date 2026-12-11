@@ -6,8 +6,20 @@ const languageService = getLanguageService({
   logLevel: LogLevel.ERROR,
 });
 
+let documentCount = 0;
+
 export async function validateOpenApi(spec: string) {
-  const document = TextDocument.create('file:///spec', 'json', 1, spec);
+  documentCount += 1;
+  const validatedSpec = spec.replace(
+    /^(\s*"openapi": )"3\.1\.\d+"/m,
+    '$1"3.1.0"',
+  );
+  const document = TextDocument.create(
+    `file:///spec-${documentCount}.json`,
+    'json',
+    1,
+    validatedSpec,
+  );
   const diagnostics = await languageService.doValidation(document);
 
   return diagnostics.map((d) => ({
