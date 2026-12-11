@@ -53,7 +53,7 @@ const addressSchema: SchemaObject = {
 
 describe('naming', () => {
   it('extracts a named type used as a property into a component and types it closed', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query((): { profile: UserProfile } => ({
           profile: { id: 1, name: 'Alice', email: 'a@b.com' },
@@ -94,7 +94,7 @@ describe('naming', () => {
   });
 
   it('extracts a named type used as array items into a component', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query((): { items: OrderItem[] } => ({
           items: [{ productId: 1, quantity: 2, price: 9.99 }],
@@ -140,7 +140,7 @@ describe('naming', () => {
   });
 
   it('extracts a named Address type into a component', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query((): { address: Address } => ({
           address: { street: '123 Main', city: 'NYC', zipCode: '10001' },
@@ -181,7 +181,7 @@ describe('naming', () => {
   });
 
   it('extracts two named types used by one output into two components', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(
           (): { profile: UserProfile; address: Address } => ({
@@ -238,7 +238,7 @@ describe('naming', () => {
   });
 
   it('extracts a named type nested three levels deep into a component', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(
           (): { data: { nested: { profile: UserProfile } } } => ({
@@ -318,7 +318,7 @@ describe('naming', () => {
       ),
     });
 
-    const doc = generateOpenApiDoc(router);
+    const doc = await generateOpenApiDoc(router);
     await expect(doc).toBeValidOpenApiDoc();
     await expect(doc).toGenerateHeyApiTypes<{
       withProfile: { input: void; output: { profile: UserProfile } };
@@ -354,7 +354,7 @@ describe('naming', () => {
         .mutation(({ input }) => input.items.length),
     });
 
-    const doc = generateOpenApiDoc(router);
+    const doc = await generateOpenApiDoc(router);
     await expect(doc).toBeValidOpenApiDoc();
     await expect(doc).toGenerateHeyApiTypes<{
       outputFirstOutput: {
@@ -400,7 +400,7 @@ describe('naming', () => {
       })),
     });
 
-    const doc = generateOpenApiDoc(router);
+    const doc = await generateOpenApiDoc(router);
     await expect(doc).toBeValidOpenApiDoc();
     await expect(doc).toGenerateHeyApiTypes<{
       inputFirstInput: { input: { items: Array<string> }; output: number };
@@ -444,7 +444,7 @@ describe('naming', () => {
         .mutation(() => 1),
     });
 
-    const doc = generateOpenApiDoc(router);
+    const doc = await generateOpenApiDoc(router);
     await expect(doc).toBeValidOpenApiDoc();
     await expect(doc).toGenerateHeyApiTypes<{
       brandedOutput: { input: void; output: { id: string } };
@@ -473,7 +473,7 @@ describe('naming', () => {
       additionalProperties: false,
     };
 
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(z.custom<Plain>())

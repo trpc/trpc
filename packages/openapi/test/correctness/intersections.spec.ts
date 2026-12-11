@@ -10,7 +10,7 @@ type ConflictingIntersection = { id: string; label: string } & {
 
 describe('intersections', () => {
   it('documents a zod intersection of objects', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(
@@ -58,7 +58,7 @@ describe('intersections', () => {
   });
 
   it('merges a disjoint intersection into one object', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query((): DisjointIntersection => ({
           name: 'Alice',
@@ -88,7 +88,7 @@ describe('intersections', () => {
   });
 
   it('uses allOf for an intersection with conflicting property types', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(
           () =>

@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import type { SchemaObject } from '../../src/types';
 import { generateOpenApiDoc } from '../harness/generateOpenApiDoc';
 import { baseProcedure, t } from '../harness/trpc';
 
@@ -10,43 +9,7 @@ type VideoBlock = { type: 'video'; url: string; duration: number };
 
 describe('unions', () => {
   it('adds a discriminator to a zod discriminated union input', async () => {
-    const schema: SchemaObject = {
-      oneOf: [
-        {
-          type: 'object',
-          properties: {
-            type: { type: 'string', const: 'text' },
-            content: { type: 'string' },
-          },
-          required: ['type', 'content'],
-          additionalProperties: false,
-        },
-        {
-          type: 'object',
-          properties: {
-            type: { type: 'string', const: 'image' },
-            url: { type: 'string' },
-            width: { type: 'number' },
-            height: { type: 'number' },
-          },
-          required: ['type', 'url', 'width', 'height'],
-          additionalProperties: false,
-        },
-        {
-          type: 'object',
-          properties: {
-            type: { type: 'string', const: 'video' },
-            url: { type: 'string' },
-            duration: { type: 'number' },
-          },
-          required: ['type', 'url', 'duration'],
-          additionalProperties: false,
-        },
-      ],
-      discriminator: { propertyName: 'type' },
-    };
-
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(
@@ -154,7 +117,7 @@ describe('unions', () => {
   });
 
   it('adds a discriminator to a zod discriminated union output', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(
@@ -245,7 +208,7 @@ describe('unions', () => {
   });
 
   it('adds a discriminator to an inferred discriminated union output', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.mutation(() => {
           const result =
@@ -315,7 +278,7 @@ describe('unions', () => {
   });
 
   it('documents a zod union of primitives without a discriminator', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(
@@ -354,7 +317,7 @@ describe('unions', () => {
   });
 
   it('infers a string | number | boolean property', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(() => {
           const val = 'hello' as string | number | boolean;
@@ -384,7 +347,7 @@ describe('unions', () => {
   });
 
   it('documents Date | string as a plain string', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query((): Date | string => new Date()),
       }),
@@ -402,7 +365,7 @@ describe('unions', () => {
   });
 
   it('documents Date | string | null as a nullable string', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query((): Date | string | null => null),
       }),
@@ -420,7 +383,7 @@ describe('unions', () => {
   });
 
   it('documents string literals widened with string & {} as a string', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query((): Size => 'small'),
       }),
@@ -438,7 +401,7 @@ describe('unions', () => {
   });
 
   it('keeps union members of different types in oneOf', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query((): 'auto' | number => 'auto'),
       }),

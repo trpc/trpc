@@ -4,7 +4,7 @@ import { baseProcedure, t } from '../harness/trpc';
 
 describe('zod modifiers', () => {
   it('makes defaulted zod properties optional in the input and required in the output', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(
@@ -52,7 +52,7 @@ describe('zod modifiers', () => {
   });
 
   it('keeps the base type of refined zod strings and numbers', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(
@@ -101,7 +101,7 @@ describe('zod modifiers', () => {
   });
 
   it('documents a zod enum with catch', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(z.object({ status: z.enum(['on', 'off']).catch('off') }))
@@ -136,7 +136,7 @@ describe('zod modifiers', () => {
   });
 
   it('documents a zod pipe as its input type for input and its output type for output', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(z.object({ value: z.string().pipe(z.coerce.number()) }))

@@ -109,6 +109,31 @@ type ConflictErrorShape = {
   };
 };
 
+type OptionalRetryErrorShape = {
+  message: string;
+  code: JsonRpcCode;
+  data: {
+    code: ErrorCodeName;
+    httpStatus: number;
+    path?: string;
+    stack?: string;
+    retryAfterMs?: number;
+  };
+};
+
+type KeywordNamedErrorShape = {
+  message: string;
+  code: JsonRpcCode;
+  data: {
+    code: ErrorCodeName;
+    httpStatus: number;
+    path?: string;
+    stack?: string;
+    description?: string;
+    $ref?: string;
+  };
+};
+
 const jsonRpcCodeSchema: SchemaObject = {
   type: 'number',
   enum: [
@@ -224,6 +249,27 @@ const conflictErrorShapeSchema = errorShapeSchema({
   additionalProperties: false,
 });
 
+const optionalRetryErrorShapeSchema = errorShapeSchema({
+  type: 'object',
+  properties: {
+    ...baseErrorDataProperties,
+    retryAfterMs: { type: 'number' },
+  },
+  required: ['code', 'httpStatus'],
+  additionalProperties: false,
+});
+
+const keywordNamedErrorShapeSchema = errorShapeSchema({
+  type: 'object',
+  properties: {
+    ...baseErrorDataProperties,
+    description: { type: 'string' },
+    $ref: { type: 'string' },
+  },
+  required: ['code', 'httpStatus'],
+  additionalProperties: false,
+});
+
 const sharedErrorRef = { $ref: '#/components/responses/Error' };
 
 const withRequestId = initTRPC.create({
@@ -244,7 +290,7 @@ describe('router-wide error formatter', () => {
       simpleQuery: t.procedure.query(() => 42),
     });
 
-    const doc = generateOpenApiDoc(router);
+    const doc = await generateOpenApiDoc(router);
     await expect(doc).toBeValidOpenApiDoc();
     await expect(doc).toGenerateHeyApiTypes<{
       simpleQuery: { input: void; output: number };
@@ -296,7 +342,7 @@ describe('router-wide error formatter', () => {
         .query(({ input }) => `Hello ${input.name}`),
     });
 
-    const doc = generateOpenApiDoc(router);
+    const doc = await generateOpenApiDoc(router);
     await expect(doc).toBeValidOpenApiDoc();
     await expect(doc).toGenerateHeyApiTypes<{
       hello: { input: { name: string }; output: string };
@@ -367,7 +413,7 @@ describe('procedure .errors() handlers', () => {
         .query(({ input }) => `Hello ${input.name}`),
     });
 
-    const doc = generateOpenApiDoc(router);
+    const doc = await generateOpenApiDoc(router);
     await expect(doc).toBeValidOpenApiDoc();
     await expect(doc).toGenerateHeyApiTypes<{
       plain: { input: { name: string }; output: string };
@@ -405,7 +451,7 @@ describe('procedure .errors() handlers', () => {
         .mutation(() => ({ ok: true })),
     });
 
-    const doc = generateOpenApiDoc(router);
+    const doc = await generateOpenApiDoc(router);
     await expect(doc).toBeValidOpenApiDoc();
     await expect(doc).toGenerateHeyApiTypes<{
       limited: { input: { message: string }; output: { ok: boolean } };
@@ -464,7 +510,7 @@ describe('procedure .errors() handlers', () => {
         .mutation(() => ({ ok: true })),
     });
 
-    const doc = generateOpenApiDoc(router);
+    const doc = await generateOpenApiDoc(router);
     await expect(doc).toBeValidOpenApiDoc();
     await expect(doc).toGenerateHeyApiTypes<{
       chained: { input: { message: string }; output: { ok: boolean } };
@@ -532,7 +578,7 @@ describe('procedure .errors() handlers', () => {
         .mutation(() => ({ ok: true })),
     });
 
-    const doc = generateOpenApiDoc(router);
+    const doc = await generateOpenApiDoc(router);
     await expect(doc).toBeValidOpenApiDoc();
     await expect(doc).toGenerateHeyApiTypes<{
       chainedDuplicate: {
@@ -593,7 +639,7 @@ describe('procedure .errors() handlers', () => {
         .mutation(() => ({ ok: true })),
     });
 
-    const doc = generateOpenApiDoc(router);
+    const doc = await generateOpenApiDoc(router);
     await expect(doc).toBeValidOpenApiDoc();
     await expect(doc).toGenerateHeyApiTypes<{
       multiShape: { input: { message: string }; output: { ok: boolean } };
@@ -636,7 +682,7 @@ describe('procedure .errors() handlers', () => {
         .mutation(() => ({ ok: true })),
     });
 
-    const doc = generateOpenApiDoc(router);
+    const doc = await generateOpenApiDoc(router);
     await expect(doc).toBeValidOpenApiDoc();
     await expect(doc).toGenerateHeyApiTypes<{
       neverClaims: { input: { message: string }; output: { ok: boolean } };
@@ -739,7 +785,7 @@ describe('procedure .errors() handlers', () => {
         .mutation(() => ({ ok: true })),
     });
 
-    const doc = generateOpenApiDoc(router);
+    const doc = await generateOpenApiDoc(router);
     await expect(doc).toBeValidOpenApiDoc();
     await expect(doc).toGenerateHeyApiTypes<{
       plain: { input: { name: string }; output: string };
@@ -820,7 +866,7 @@ describe('procedure .errors() handlers with the default error formatter', () => 
         .query(({ input }) => `Hello ${input.name}`),
     });
 
-    const doc = generateOpenApiDoc(router);
+    const doc = await generateOpenApiDoc(router);
     await expect(doc).toBeValidOpenApiDoc();
     await expect(doc).toGenerateHeyApiTypes<{
       plain: { input: { name: string }; output: string };
@@ -861,7 +907,7 @@ describe('procedure .errors() handlers with the default error formatter', () => 
         .mutation(() => ({ ok: true })),
     });
 
-    const doc = generateOpenApiDoc(router);
+    const doc = await generateOpenApiDoc(router);
     await expect(doc).toBeValidOpenApiDoc();
     await expect(doc).toGenerateHeyApiTypes<{
       limited: { input: { message: string }; output: { ok: boolean } };
@@ -905,7 +951,7 @@ describe('procedure .errors() handlers with the default error formatter', () => 
         .mutation(() => ({ ok: true })),
     });
 
-    const doc = generateOpenApiDoc(router);
+    const doc = await generateOpenApiDoc(router);
     await expect(doc).toBeValidOpenApiDoc();
     await expect(doc).toGenerateHeyApiTypes<{
       sanitized: { input: { id: string }; output: { ok: boolean } };
@@ -945,25 +991,13 @@ describe('procedure .errors() handlers with the default error formatter', () => 
         .mutation(() => ({ ok: true })),
     });
 
-    const doc = generateOpenApiDoc(router);
+    const doc = await generateOpenApiDoc(router);
     await expect(doc).toBeValidOpenApiDoc();
     await expect(doc).toGenerateHeyApiTypes<{
       optionalExtra: { input: { id: string }; output: { ok: boolean } };
     }>();
     await expect(doc).toGenerateHeyApiNamedTypes<{
-      OptionalExtraErrorShape:
-        | DefaultErrorShape
-        | {
-            message: string;
-            code: JsonRpcCode;
-            data: {
-              code: ErrorCodeName;
-              httpStatus: number;
-              path?: string;
-              stack?: string;
-              retryAfterMs?: number;
-            };
-          };
+      OptionalExtraErrorShape: DefaultErrorShape | OptionalRetryErrorShape;
     }>();
 
     expect(doc.paths?.['/optionalExtra']?.post?.responses?.['default']).toEqual(
@@ -979,15 +1013,7 @@ describe('procedure .errors() handlers with the default error formatter', () => 
       OptionalExtraErrorShape: {
         oneOf: [
           { $ref: '#/components/schemas/DefaultErrorShape' },
-          errorShapeSchema({
-            type: 'object',
-            properties: {
-              ...baseErrorDataProperties,
-              retryAfterMs: { type: 'number' },
-            },
-            required: ['code', 'httpStatus'],
-            additionalProperties: false,
-          }),
+          optionalRetryErrorShapeSchema,
         ],
       },
       DefaultErrorShape: defaultErrorShapeSchema,
@@ -1014,26 +1040,13 @@ describe('procedure .errors() handlers with the default error formatter', () => 
         .mutation(() => ({ ok: true })),
     });
 
-    const doc = generateOpenApiDoc(router);
+    const doc = await generateOpenApiDoc(router);
     await expect(doc).toBeValidOpenApiDoc();
     await expect(doc).toGenerateHeyApiTypes<{
       keywordNamedExtra: { input: { id: string }; output: { ok: boolean } };
     }>();
     await expect(doc).toGenerateHeyApiNamedTypes<{
-      KeywordNamedExtraErrorShape:
-        | DefaultErrorShape
-        | {
-            message: string;
-            code: JsonRpcCode;
-            data: {
-              code: ErrorCodeName;
-              httpStatus: number;
-              path?: string;
-              stack?: string;
-              description?: string;
-              $ref?: string;
-            };
-          };
+      KeywordNamedExtraErrorShape: DefaultErrorShape | KeywordNamedErrorShape;
     }>();
 
     expect(
@@ -1049,20 +1062,155 @@ describe('procedure .errors() handlers with the default error formatter', () => 
       KeywordNamedExtraErrorShape: {
         oneOf: [
           { $ref: '#/components/schemas/DefaultErrorShape' },
-          errorShapeSchema({
-            type: 'object',
-            properties: {
-              ...baseErrorDataProperties,
-              description: { type: 'string' },
-              $ref: { type: 'string' },
-            },
-            required: ['code', 'httpStatus'],
-            additionalProperties: false,
-          }),
+          keywordNamedErrorShapeSchema,
         ],
       },
       DefaultErrorShape: defaultErrorShapeSchema,
       DefaultErrorData: defaultErrorDataSchema,
+    });
+  });
+
+  it('gives each distinct error shape one response component that shares DefaultErrorShape under the default formatter', async () => {
+    const rateLimited = t.procedure.errors((opts) => {
+      if (opts.error.cause instanceof RateLimitError) {
+        return {
+          ...opts.shape,
+          data: {
+            ...opts.shape.data,
+            kind: 'RATE_LIMIT' as const,
+            retryAfterMs: opts.error.cause.retryAfterMs,
+          },
+        };
+      }
+      return undefined;
+    });
+    const sanitized = t.procedure.errors((opts) => {
+      if (opts.error.code === 'INTERNAL_SERVER_ERROR') {
+        return { ...opts.shape, message: 'Internal error' };
+      }
+      return undefined;
+    });
+    const optionalExtra = t.procedure.errors((opts) => {
+      const { cause } = opts.error;
+      return {
+        ...opts.shape,
+        data: {
+          ...opts.shape.data,
+          ...(cause instanceof RateLimitError
+            ? { retryAfterMs: cause.retryAfterMs }
+            : {}),
+        },
+      };
+    });
+    const keywordNamedExtra = t.procedure.errors((opts) => {
+      const { cause } = opts.error;
+      return {
+        ...opts.shape,
+        data: {
+          ...opts.shape.data,
+          ...(cause instanceof RateLimitError
+            ? { description: cause.message, $ref: cause.message }
+            : {}),
+        },
+      };
+    });
+    const router = t.router({
+      plain: t.procedure
+        .input(z.object({ name: z.string() }))
+        .query(({ input }) => `Hello ${input.name}`),
+      limited: rateLimited
+        .input(z.object({ message: z.string() }))
+        .mutation(() => ({ ok: true })),
+      sanitized: sanitized
+        .input(z.object({ id: z.string() }))
+        .mutation(() => ({ ok: true })),
+      optionalExtra: optionalExtra
+        .input(z.object({ id: z.string() }))
+        .mutation(() => ({ ok: true })),
+      keywordNamedExtra: keywordNamedExtra
+        .input(z.object({ id: z.string() }))
+        .mutation(() => ({ ok: true })),
+    });
+
+    const doc = await generateOpenApiDoc(router);
+    await expect(doc).toBeValidOpenApiDoc();
+    await expect(doc).toGenerateHeyApiTypes<{
+      plain: { input: { name: string }; output: string };
+      limited: { input: { message: string }; output: { ok: boolean } };
+      sanitized: { input: { id: string }; output: { ok: boolean } };
+      optionalExtra: { input: { id: string }; output: { ok: boolean } };
+      keywordNamedExtra: { input: { id: string }; output: { ok: boolean } };
+    }>();
+    await expect(doc).toGenerateHeyApiNamedTypes<{
+      PlainError: { error: DefaultErrorShape };
+      SanitizedError: { error: DefaultErrorShape };
+      LimitedError: { error: DefaultErrorShape | RateLimitErrorShape };
+      OptionalExtraError: {
+        error: DefaultErrorShape | OptionalRetryErrorShape;
+      };
+      KeywordNamedExtraError: {
+        error: DefaultErrorShape | KeywordNamedErrorShape;
+      };
+      DefaultErrorShape: DefaultErrorShape;
+      DefaultErrorData: DefaultErrorData;
+    }>();
+
+    expect({
+      plain: doc.paths?.['/plain']?.get?.responses?.['default'],
+      limited: doc.paths?.['/limited']?.post?.responses?.['default'],
+      sanitized: doc.paths?.['/sanitized']?.post?.responses?.['default'],
+      optionalExtra:
+        doc.paths?.['/optionalExtra']?.post?.responses?.['default'],
+      keywordNamedExtra:
+        doc.paths?.['/keywordNamedExtra']?.post?.responses?.['default'],
+    }).toEqual({
+      plain: sharedErrorRef,
+      limited: { $ref: '#/components/responses/LimitedError' },
+      sanitized: sharedErrorRef,
+      optionalExtra: { $ref: '#/components/responses/OptionalExtraError' },
+      keywordNamedExtra: {
+        $ref: '#/components/responses/KeywordNamedExtraError',
+      },
+    });
+    expect(doc.components?.responses).toEqual({
+      Error: errorResponse({ $ref: '#/components/schemas/DefaultErrorShape' }),
+      LimitedError: errorResponse({
+        $ref: '#/components/schemas/LimitedErrorShape',
+      }),
+      OptionalExtraError: errorResponse({
+        $ref: '#/components/schemas/OptionalExtraErrorShape',
+      }),
+      KeywordNamedExtraError: errorResponse({
+        $ref: '#/components/schemas/KeywordNamedExtraErrorShape',
+      }),
+    });
+    expect(Object.keys(doc.components?.responses ?? {})).toEqual([
+      'Error',
+      'LimitedError',
+      'OptionalExtraError',
+      'KeywordNamedExtraError',
+    ]);
+    expect(doc.components?.schemas).toEqual({
+      DefaultErrorShape: defaultErrorShapeSchema,
+      DefaultErrorData: defaultErrorDataSchema,
+      LimitedErrorShape: {
+        oneOf: [
+          { $ref: '#/components/schemas/DefaultErrorShape' },
+          rateLimitErrorShapeSchema,
+        ],
+      },
+      OptionalExtraErrorShape: {
+        oneOf: [
+          { $ref: '#/components/schemas/DefaultErrorShape' },
+          optionalRetryErrorShapeSchema,
+        ],
+      },
+      KeywordNamedExtraErrorShape: {
+        oneOf: [
+          { $ref: '#/components/schemas/DefaultErrorShape' },
+          keywordNamedErrorShapeSchema,
+        ],
+      },
     });
   });
 });

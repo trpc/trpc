@@ -61,7 +61,7 @@ type RootNodeModulesImportOutput = {
 
 describe('special classes', () => {
   it('documents a zod date as a date-time string', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(z.object({ createdAt: z.date() }))
@@ -97,7 +97,7 @@ describe('special classes', () => {
   });
 
   it('infers a Date output property as a date-time string', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(() => ({
           createdAt: new Date(),
@@ -126,7 +126,7 @@ describe('special classes', () => {
   });
 
   it('documents Uint8Array as a binary string', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query((): { data: Uint8Array } => ({
           data: new Uint8Array([1, 2, 3]),
@@ -155,7 +155,7 @@ describe('special classes', () => {
   });
 
   it('unwraps a Promise output', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(async (): AsyncResult => ({
           data: 'async result',
@@ -184,7 +184,7 @@ describe('special classes', () => {
   });
 
   it('drops function-valued and constructor properties', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query((): WithFunctions => ({
           id: 'with-functions',
@@ -219,7 +219,7 @@ describe('special classes', () => {
   });
 
   it('treats Function, CallableFunction and NewableFunction as unserialisable', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query((): StandardFunctionInterfaces => ({
           id: 'standard-function-interfaces',
@@ -256,7 +256,7 @@ describe('special classes', () => {
   });
 
   it('drops a property that is only ever a function or null', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query((): NullableFunction => ({
           id: 'nullable-function',
@@ -287,7 +287,7 @@ describe('special classes', () => {
   });
 
   it('drops the callable member of a mixed union', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query((): FunctionUnion => ({
           id: 'function-union',
@@ -338,7 +338,7 @@ describe('special classes', () => {
   });
 
   it('collapses an object whose properties are all callable to a closed empty object', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query((): OnlyFunctions => ({
           run: () => undefined,
@@ -363,7 +363,7 @@ describe('special classes', () => {
   });
 
   it('closes a third-party shape whose properties are all callable', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(
           () => ({}) as RootNodeModulesImportOutput,
@@ -465,7 +465,7 @@ describe('special classes', () => {
   });
 
   it('documents a function output as no data', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query((): Function => () => undefined),
       }),

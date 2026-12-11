@@ -8,7 +8,7 @@ type BrandedUserId = UserId & { readonly [brand]: 'UserId' };
 
 describe('template literals', () => {
   it('documents a template literal output as a string', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query((): UserId => 'user_42'),
       }),
@@ -26,7 +26,7 @@ describe('template literals', () => {
   });
 
   it('documents a union of template literals as a string', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query((): EventName => 'a_x'),
       }),
@@ -44,7 +44,7 @@ describe('template literals', () => {
   });
 
   it('strips a unique-symbol brand from a template literal', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(
           (): BrandedUserId => 'user_42' as BrandedUserId,

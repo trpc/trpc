@@ -146,7 +146,7 @@ describe('descriptions', () => {
           .query(({ input }) => `Hello ${input.name}`),
       });
 
-      const doc = generateOpenApiDoc(router);
+      const doc = await generateOpenApiDoc(router);
       await expect(doc).toBeValidOpenApiDoc();
       await expect(doc).toGenerateHeyApiTypes<{
         hello: { input: { name: string }; output: string };
@@ -201,7 +201,7 @@ describe('descriptions', () => {
         },
       });
 
-      const doc = generateOpenApiDoc(router);
+      const doc = await generateOpenApiDoc(router);
       await expect(doc).toBeValidOpenApiDoc();
       await expect(doc).toGenerateHeyApiTypes<{
         'subrouter.hello': {
@@ -267,7 +267,7 @@ describe('descriptions', () => {
           .mutation((opts) => opts.input),
       });
 
-      const doc = generateOpenApiDoc(router);
+      const doc = await generateOpenApiDoc(router);
       await expect(doc).toBeValidOpenApiDoc();
       await expect(doc).toGenerateHeyApiTypes<{
         directArray: { input: Array<string>; output: Array<string> };
@@ -289,7 +289,7 @@ describe('descriptions', () => {
     });
 
     it('describes properties inside optional array items', async () => {
-      const doc = generateOpenApiDoc(
+      const doc = await generateOpenApiDoc(
         t.router({
           /**
            * Nullable array item descriptions
@@ -350,7 +350,7 @@ describe('descriptions', () => {
         children: z.array(describedChildSchema).describe('Child collection'),
       });
 
-      const doc = generateOpenApiDoc(
+      const doc = await generateOpenApiDoc(
         t.router({
           /**
            * Referenced child descriptions
@@ -421,7 +421,7 @@ describe('descriptions', () => {
         child: recursiveLeafNodeSchema.describe('Recursive child'),
       });
 
-      const doc = generateOpenApiDoc(
+      const doc = await generateOpenApiDoc(
         t.router({
           /**
            * Referenced child leaf description in output
@@ -467,7 +467,7 @@ describe('descriptions', () => {
     });
 
     it('describes a property of a nested zod object', async () => {
-      const doc = generateOpenApiDoc(
+      const doc = await generateOpenApiDoc(
         t.router({
           procedure: baseProcedure
             .input(
@@ -512,7 +512,7 @@ describe('descriptions', () => {
     });
 
     it('keeps the description of an optional zod property', async () => {
-      const doc = generateOpenApiDoc(
+      const doc = await generateOpenApiDoc(
         t.router({
           procedure: baseProcedure
             .input(
@@ -547,7 +547,7 @@ describe('descriptions', () => {
     });
 
     it('keeps the description of a nullable zod property', async () => {
-      const doc = generateOpenApiDoc(
+      const doc = await generateOpenApiDoc(
         t.router({
           procedure: baseProcedure
             .input(
@@ -583,7 +583,7 @@ describe('descriptions', () => {
     });
 
     it('describes properties inside nested arrays of zod objects', async () => {
-      const doc = generateOpenApiDoc(
+      const doc = await generateOpenApiDoc(
         t.router({
           procedure: baseProcedure
             .input(
@@ -654,7 +654,7 @@ describe('descriptions', () => {
         }),
       );
 
-      const doc = generateOpenApiDoc(
+      const doc = await generateOpenApiDoc(
         t.router({
           procedure: baseProcedure
             .input(lazyCategorySchema)
@@ -707,7 +707,7 @@ describe('descriptions', () => {
         }),
       );
 
-      const doc = generateOpenApiDoc(
+      const doc = await generateOpenApiDoc(
         t.router({
           procedure: baseProcedure
             .input(deepCategorySchema)
@@ -761,7 +761,7 @@ describe('descriptions', () => {
     });
 
     it('merges chained zod inputs and keeps both sets of descriptions', async () => {
-      const doc = generateOpenApiDoc(
+      const doc = await generateOpenApiDoc(
         t.router({
           procedure: baseProcedure
             .input(z.object({ a: z.string().describe('First') }))
@@ -797,7 +797,7 @@ describe('descriptions', () => {
 
   describe('JSDoc', () => {
     it('reads JSDoc from inline input type properties and resolves a primitive alias output to its base type', async () => {
-      const doc = generateOpenApiDoc(
+      const doc = await generateOpenApiDoc(
         t.router({
           /**
            * Hello Procedure details
@@ -840,7 +840,7 @@ describe('descriptions', () => {
     });
 
     it('reads JSDoc from nested inline input properties and from an output type declared in the resolver', async () => {
-      const doc = generateOpenApiDoc(
+      const doc = await generateOpenApiDoc(
         t.router({
           /**
            * Hello Procedure details
@@ -950,7 +950,7 @@ describe('descriptions', () => {
     });
 
     it('reads JSDoc from type aliases used as input and output', async () => {
-      const doc = generateOpenApiDoc(
+      const doc = await generateOpenApiDoc(
         t.router({
           /**
            * directArrayInline procedure
@@ -985,6 +985,220 @@ describe('descriptions', () => {
         };
       }>();
     });
+
+    it('keeps JSDoc on the router and on plain-object subrouter keys out of the document', async () => {
+      /**
+       * Main router description
+       */
+      const router = t.router({
+        /**
+         * Subrouter zod descriptions
+         */
+        subrouter: {
+          /**
+           * Hello zod Procedure details
+           */
+          hello: baseProcedure
+            .input(
+              z
+                .object({
+                  /**
+                   * doc comment on name
+                   */
+                  name: z.string().describe('Name of the user'),
+                  /**
+                   * children list
+                   */
+                  children: z
+                    .array(
+                      z.object({
+                        child: z.string().describe('Child name'),
+                        gender: z
+                          .enum(['male', 'female', 'other'])
+                          .describe('Child gender'),
+                      }),
+                    )
+                    .describe('An array of children'),
+                })
+                .describe('Input to the procedure'),
+            )
+            .query(({ input }) => `Hello ${input.name}`),
+        },
+        sub: t.router({
+          deep: baseProcedure
+            .input(z.object({ id: z.number().describe('ID') }))
+            .query(({ input }) => input.id),
+        }),
+        /**
+         * Subrouter descriptions
+         */
+        subrouterInline: {
+          /**
+           * Hello Procedure details
+           */
+          hello: baseProcedure
+            .input(
+              asType<{
+                /**
+                 * doc comment on name
+                 */
+                name: string;
+                /**
+                 * children list
+                 */
+                children: {
+                  /** Child name */
+                  child: string;
+                  /** Child gender */
+                  gender: 'male' | 'female' | 'other';
+                }[];
+              }>(),
+            )
+            .query(() => {
+              /**
+               * Response type for the hello procedure
+               */
+              type HelloInlineResponse = {
+                /**
+                 * Name of the user
+                 */
+                name: string;
+                /**
+                 * Date of the greeting
+                 */
+                date: Date;
+              };
+
+              const response: HelloInlineResponse = {
+                name: 'hello',
+                date: new Date(),
+              };
+              return response;
+            }),
+        },
+      });
+
+      const doc = await generateOpenApiDoc(router);
+      await expect(doc).toBeValidOpenApiDoc();
+      expect(doc).toMatchInlineSnapshot(`
+        {
+          "GET /subrouter.hello": {
+            "description": "Hello zod Procedure details",
+            "input": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string", "description": "Name of the user" },
+                "children": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "child": { "type": "string", "description": "Child name" },
+                      "gender": {
+                        "type": "string",
+                        "enum": ["female", "male", "other"],
+                        "description": "Child gender",
+                      },
+                    },
+                    "required": ["child", "gender"],
+                    "additionalProperties": false,
+                  },
+                  "description": "An array of children",
+                },
+              },
+              "required": ["name", "children"],
+              "additionalProperties": false,
+              "description": "Input to the procedure",
+            },
+            "output": { "type": "string" },
+          },
+          "GET /sub.deep": {
+            "input": {
+              "type": "object",
+              "properties": { "id": { "type": "number", "description": "ID" } },
+              "required": ["id"],
+              "additionalProperties": false,
+            },
+            "output": { "type": "number" },
+          },
+          "GET /subrouterInline.hello": {
+            "description": "Hello Procedure details",
+            "input": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string", "description": "doc comment on name" },
+                "children": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "child": { "type": "string", "description": "Child name" },
+                      "gender": {
+                        "type": "string",
+                        "enum": ["female", "male", "other"],
+                        "description": "Child gender",
+                      },
+                    },
+                    "required": ["child", "gender"],
+                    "additionalProperties": false,
+                  },
+                  "description": "children list",
+                },
+              },
+              "required": ["name", "children"],
+              "additionalProperties": false,
+            },
+            "output": { "$ref": "#/components/schemas/HelloInlineResponse" },
+          },
+          "#/components/schemas": {
+            "HelloInlineResponse": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string", "description": "Name of the user" },
+                "date": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "Date of the greeting",
+                },
+              },
+              "required": ["name", "date"],
+              "additionalProperties": false,
+            },
+          },
+        }
+      `);
+      await expect(doc).toGenerateHeyApiTypes<{
+        'subrouter.hello': {
+          input: {
+            name: string;
+            children: Array<{
+              child: string;
+              gender: 'female' | 'male' | 'other';
+            }>;
+          };
+          output: string;
+        };
+        'sub.deep': {
+          input: { id: number };
+          output: number;
+        };
+        'subrouterInline.hello': {
+          input: {
+            name: string;
+            children: Array<{
+              child: string;
+              gender: 'female' | 'male' | 'other';
+            }>;
+          };
+          output: { name: string; date: Date };
+        };
+      }>();
+      const serialized = JSON.stringify(doc);
+
+      expect(serialized).not.toContain('Main router description');
+      expect(serialized).not.toContain('Subrouter zod descriptions');
+      expect(serialized).not.toContain('Subrouter descriptions');
+    });
   });
 
   describe('node_modules JSDoc', () => {
@@ -993,7 +1207,7 @@ describe('descriptions', () => {
         requestInfo: TRPCRequestInfo;
       };
 
-      const doc = generateOpenApiDoc(
+      const doc = await generateOpenApiDoc(
         t.router({
           procedure: baseProcedure.query(() => ({}) as MonorepoImportOutput),
         }),
@@ -1137,7 +1351,7 @@ describe('descriptions', () => {
         diagnostic: Diagnostic;
       };
 
-      const doc = generateOpenApiDoc(
+      const doc = await generateOpenApiDoc(
         t.router({
           procedure: baseProcedure.query(
             () => ({}) as LocalNodeModulesImportOutput,
@@ -1239,7 +1453,7 @@ describe('descriptions', () => {
         aliasOptions: AliasOptions;
       };
 
-      const doc = generateOpenApiDoc(
+      const doc = await generateOpenApiDoc(
         t.router({
           procedure: baseProcedure.query(
             () => ({}) as RootNodeModulesImportOutput,

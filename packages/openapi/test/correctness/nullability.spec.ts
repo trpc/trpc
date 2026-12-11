@@ -4,7 +4,7 @@ import { baseProcedure, t } from '../harness/trpc';
 
 describe('nullability', () => {
   it('documents nullable and optional zod unions', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(
@@ -56,7 +56,7 @@ describe('nullability', () => {
   });
 
   it('infers a string | null property', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(() => {
           const val = null as string | null;
@@ -86,7 +86,7 @@ describe('nullability', () => {
   });
 
   it('infers nested nullable and optional properties', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(() => {
           const result: {
@@ -141,7 +141,7 @@ describe('nullability', () => {
   });
 
   it('leaves optional properties out of required', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(() => {
           const result: { name: string; age?: number; email?: string } = {
@@ -177,7 +177,7 @@ describe('nullability', () => {
   });
 
   it('documents boolean | null as a type array', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(() => {
           const val = true as boolean | null;
@@ -207,7 +207,7 @@ describe('nullability', () => {
   });
 
   it('documents a nullable object output', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(() => {
           const val = null as { id: number; name: string } | null;
@@ -242,7 +242,7 @@ describe('nullability', () => {
   });
 
   it('documents string | number | null', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(() => {
           const val = null as string | number | null;
@@ -274,7 +274,7 @@ describe('nullability', () => {
   it('lists null in the enum of a nullable string literal union', async () => {
     type Status = 'active' | 'archived';
 
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query((): Status | null => null),
       }),
@@ -296,7 +296,7 @@ describe('nullability', () => {
   });
 
   it('lists null in the enum of a nullable number literal union', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query((): 1 | 2 | 3 | null => null),
       }),
@@ -316,7 +316,7 @@ describe('nullability', () => {
   });
 
   it('lists null in the enum of a nullable zod enum input', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(
@@ -353,7 +353,7 @@ describe('nullability', () => {
   });
 
   it('does not require the query input of a procedure whose input is optional', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(z.object({ name: z.string().optional() }).optional())
@@ -387,7 +387,7 @@ describe('nullability', () => {
   });
 
   it('does not require the query input of a procedure whose input is nullish', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(z.object({ name: z.string().nullish() }).nullish())
@@ -431,7 +431,7 @@ describe('nullability', () => {
   });
 
   it('requires the query input of a procedure whose input is only nullable', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(z.object({ name: z.string().nullable() }).nullable())
@@ -477,7 +477,7 @@ describe('nullability', () => {
   });
 
   it('does not require the body of a mutation whose input is optional', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(z.object({ name: z.string() }).optional())
@@ -507,7 +507,7 @@ describe('nullability', () => {
   });
 
   it('does not require the body of a mutation whose input is nullish', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(z.object({ name: z.string() }).nullish())
@@ -544,7 +544,7 @@ describe('nullability', () => {
   it('does not require the body of a mutation whose input is any', async () => {
     type ProcedureInput = unknown;
 
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(z.any())
@@ -572,7 +572,7 @@ describe('nullability', () => {
   it('does not require the body of a mutation whose input is unknown', async () => {
     type ProcedureInput = unknown;
 
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(z.unknown())
@@ -598,7 +598,7 @@ describe('nullability', () => {
   });
 
   it('still requires the body of a mutation whose input is not optional', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(z.object({ name: z.string() }))
@@ -628,7 +628,7 @@ describe('nullability', () => {
   });
 
   it('does not require the body of a mutation whose input is a union with void', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(z.string().or(z.void()))
@@ -650,7 +650,7 @@ describe('nullability', () => {
   });
 
   it('still requires the body of a mutation whose input only accepts null', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(z.object({ name: z.string() }).nullable())
@@ -685,7 +685,7 @@ describe('nullability', () => {
   });
 
   it('does not require result.data when the output is optional', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .output(z.string().optional())
@@ -705,7 +705,7 @@ describe('nullability', () => {
   });
 
   it('does not require result.data when the output is nullish', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .output(z.string().nullish())
@@ -725,7 +725,7 @@ describe('nullability', () => {
   });
 
   it('requires result.data when the output is not optional', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.output(z.string()).query(() => 'name'),
       }),
@@ -743,7 +743,7 @@ describe('nullability', () => {
   });
 
   it('requires result.data when the output is only nullable', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .output(z.string().nullable())
@@ -769,7 +769,7 @@ describe('nullability', () => {
     };
     type ExpectedUser = { id: string; nickname?: string };
 
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query((): UserWithUndefinedNickname => ({
           id: '1',
@@ -807,7 +807,7 @@ describe('nullability', () => {
       nickname?: string;
     };
 
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query((): UserWithOptionalNickname => ({
           id: '1',
@@ -839,7 +839,7 @@ describe('nullability', () => {
   });
 
   it('allows null for an array element that may be undefined', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query((): Array<string | undefined> => [
           'a',
@@ -866,7 +866,7 @@ describe('nullability', () => {
   it('adds null to the enum of a literal union array element', async () => {
     type Status = 'active' | 'archived';
 
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query((): Array<Status | undefined> => [
           'active',
@@ -899,7 +899,7 @@ describe('nullability', () => {
   it('allows null beside a referenced object array element', async () => {
     type Item = { id: string };
 
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query((): Array<Item | undefined> => [
           { id: '1' },
@@ -940,7 +940,7 @@ describe('nullability', () => {
     type Value = string | null | Value[] | undefined;
     type ExpectedValue = string | Array<ExpectedValue | null> | null;
 
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query((): Value[] => ['a', null, ['b']]),
       }),
@@ -984,7 +984,7 @@ describe('nullability', () => {
   });
 
   it('does not allow null for an input array element that may be undefined', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(z.array(z.string().optional()))

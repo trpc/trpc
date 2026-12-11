@@ -4,7 +4,7 @@ import { baseProcedure, t } from '../harness/trpc';
 
 describe('brands', () => {
   it('strips a zod brand to its base type', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(z.object({ userId: z.string().brand<'UserId'>() }))
@@ -39,7 +39,7 @@ describe('brands', () => {
   });
 
   it('strips intersection brands from inferred string, number and boolean outputs', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(() => {
           type UserId = string & { __brand: 'UserId' };

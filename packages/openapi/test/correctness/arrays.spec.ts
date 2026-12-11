@@ -4,7 +4,7 @@ import { baseProcedure, t } from '../harness/trpc';
 
 describe('arrays', () => {
   it('documents zod arrays of primitives, objects and arrays', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(
@@ -105,7 +105,7 @@ describe('arrays', () => {
   });
 
   it('infers an array of objects output', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(() => [
           { id: 1, name: 'Alice', active: true },
@@ -145,8 +145,43 @@ describe('arrays', () => {
     }>();
   });
 
+  it('infers an array of objects output from a procedure in a nested router', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        user: t.router({
+          list: baseProcedure.query(() => [{ id: 1, name: 'Alice' }]),
+        }),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /user.list": {
+          "output": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": { "id": { "type": "number" }, "name": { "type": "string" } },
+              "required": ["id", "name"],
+              "additionalProperties": false,
+            },
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      'user.list': {
+        input: void;
+        output: Array<{
+          id: number;
+          name: string;
+        }>;
+      };
+    }>();
+  });
+
   it('infers a nested number[][] output', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(() => [
           [1, 2, 3],
@@ -174,7 +209,7 @@ describe('arrays', () => {
   });
 
   it('keeps array elements that cannot be undefined non-nullable', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query((): string[] => ['a']),
       }),

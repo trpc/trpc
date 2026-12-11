@@ -2,6 +2,10 @@ import { z } from 'zod';
 import { generateOpenApiDoc } from '../harness/generateOpenApiDoc';
 import { baseProcedure, t } from '../harness/trpc';
 
+type WithBigInt = {
+  id: bigint;
+};
+
 type NeverField = {
   valid: string;
   impossible?: never;
@@ -9,7 +13,7 @@ type NeverField = {
 
 describe('primitives', () => {
   it('infers a number output', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(() => 123),
       }),
@@ -27,7 +31,7 @@ describe('primitives', () => {
   });
 
   it('infers a boolean output', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query((): boolean => false),
       }),
@@ -45,7 +49,7 @@ describe('primitives', () => {
   });
 
   it('documents an inferred bigint as an integer with format bigint', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(() => ({
           amount: BigInt(9007199254740991),
@@ -75,8 +79,40 @@ describe('primitives', () => {
     }>();
   });
 
+  it('documents a bigint property of a named type component as an integer with format bigint', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure.query((): WithBigInt => ({
+          id: BigInt(123),
+        })),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": { "output": { "$ref": "#/components/schemas/WithBigInt" } },
+        "#/components/schemas": {
+          "WithBigInt": {
+            "type": "object",
+            "properties": { "id": { "type": "integer", "format": "bigint" } },
+            "required": ["id"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: void;
+        output: {
+          id: bigint;
+        };
+      };
+    }>();
+  });
+
   it('documents a zod bigint input and output as an integer with format bigint', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(z.object({ id: z.string(), amount: z.bigint() }))
@@ -124,7 +160,7 @@ describe('primitives', () => {
   });
 
   it('documents zod any and unknown properties as unconstrained schemas', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(
@@ -170,7 +206,7 @@ describe('primitives', () => {
   });
 
   it('documents a null output as type null', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(() => null),
       }),
@@ -188,7 +224,7 @@ describe('primitives', () => {
   });
 
   it('keeps an optional never property without breaking the object schema', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query((): NeverField => ({
           valid: 'hello',

@@ -17,14 +17,15 @@ import {
   type Node,
 } from 'typescript/ast';
 import { expect } from 'vitest';
-import { generateOpenAPIDocumentFromType } from '../../src/generate';
+import { generateOpenAPIDocument } from '../../src/generate';
 import {
   configureTRPCHeyApiClient,
   createTRPCHeyApiTypeResolvers,
   type TRPCHeyApiClientOptions,
 } from '../../src/heyapi';
 import { generateHeyApiOutput } from './heyApiCodegen';
-import { getErrorShapeType, locateCallSite } from './typescript';
+import { ROUTER_EXPORT, writeRouterModule } from './routerModule';
+import { locateCallSite } from './typescript';
 
 const cacheRoot = path.resolve(import.meta.dirname, '..', '.cache', 'clients');
 
@@ -77,15 +78,12 @@ export async function createHeyApiClient<TRouter extends AnyTRPCRouter>(opts: {
   configure?: boolean;
 }): Promise<HeyApiClient<TRouter> & AsyncDisposable> {
   const { program, call } = locateCallSite('createHeyApiClient');
-  const routerNode = findRouterArgument(call.arguments[0]);
-  const { checker } = program;
-  const type = checker.getTypeAtLocation(routerNode);
-
-  const doc = generateOpenAPIDocumentFromType({
-    checker,
-    type,
-    errorShapeType: getErrorShapeType(checker, type),
-    router: opts.router,
+  const routerPath = await writeRouterModule(
+    program,
+    findRouterArgument(call.arguments[0]),
+  );
+  const doc = await generateOpenAPIDocument(routerPath, {
+    exportName: ROUTER_EXPORT,
   });
   await expect(doc).toBeValidOpenApiDoc();
 

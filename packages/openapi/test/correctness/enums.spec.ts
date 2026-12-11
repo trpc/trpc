@@ -23,7 +23,7 @@ enum MixedEnum {
 
 describe('enums', () => {
   it('documents a zod enum input and output as a string enum', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(
@@ -71,7 +71,7 @@ describe('enums', () => {
   });
 
   it('documents a zod nativeEnum as a string enum', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(
@@ -123,7 +123,7 @@ describe('enums', () => {
   });
 
   it('infers a TypeScript string enum output as a string enum', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(() => {
           const dir = Direction.Up as Direction;
@@ -157,7 +157,7 @@ describe('enums', () => {
   });
 
   it('infers a TypeScript numeric enum output as a number enum', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(() => {
           const status = NumericStatus.Active as NumericStatus;
@@ -189,7 +189,7 @@ describe('enums', () => {
   });
 
   it('infers a TypeScript mixed string/number enum output', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(() => {
           const val = MixedEnum.Foo as MixedEnum;

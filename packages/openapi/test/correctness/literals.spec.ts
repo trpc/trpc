@@ -6,7 +6,7 @@ type Status = 'active' | 'archived';
 
 describe('literals', () => {
   it('documents zod string, number and boolean literals as const schemas', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(
@@ -63,7 +63,7 @@ describe('literals', () => {
   });
 
   it('infers a string literal output', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(() => 'hello' as const),
       }),
@@ -83,7 +83,7 @@ describe('literals', () => {
   });
 
   it('infers a number literal output', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(() => 42 as const),
       }),
@@ -101,7 +101,7 @@ describe('literals', () => {
   });
 
   it('infers a true literal output', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(() => true as const),
       }),
@@ -119,7 +119,7 @@ describe('literals', () => {
   });
 
   it('infers a false literal output', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(() => false as const),
       }),
@@ -139,7 +139,7 @@ describe('literals', () => {
   });
 
   it('collapses a true | false union to boolean', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(() => {
           const val = true as true | false;
@@ -171,7 +171,7 @@ describe('literals', () => {
   });
 
   it('documents a zod union of string literals as an enum', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(
@@ -222,7 +222,7 @@ describe('literals', () => {
   });
 
   it('infers a string literal union property as an enum', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(() => {
           const status = 'active' as 'active' | 'inactive' | 'pending';
@@ -256,7 +256,7 @@ describe('literals', () => {
   });
 
   it('infers a string literal union output as an enum', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query((): Status => 'active'),
       }),

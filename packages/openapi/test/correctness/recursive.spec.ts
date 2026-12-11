@@ -2,22 +2,26 @@ import * as z from 'zod';
 import { generateOpenApiDoc } from '../harness/generateOpenApiDoc';
 import { baseProcedure, t } from '../harness/trpc';
 
+/** A tree node with children of the same type */
 interface TreeNode {
   value: string;
   children: TreeNode[];
 }
 
+/** A linked list with nullable self-reference */
 interface LinkedListNode {
   value: number;
   next: LinkedListNode | null;
 }
 
+/** A graph node with multiple neighbors (cyclic graph structure) */
 interface GraphNode {
   id: string;
   label: string;
   neighbors: GraphNode[];
 }
 
+/** Mutual recursion: Person references Pet, Pet references Person */
 interface Person {
   name: string;
   pets: Pet[];
@@ -28,6 +32,7 @@ interface Pet {
   owner: Person;
 }
 
+/** JSON-like recursive type (union of primitives, arrays, and objects) */
 type JsonValue =
   | string
   | number
@@ -36,11 +41,13 @@ type JsonValue =
   | JsonValue[]
   | { [key: string]: JsonValue };
 
+/** Recursive type with optional self-reference */
 interface Comment {
   text: string;
   replies?: Comment[];
 }
 
+/** Recursive type nested inside another structure */
 interface Department {
   name: string;
   manager: string;
@@ -52,17 +59,20 @@ interface Organization {
   rootDepartment: Department;
 }
 
+/** Deeply nested recursive - a filesystem-like structure */
 interface FileSystemEntry {
   name: string;
   entries: FileSystemEntry[];
   parent: FileSystemEntry | null;
 }
 
+/** Recursive type through a Record/Map */
 interface CategoryMap {
   name: string;
   children: Record<string, CategoryMap>;
 }
 
+/** Triple mutual recursion: A -> B -> C -> A */
 interface NodeA {
   value: string;
   toB: NodeB;
@@ -148,7 +158,7 @@ const zodCommentSchema: z.ZodType<ZodComment> = z.lazy(() =>
 
 describe('recursive types', () => {
   it('documents a self-referencing array property with a component $ref', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         /** Tree: children is array of self */
         procedure: baseProcedure.query((): TreeNode => ({
@@ -189,7 +199,7 @@ describe('recursive types', () => {
   });
 
   it('documents a nullable self reference with oneOf null', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         /** Linked list: nullable self-reference */
         procedure: baseProcedure.query((): LinkedListNode => ({
@@ -232,7 +242,7 @@ describe('recursive types', () => {
   });
 
   it('documents a recursive z.lazy input and its inferred output with one component', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(categorySchema)
@@ -271,7 +281,7 @@ describe('recursive types', () => {
   });
 
   it('documents a graph node whose neighbours are itself', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         /** Graph: array of self (cyclic) */
         procedure: baseProcedure.query((): GraphNode => {
@@ -313,7 +323,7 @@ describe('recursive types', () => {
   });
 
   it('documents mutually recursive types as two components', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         /** Mutual recursion: Person <-> Pet */
         procedure: baseProcedure.query((): Person => ({
@@ -363,7 +373,7 @@ describe('recursive types', () => {
   });
 
   it('documents a recursive JSON value union', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         /** JSON-like recursive union type */
         procedure: baseProcedure.query((): { data: JsonValue } => ({
@@ -412,7 +422,7 @@ describe('recursive types', () => {
   });
 
   it('leaves an optional self reference out of required', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         /** Optional self-reference */
         procedure: baseProcedure.query((): Comment => ({
@@ -453,7 +463,7 @@ describe('recursive types', () => {
   });
 
   it('documents a recursive type nested in a non-recursive wrapper', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         /** Recursive type nested inside a non-recursive wrapper */
         procedure: baseProcedure.query((): Organization => ({
@@ -508,7 +518,7 @@ describe('recursive types', () => {
   });
 
   it('documents array and nullable self references on one type', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         /** FileSystem with both array and nullable self-reference */
         procedure: baseProcedure.query((): FileSystemEntry => ({
@@ -556,7 +566,7 @@ describe('recursive types', () => {
   });
 
   it('documents recursion through a Record value', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         /** Recursive type through Record */
         procedure: baseProcedure.query((): CategoryMap => ({
@@ -599,7 +609,7 @@ describe('recursive types', () => {
   });
 
   it('documents a three-type recursion cycle', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         /** Triple mutual recursion: A -> B -> C -> A */
         procedure: baseProcedure.query((): NodeA => ({
@@ -663,7 +673,7 @@ describe('recursive types', () => {
   });
 
   it('documents a recursive z.lazy category with a Date property', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         /** Zod recursive category tree */
         procedure: baseProcedure
@@ -705,7 +715,7 @@ describe('recursive types', () => {
   });
 
   it('documents a recursive z.lazy tree node', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         /** Zod recursive tree node */
         procedure: baseProcedure
@@ -747,7 +757,7 @@ describe('recursive types', () => {
   });
 
   it('documents a recursive z.lazy linked list with a nullable self reference', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         /** Zod recursive linked list with nullable */
         procedure: baseProcedure
@@ -791,7 +801,7 @@ describe('recursive types', () => {
   });
 
   it('documents a recursive z.lazy comment with an optional self reference', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         /** Zod recursive comment with optional */
         procedure: baseProcedure
@@ -849,7 +859,7 @@ describe('recursive types', () => {
         .query(({ input }) => input),
     });
 
-    const doc = generateOpenApiDoc(router);
+    const doc = await generateOpenApiDoc(router);
     await expect(doc).toBeValidOpenApiDoc();
     await expect(doc).toGenerateHeyApiTypes<{
       tree: { input: void; output: TreeNode };

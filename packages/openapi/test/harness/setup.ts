@@ -1,5 +1,11 @@
+import * as path from 'node:path';
 import { expect } from 'vitest';
+import { generateOpenAPIDocument } from '../../src/generate';
 import './matchers';
-import { openApiSerializer } from './openApiSerializer';
+import { createOpenApiSerializer } from './openApiSerializer';
 
-expect.addSnapshotSerializer(openApiSerializer);
+const emptyRouterDoc = await generateOpenAPIDocument(
+  path.join(import.meta.dirname, 'trpc.ts'),
+  { exportName: 'emptyRouter' },
+);
+expect.addSnapshotSerializer(createOpenApiSerializer(emptyRouterDoc));

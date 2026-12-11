@@ -11,7 +11,7 @@ type LeadingRest = [...string[], number];
 
 describe('tuples', () => {
   it('documents zod tuples as fixed-length prefixItems arrays', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(
@@ -89,7 +89,7 @@ describe('tuples', () => {
   });
 
   it('infers a fixed [string, number] tuple output', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(() => ['hello', 42] as [string, number]),
       }),
@@ -117,7 +117,7 @@ describe('tuples', () => {
   });
 
   it('keeps a tuple without optional elements fully required', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query((): StrictTriple => ['hello', 42, true]),
       }),
@@ -149,7 +149,7 @@ describe('tuples', () => {
   });
 
   it('only requires the tuple elements before the first optional one', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query((): PairWithOptionalMeta => ['hello']),
       }),
@@ -177,7 +177,7 @@ describe('tuples', () => {
   });
 
   it('requires an element typed T | undefined and allows null for it', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query((): PairWithExplicitUndefined => [
           'hello',
@@ -208,7 +208,7 @@ describe('tuples', () => {
   });
 
   it('turns a trailing rest element into repeated items without a length cap', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query((): TrailingRest => ['hello', 1, 2, 3]),
       }),
@@ -235,7 +235,7 @@ describe('tuples', () => {
   });
 
   it('keeps optional elements before a rest element optional', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query((): OptionalThenRest => [
           'hello',
@@ -266,7 +266,7 @@ describe('tuples', () => {
   });
 
   it('falls back to a permissive array for a leading rest element', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query((): LeadingRest => ['a', 'b', 1]),
       }),
@@ -292,7 +292,7 @@ describe('tuples', () => {
   });
 
   it('allows null for a rest element that may be undefined', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(
           (): [string, ...(number | undefined)[]] => ['hello', 1, undefined],
@@ -321,7 +321,7 @@ describe('tuples', () => {
   });
 
   it('infers a readonly tuple of string literals', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(() => ['red', 'green', 'blue'] as const),
       }),

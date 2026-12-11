@@ -1,3 +1,4 @@
+import { initTRPC } from '@trpc/server';
 import { z } from 'zod';
 import { generateOpenApiDoc } from './generateOpenApiDoc';
 import { baseProcedure, t } from './trpc';
@@ -9,9 +10,57 @@ interface Profile {
 
 type Shadowed = boolean;
 
+describe('generateOpenApiDoc', () => {
+  it('generates through a real module that is type-checked and imported', async () => {
+    type Item = { id: number };
+    const tilde = initTRPC.create({ pathSeparator: '~' });
+    const itemInput = z.object({ id: z.number().describe('The item id') });
+    const router = tilde.router({
+      item: tilde.router({
+        get: tilde.procedure.input(itemInput).query(({ input }): Item => input),
+      }),
+    });
+
+    const doc = await generateOpenApiDoc(router);
+
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /item~get": {
+          "input": {
+            "type": "object",
+            "properties": { "id": { "type": "number", "description": "The item id" } },
+            "required": ["id"],
+            "additionalProperties": false,
+          },
+          "output": { "$ref": "#/components/schemas/Item" },
+        },
+        "#/components/schemas": {
+          "Item": {
+            "type": "object",
+            "properties": { "id": { "type": "number" } },
+            "required": ["id"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+  });
+
+  it.each([1])(
+    'rejects a router that depends on a callback parameter',
+    async (value) => {
+      await expect(
+        generateOpenApiDoc(
+          t.router({ procedure: baseProcedure.query(() => value) }),
+        ),
+      ).rejects.toThrow(/uses value, which an enclosing statement declares/);
+    },
+  );
+});
+
 describe('toBeValidOpenApiDoc', () => {
   it('names the offending line of an invalid document', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({ procedure: baseProcedure.query(() => 1) }),
     );
 
@@ -26,7 +75,7 @@ describe('toBeValidOpenApiDoc', () => {
 
 describe('toGenerateHeyApiTypes', () => {
   it('accepts an exact match', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(z.object({ a: z.string(), b: z.number().optional() }))
@@ -40,7 +89,7 @@ describe('toGenerateHeyApiTypes', () => {
   });
 
   it('rejects a type that drops an optional property, with a diff', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(z.object({ a: z.string(), b: z.number().optional() }))
@@ -60,7 +109,7 @@ describe('toGenerateHeyApiTypes', () => {
   });
 
   it('rejects an any type', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({ procedure: baseProcedure.query(() => 1) }),
     );
 
@@ -72,7 +121,7 @@ describe('toGenerateHeyApiTypes', () => {
   });
 
   it('rejects a required input for an optional input', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.input(z.string().optional()).mutation(() => 1),
       }),
@@ -86,7 +135,7 @@ describe('toGenerateHeyApiTypes', () => {
   });
 
   it('rejects a list that leaves out a procedure', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         listed: baseProcedure.query(() => 1),
         forgotten: baseProcedure.query(() => 'a'),
@@ -102,7 +151,7 @@ describe('toGenerateHeyApiTypes', () => {
 
   it('reads local types from the current test only', async () => {
     type Scoped = string;
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({ procedure: baseProcedure.query((): Scoped => 'a') }),
     );
 
@@ -113,7 +162,7 @@ describe('toGenerateHeyApiTypes', () => {
 
   it('reads a same-named local type from its own test', async () => {
     type Scoped = number;
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({ procedure: baseProcedure.query((): Scoped => 1) }),
     );
 
@@ -124,7 +173,7 @@ describe('toGenerateHeyApiTypes', () => {
 
   it('prefers a local type over a module type of the same name', async () => {
     type Shadowed = string;
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({ procedure: baseProcedure.query((): Shadowed => 'a') }),
     );
 
@@ -134,10 +183,10 @@ describe('toGenerateHeyApiTypes', () => {
   });
 
   it('checks each call against its own type argument', async () => {
-    const numberDoc = generateOpenApiDoc(
+    const numberDoc = await generateOpenApiDoc(
       t.router({ procedure: baseProcedure.query(() => 1) }),
     );
-    const stringDoc = generateOpenApiDoc(
+    const stringDoc = await generateOpenApiDoc(
       t.router({ procedure: baseProcedure.query(() => 'a') }),
     );
 
@@ -152,7 +201,7 @@ describe('toGenerateHeyApiTypes', () => {
 
 describe('toGenerateHeyApiNamedTypes', () => {
   it('compares only the top-level names it lists', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         user: t.router({
           get: baseProcedure
@@ -172,8 +221,8 @@ describe('toGenerateHeyApiNamedTypes', () => {
 });
 
 describe('openApiSerializer', () => {
-  it('prints everything that differs from the defaults', () => {
-    const doc = generateOpenApiDoc(
+  it('prints everything that differs from the defaults', async () => {
+    const doc = await generateOpenApiDoc(
       t.router({ procedure: baseProcedure.query(() => 1) }),
     );
 

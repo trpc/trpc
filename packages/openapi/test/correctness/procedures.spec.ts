@@ -4,7 +4,7 @@ import { baseProcedure, t } from '../harness/trpc';
 
 describe('procedures', () => {
   it('omits the input parameter and infers a string output for a query without input', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(() => 'hello'),
       }),
@@ -22,7 +22,7 @@ describe('procedures', () => {
   });
 
   it('omits the input parameter for a z.undefined() input', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(z.undefined())
@@ -42,7 +42,7 @@ describe('procedures', () => {
   });
 
   it('omits the input parameter for a z.void() input', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.input(z.void()).query(() => 'void input'),
       }),
@@ -67,7 +67,7 @@ describe('procedures', () => {
         .query(({ input }) => ({ message: `Hello ${input.name}` })),
     });
 
-    const doc = generateOpenApiDoc(router);
+    const doc = await generateOpenApiDoc(router);
     await expect(doc).toBeValidOpenApiDoc();
     await expect(doc).toGenerateHeyApiTypes<{
       procedure: { input: { name: string }; output: { message: string } };
@@ -126,7 +126,7 @@ describe('procedures', () => {
         .mutation(({ input }) => ({ id: 2, ...input })),
     });
 
-    const doc = generateOpenApiDoc(router);
+    const doc = await generateOpenApiDoc(router);
     await expect(doc).toBeValidOpenApiDoc();
     await expect(doc).toGenerateHeyApiTypes<{
       procedure: {
@@ -158,7 +158,7 @@ describe('procedures', () => {
       procedure: baseProcedure.input(z.string()).mutation(({ input }) => input),
     });
 
-    const doc = generateOpenApiDoc(router);
+    const doc = await generateOpenApiDoc(router);
     await expect(doc).toBeValidOpenApiDoc();
     await expect(doc).toGenerateHeyApiTypes<{
       procedure: { input: string; output: string };
@@ -178,7 +178,7 @@ describe('procedures', () => {
       procedure: baseProcedure.mutation(() => ({ success: true })),
     });
 
-    const doc = generateOpenApiDoc(router);
+    const doc = await generateOpenApiDoc(router);
     await expect(doc).toBeValidOpenApiDoc();
     await expect(doc).toGenerateHeyApiTypes<{
       procedure: { input: void; output: { success: boolean } };
@@ -191,7 +191,7 @@ describe('procedures', () => {
   });
 
   it('omits result.data for a procedure that returns undefined', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.mutation(() => undefined),
       }),
@@ -207,7 +207,7 @@ describe('procedures', () => {
   });
 
   it('omits result.data for a procedure that returns void', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.mutation((): void => undefined),
       }),
@@ -229,7 +229,7 @@ describe('procedures', () => {
       }),
     });
 
-    const doc = generateOpenApiDoc(router);
+    const doc = await generateOpenApiDoc(router);
     await expect(doc).toBeValidOpenApiDoc();
     await expect(doc).toGenerateHeyApiTypes<{}>();
 

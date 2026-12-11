@@ -6,13 +6,13 @@
 - `test/transformers/<transformer>.spec.ts`: round trips through a generated hey-api client for each data transformer, plus `clientConfig.spec.ts` for the client config helpers.
 - `test/harness/`: the helpers, matchers and snapshot serializer, with their own self-tests in `harness.spec.ts`. `test/fixtures/`: router files for tests that call `generateOpenAPIDocument` or the CLI on a path.
 
-Nothing generated is committed. The harness writes hey-api output to `test/.cache/` (gitignored), keyed by a hash of the document. A failing type check prints the paths of `types.gen.ts` and the check file it wrote. `openapi.json` is in the same directory.
+Nothing generated is committed. The harness writes router modules and hey-api output to `test/.cache/` (gitignored). Each file is keyed by a hash of its content, the hey-api version and `src/heyapi`. A failing type check prints the paths of `types.gen.ts` and the check file it wrote. `openapi.json` is in the same directory.
 
 ## A correctness test
 
 ```ts
 it('infers a number output', async () => {
-  const doc = generateOpenApiDoc(
+  const doc = await generateOpenApiDoc(
     t.router({ procedure: baseProcedure.query(() => 1) }),
   );
   await expect(doc).toBeValidOpenApiDoc();
@@ -25,12 +25,12 @@ it('infers a number output', async () => {
 });
 ```
 
-- `generateOpenApiDoc(router, options?)` reads the router type from the source at its call site, so pass the `t.router({ ... })` expression inline. Declare procedures as properties of that literal: input-type recovery and JSDoc descriptions need it.
+- `generateOpenApiDoc(router, options?)` goes through the public API, the same way a user does. It finds its call site in the spec and writes the router expression, together with every import and declaration that the expression references, to a real module in `test/.cache/routers/`. It then calls `generateOpenAPIDocument` on that file, which type-checks the file and also imports it at runtime. Pass the router inline (`t.router({ ... })`) or as a variable declared in an enclosing scope. Declare procedures as properties of the router literal, because input-type recovery and JSDoc descriptions read those declarations. The router cannot depend on callback parameters such as `it.each` rows.
 - Write `toMatchInlineSnapshot()` empty and run `vitest -u` to fill it, then read the result. The serializer prints each operation as `"METHOD /path"` and folds the standard parts into `input`, `input?`, `output` and `output?`. It leaves out the default `openapi`, `info`, `jsonSchemaDialect`, derived `operationId` and `tags`, and the shared error response. Anything non-standard prints in full.
 - `toGenerateHeyApiTypes<{ ... }>()` takes every procedure of the router, keyed by its path (`'user.get'`). Each one has the shape `{ input; output }`. Use `void` when there is no input or no `result.data`, and `X | undefined` when it is optional. The match must be exact, so an extra `any` or a missing optional property fails and shows a diff.
 - `toGenerateHeyApiNamedTypes<{ Name: ... }>()` checks the named types you list (`Gen.Name`) and ignores the rest.
 - Expected types can use globals, types declared at the top level of the spec file and types declared in an enclosing scope of the call. The innermost scope wins. Imported types cannot be used.
-- Matchers that check types or validity are async, so `await` them.
+- `generateOpenApiDoc` and the matchers that check types or validity are async, so `await` them.
 
 ## Harness rules
 

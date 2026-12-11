@@ -88,7 +88,7 @@ describe('document', () => {
         .mutation(() => ({ ok: true })),
     });
 
-    const doc = generateOpenApiDoc(router, {
+    const doc = await generateOpenApiDoc(router, {
       title: 'Mixed API',
       version: '1.0.0',
       servers: [{ url: 'https://api.example.com/trpc' }],
@@ -141,7 +141,7 @@ describe('document', () => {
       }),
     });
 
-    const doc = generateOpenApiDoc(router, {
+    const doc = await generateOpenApiDoc(router, {
       title: 'Test API',
       version: '1.0.0',
     });
@@ -171,7 +171,7 @@ describe('document', () => {
       greeting: t.procedure.query(() => 'hello'),
     });
 
-    const doc = generateOpenApiDoc(router, {
+    const doc = await generateOpenApiDoc(router, {
       servers: [
         { url: 'https://api.example.com/trpc', description: 'production' },
         { url: 'http://localhost:3000/trpc' },
@@ -200,7 +200,7 @@ describe('document', () => {
       }),
     });
 
-    const doc = generateOpenApiDoc(router, { pathSeparator: '~' });
+    const doc = await generateOpenApiDoc(router, { pathSeparator: '~' });
     await expect(doc).toBeValidOpenApiDoc();
     await expect(doc).toGenerateHeyApiTypes<{
       greeting: { input: void; output: string };
@@ -214,6 +214,47 @@ describe('document', () => {
       '/greeting',
       '/complexTypes~passthrough',
     ]);
+  });
+
+  it("joins nested path segments with the router's own pathSeparator and keeps dotted operationIds", async () => {
+    const tTilde = initTRPC.create({ pathSeparator: '~' });
+    const router = tTilde.router({
+      post: tTilde.router({
+        byId: tTilde.procedure
+          .input(z.object({ id: z.number() }))
+          .query(({ input }) => input),
+      }),
+    });
+
+    const doc = await generateOpenApiDoc(router);
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /post~byId": {
+          "input": {
+            "type": "object",
+            "properties": { "id": { "type": "number" } },
+            "required": ["id"],
+            "additionalProperties": false,
+          },
+          "output": {
+            "type": "object",
+            "properties": { "id": { "type": "number" } },
+            "required": ["id"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      'post.byId': { input: { id: number }; output: { id: number } };
+    }>();
+    const byId = doc.paths?.['/post~byId']?.get;
+
+    expect({ operationId: byId?.operationId, tags: byId?.tags }).toEqual({
+      operationId: 'post.byId',
+      tags: ['post'],
+    });
   });
 
   it("uses the router's own pathSeparator and generates a client that calls that path", async () => {
@@ -245,7 +286,7 @@ describe('document', () => {
       }),
     });
 
-    const doc = generateOpenApiDoc(router);
+    const doc = await generateOpenApiDoc(router);
     await expect(doc).toBeValidOpenApiDoc();
     await expect(doc).toGenerateHeyApiTypes<{
       simpleQuery: { input: void; output: number };
@@ -292,7 +333,7 @@ describe('document', () => {
       fn: t.procedure.query(() => ({ name: 'a', run: () => 1 })),
     });
 
-    const doc = generateOpenApiDoc(router);
+    const doc = await generateOpenApiDoc(router);
     await expect(doc).toBeValidOpenApiDoc();
     await expect(doc).toGenerateHeyApiTypes<{
       zodBrand: { input: { userId: string }; output: { userId: string } };

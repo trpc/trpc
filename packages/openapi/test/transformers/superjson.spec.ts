@@ -52,7 +52,7 @@ describe('superjson', () => {
 
   describe('round-trips Dates and bigints with the superjson client config', () => {
     it('documents a query with a Date input and output', async () => {
-      const doc = generateOpenApiDoc(
+      const doc = await generateOpenApiDoc(
         t.router({
           procedure: t.procedure
             .input(z.object({ id: z.string(), at: z.date() }))
@@ -94,7 +94,7 @@ describe('superjson', () => {
     });
 
     it('documents a mutation with a Date input and output', async () => {
-      const doc = generateOpenApiDoc(
+      const doc = await generateOpenApiDoc(
         t.router({
           procedure: t.procedure
             .input(z.object({ name: z.string(), at: z.date() }))

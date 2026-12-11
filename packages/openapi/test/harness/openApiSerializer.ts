@@ -1,7 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { SnapshotSerializer } from 'vitest';
 import type { Document, OperationObject, SchemaObject } from '../../src/types';
-import { getEmptyRouterDoc } from './generateOpenApiDoc';
 
 const DEFAULT_DOCUMENT_FIELDS: Partial<Document> = {
   openapi: '3.1.1',
@@ -143,8 +142,10 @@ function withoutDefaults<T extends Record<string, unknown>>(
   return Object.keys(kept).length > 0 ? (kept as T) : undefined;
 }
 
-export function compactOpenApiDocument(doc: Document): Record<string, unknown> {
-  const reference = getEmptyRouterDoc();
+function compactOpenApiDocument(
+  doc: Document,
+  reference: Document,
+): Record<string, unknown> {
   const compact: Record<string, unknown> = {};
   const { paths, components, ...documentFields } = doc;
 
@@ -225,7 +226,12 @@ function formatJson(value: unknown, indentation: string): string {
   return `${open}\n${parts.map((part) => `${inner}${part},`).join('\n')}\n${indentation}${close}`;
 }
 
-export const openApiSerializer: SnapshotSerializer = {
-  test: isOpenApiDocument,
-  serialize: (value: Document) => formatJson(compactOpenApiDocument(value), ''),
-};
+export function createOpenApiSerializer(
+  emptyRouterDoc: Document,
+): SnapshotSerializer {
+  return {
+    test: isOpenApiDocument,
+    serialize: (value: Document) =>
+      formatJson(compactOpenApiDocument(value, emptyRouterDoc), ''),
+  };
+}

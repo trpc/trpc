@@ -4,7 +4,7 @@ import { baseProcedure, t } from '../harness/trpc';
 
 describe('records', () => {
   it('documents zod records with typed additionalProperties and types them as index signatures', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(
@@ -76,7 +76,7 @@ describe('records', () => {
   });
 
   it('infers a Record<string, number> output as an object with additionalProperties', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(() => {
           const map: Record<string, number> = { a: 1, b: 2 };

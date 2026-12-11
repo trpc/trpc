@@ -249,21 +249,6 @@ export function locateCallSite(callee: string): CallSite {
   return { program, call: found };
 }
 
-export function getErrorShapeType(
-  checker: Checker,
-  routerType: Type,
-): Type | null {
-  let current = routerType;
-  for (const key of ['_def', '_config', '$types', 'errorShape']) {
-    const property = current.getProperty(key);
-    if (!property) {
-      return null;
-    }
-    current = checker.getTypeOfSymbol(property);
-  }
-  return (current.flags & TypeFlags.Any) === 0 ? current : null;
-}
-
 const IDENTIFIER = /[A-Za-z_$][\w$]*/g;
 
 function scopeDeclarations(node: Node): Map<string, string> {

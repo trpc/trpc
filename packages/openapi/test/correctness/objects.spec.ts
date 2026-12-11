@@ -4,7 +4,7 @@ import { baseProcedure, t } from '../harness/trpc';
 
 describe('objects', () => {
   it('documents a zod object as a closed object and types it without extra keys', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(z.object({ name: z.string() }))
@@ -44,7 +44,7 @@ describe('objects', () => {
   });
 
   it('leaves a passthrough zod object open and types it with an index signature', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(z.object({ known: z.string() }).passthrough())
@@ -85,7 +85,7 @@ describe('objects', () => {
   });
 
   it('documents a strict zod object as a closed object', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(z.object({ known: z.string() }).strict())
@@ -124,7 +124,7 @@ describe('objects', () => {
   });
 
   it('documents deeply nested zod objects inline', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(
@@ -227,7 +227,7 @@ describe('objects', () => {
   });
 
   it('infers deeply nested object outputs inline', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(() => ({
           level1: {
@@ -291,7 +291,7 @@ describe('objects', () => {
   });
 
   it('infers an object output with mixed property types', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(() => ({
           id: 1,
@@ -344,7 +344,7 @@ describe('objects', () => {
   });
 
   it('infers a spread-merged object output as one object', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(() => {
           const base = { id: 1 };
@@ -383,7 +383,7 @@ describe('objects', () => {
   });
 
   it('infers a mutation output with Date, literal, array and nullable record properties', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(z.object({ name: z.string() }))
@@ -451,7 +451,7 @@ describe('objects', () => {
   });
 
   it('documents a zod object with optional nested objects, enums, literal unions and arrays', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure
           .input(
@@ -607,7 +607,7 @@ describe('objects', () => {
   });
 
   it('keeps a literal computed property name', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query((): { ['x-trace-id']: string } => ({
           ['x-trace-id']: 'trace-123',

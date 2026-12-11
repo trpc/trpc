@@ -46,6 +46,29 @@ describe('json (no transformer)', () => {
     expect(echo.data?.result.data).toBe('test-echo');
   });
 
+  it('calls a query and a mutation in a nested router through the generated client', async () => {
+    const t = initTRPC.create();
+    const router = t.router({
+      user: t.router({
+        list: t.procedure.query(() => [{ id: 1, name: 'Alice' }]),
+        create: t.procedure
+          .input(z.object({ name: z.string(), age: z.number().optional() }))
+          .mutation(({ input }) => ({ id: 2, ...input })),
+      }),
+    });
+    await using client = await createHeyApiClient({ router });
+
+    const list = await client.sdk.user.list();
+    const create = await client.sdk.user.create({
+      body: { name: 'Bob', age: 30 },
+    });
+
+    expect(new URL(list.response.url).pathname).toEqual('/user.list');
+    expect(list.data?.result.data).toEqual([{ id: 1, name: 'Alice' }]);
+    expect(new URL(create.response.url).pathname).toEqual('/user.create');
+    expect(create.data?.result.data).toEqual({ id: 2, name: 'Bob', age: 30 });
+  });
+
   it('returns custom errorFormatter fields in the error response', async () => {
     const t = initTRPC.create({
       errorFormatter(opts) {

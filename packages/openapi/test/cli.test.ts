@@ -156,6 +156,8 @@ describe('CLI', () => {
     expect(result.exitCode).toBe(0);
     const doc = JSON.parse(fs.readFileSync(outputPath, 'utf8'));
     expect(doc.openapi).toBe('3.1.1');
+    expect(doc.paths).toHaveProperty('/ping');
+    expect(doc.paths).not.toHaveProperty('/greeting');
   });
 
   it('supports --option=value syntax', () => {
@@ -188,6 +190,8 @@ describe('CLI', () => {
     expect(result.exitCode).toBe(0);
     const doc = JSON.parse(fs.readFileSync(outputPath, 'utf8'));
     expect(doc.openapi).toBe('3.1.1');
+    expect(doc.paths).toHaveProperty('/ping');
+    expect(doc.paths).not.toHaveProperty('/greeting');
   });
 
   it('uses default output file name when -o is not specified', () => {

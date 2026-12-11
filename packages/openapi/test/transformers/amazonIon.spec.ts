@@ -48,7 +48,7 @@ describe('Amazon Ion transformer', () => {
   });
 
   it('documents a query with rich input and output', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: t.procedure
           .input(richSchema)
@@ -138,7 +138,7 @@ describe('Amazon Ion transformer', () => {
   });
 
   it('documents a mutation with rich input and output', async () => {
-    const doc = generateOpenApiDoc(
+    const doc = await generateOpenApiDoc(
       t.router({
         procedure: t.procedure
           .input(richSchema)
