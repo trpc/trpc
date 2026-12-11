@@ -333,7 +333,18 @@ function reachesUnknownLikeProperty(type: Type, checker: Checker): boolean {
       stack.push(unbranded);
       continue;
     }
-    if (current.isUnionType() || current.isIntersectionType()) {
+    if (current.isUnionType()) {
+      stack.push(...current.getTypes());
+      continue;
+    }
+    if (current.isIntersectionType()) {
+      const jsonType = getToJSONReturnType(current, checker);
+      if (jsonType && jsonType !== current) {
+        if (!getToJSONReturnType(jsonType, checker)) {
+          stack.push(jsonType);
+        }
+        continue;
+      }
       stack.push(...current.getTypes());
       continue;
     }
@@ -346,6 +357,13 @@ function reachesUnknownLikeProperty(type: Type, checker: Checker): boolean {
     }
     if (current.getSymbol()?.name === 'Promise') {
       stack.push(...checker.getTypeArguments(current as TypeReference));
+      continue;
+    }
+    const jsonType = getToJSONReturnType(current, checker);
+    if (jsonType && jsonType !== current) {
+      if (!getToJSONReturnType(jsonType, checker)) {
+        stack.push(jsonType);
+      }
       continue;
     }
     const stringIndexType = current.getStringIndexType();
