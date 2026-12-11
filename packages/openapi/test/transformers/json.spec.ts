@@ -639,4 +639,231 @@ describe('json (no transformer)', () => {
     });
     expect(boxedDate.data?.result.data).toEqual({});
   });
+
+  it('round-trips index signature values', async () => {
+    const t = initTRPC.create();
+    interface NumberOrPrefixed {
+      [id: number]: string;
+      [key: `user_${string}`]: number;
+    }
+    interface IndexSignatureNamed {
+      name: string;
+    }
+    const router = t.router({
+      byId: t.procedure.query((): Record<number, string> => ({ 1: 'one' })),
+      byPrefix: t.procedure.query((): Record<`user_${string}`, number> => ({
+        user_1: 1,
+      })),
+      withName: t.procedure.query(
+        (): { name: string; [id: number]: boolean } => ({ name: 'a', 1: true }),
+      ),
+      numberOrPrefixed: t.procedure.query((): NumberOrPrefixed => ({
+        1: 'one',
+        user_a: 1,
+      })),
+      byVersion: t.procedure.query((): Record<`v1.${number}`, string> => ({
+        'v1.2': 'b',
+      })),
+      byUpperKey: t.procedure.query((): Record<Uppercase<string>, number> => ({
+        A: 1,
+      })),
+      idsThenName: t.procedure.query(
+        (): Record<number, boolean> & { name: string } => ({
+          name: 'a',
+          1: true,
+        }),
+      ),
+      stringThenNumberIndex: t.procedure.query(
+        (): { [k: string]: string | boolean } & { [k: number]: boolean } => ({
+          a: 's',
+          1: true,
+        }),
+      ),
+      numberThenStringIndex: t.procedure.query(
+        (): { [k: number]: boolean } & { [k: string]: string | boolean } => ({
+          a: 's',
+          1: true,
+        }),
+      ),
+      unknownRecordThenNumber: t.procedure.query(
+        (): Record<string, unknown> & Record<number, string> => ({
+          a: 1,
+          1: 'x',
+        }),
+      ),
+      numberThenUnknownRecord: t.procedure.query(
+        (): Record<number, string> & Record<string, unknown> => ({
+          a: 1,
+          1: 'x',
+        }),
+      ),
+      upperKeyThenNumber: t.procedure.query(
+        (): Record<Uppercase<string>, number> & Record<number, string> => ({
+          A: 1,
+          1: 'x',
+        }),
+      ),
+      numberThenUpperKey: t.procedure.query(
+        (): Record<number, string> & Record<Uppercase<string>, number> => ({
+          A: 1,
+          1: 'x',
+        }),
+      ),
+      idsAndNamedRef: t.procedure.query(
+        (): Record<number, boolean> & IndexSignatureNamed => ({ name: 'a' }),
+      ),
+      namedRefAndIds: t.procedure.query(
+        (): IndexSignatureNamed & Record<number, boolean> => ({ name: 'a' }),
+      ),
+      upperKeyAndNamedRef: t.procedure.query(
+        (): Record<Uppercase<string>, number> & IndexSignatureNamed => ({
+          name: 'a',
+        }),
+      ),
+      namedRefAndUpperKey: t.procedure.query(
+        (): IndexSignatureNamed & Record<Uppercase<string>, number> => ({
+          name: 'a',
+        }),
+      ),
+      stringThenUpperKey: t.procedure.query(
+        (): Record<string, string | number> &
+          Record<Uppercase<string>, number> => ({ a: 's', A: 1 }),
+      ),
+      upperKeyThenString: t.procedure.query(
+        (): Record<Uppercase<string>, number> &
+          Record<string, string | number> => ({ a: 's', A: 1 }),
+      ),
+      upperThenLowerKey: t.procedure.query(
+        (): Record<Uppercase<string>, number> &
+          Record<Lowercase<string>, string> => ({ A: 1, a: 's' }),
+      ),
+      zeroPaddedName: t.procedure.query(
+        (): { '01': string; [id: number]: boolean } => ({
+          '01': 'label',
+          1: true,
+        }),
+      ),
+      exponentName: t.procedure.query(
+        (): { '1e+1': string; [id: number]: boolean } => ({
+          '1e+1': 'label',
+          1: true,
+        }),
+      ),
+      twoNumberRecords: t.procedure.query(
+        (): Record<number, { a: string }> & Record<number, { b: number }> => ({
+          1: { a: 'x', b: 1 },
+        }),
+      ),
+      byKey: t.procedure.query((): Record<string, string> => ({ a: 'b' })),
+      nestedRecordInput: t.procedure
+        .input(z.object({ scores: z.record(z.number(), z.string()) }))
+        .mutation(({ input }) => input.scores),
+      topLevelRecordInput: t.procedure
+        .input(z.record(z.number(), z.string()))
+        .mutation(({ input }) => input),
+    });
+    await using client = await createHeyApiClient({ router });
+
+    const byId = await client.sdk.byId();
+    const byPrefix = await client.sdk.byPrefix();
+    const withName = await client.sdk.withName();
+    const numberOrPrefixed = await client.sdk.numberOrPrefixed();
+    const byVersion = await client.sdk.byVersion();
+    const byUpperKey = await client.sdk.byUpperKey();
+    const idsThenName = await client.sdk.idsThenName();
+    const byKey = await client.sdk.byKey();
+    const zeroPaddedName = await client.sdk.zeroPaddedName();
+    const exponentName = await client.sdk.exponentName();
+    const twoNumberRecords = await client.sdk.twoNumberRecords();
+    const nestedRecordInput = await client.sdk.nestedRecordInput({
+      body: { scores: { 1: 'a' } },
+    });
+    const topLevelRecordInput = await client.sdk.topLevelRecordInput({
+      body: { 2: 'b' },
+    });
+
+    expect(byId.data?.result.data).toEqual({ 1: 'one' });
+    expect(byPrefix.data?.result.data).toEqual({ user_1: 1 });
+    expect(withName.data?.result.data).toEqual({ name: 'a', 1: true });
+    expect(numberOrPrefixed.data?.result.data).toEqual({
+      1: 'one',
+      user_a: 1,
+    });
+    expect(byVersion.data?.result.data).toEqual({ 'v1.2': 'b' });
+    expect(byUpperKey.data?.result.data).toEqual({ A: 1 });
+    expect(idsThenName.data?.result.data).toEqual({ name: 'a', 1: true });
+    expect(byKey.data?.result.data).toEqual({ a: 'b' });
+    expect(zeroPaddedName.data?.result.data).toEqual({
+      '01': 'label',
+      1: true,
+    });
+    expect(exponentName.data?.result.data).toEqual({
+      '1e+1': 'label',
+      1: true,
+    });
+    expect(twoNumberRecords.data?.result.data).toEqual({
+      1: { a: 'x', b: 1 },
+    });
+    for (const procedure of [
+      'idsAndNamedRef',
+      'namedRefAndIds',
+      'upperKeyAndNamedRef',
+      'namedRefAndUpperKey',
+    ] as const) {
+      const result = await client.sdk[procedure]();
+      expect(result.data?.result.data).toEqual({ name: 'a' });
+    }
+    for (const procedure of [
+      'stringThenNumberIndex',
+      'numberThenStringIndex',
+    ] as const) {
+      const result = await client.sdk[procedure]();
+      expect(result.data?.result.data).toEqual({ a: 's', 1: true });
+    }
+    for (const procedure of [
+      'stringThenUpperKey',
+      'upperKeyThenString',
+      'upperThenLowerKey',
+    ] as const) {
+      const result = await client.sdk[procedure]();
+      expect(result.data?.result.data).toEqual({ a: 's', A: 1 });
+    }
+    for (const procedure of [
+      'unknownRecordThenNumber',
+      'numberThenUnknownRecord',
+    ] as const) {
+      const result = await client.sdk[procedure]();
+      expect(result.data?.result.data).toEqual({ a: 1, 1: 'x' });
+    }
+    for (const procedure of [
+      'upperKeyThenNumber',
+      'numberThenUpperKey',
+    ] as const) {
+      const result = await client.sdk[procedure]();
+      expect(result.data?.result.data).toEqual({ A: 1, 1: 'x' });
+    }
+    expect(nestedRecordInput.data?.result.data).toEqual({ 1: 'a' });
+    expect(topLevelRecordInput.data?.result.data).toEqual({ 2: 'b' });
+  });
+
+  it('round-trips recursive index signature values', async () => {
+    const t = initTRPC.create();
+    interface NumericTree {
+      [id: number]: NumericTree;
+    }
+    interface StringTree {
+      [key: string]: StringTree;
+    }
+    const router = t.router({
+      numericTree: t.procedure.query((): NumericTree => ({ 1: {} })),
+      stringTree: t.procedure.query((): StringTree => ({ a: {} })),
+    });
+    await using client = await createHeyApiClient({ router });
+
+    const numericTree = await client.sdk.numericTree();
+    const stringTree = await client.sdk.stringTree();
+
+    expect(numericTree.data?.result.data).toEqual({ 1: {} });
+    expect(stringTree.data?.result.data).toEqual({ a: {} });
+  });
 });
