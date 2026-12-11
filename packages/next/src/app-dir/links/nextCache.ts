@@ -84,8 +84,9 @@ export function experimental_nextCacheLink<TRouter extends AnyRouter>(
                 batchIndex: 0,
               });
 
-              // We need to serialize cause the cache only accepts JSON
-              return transformer.input.serialize(procedureResult);
+              // We need to serialize cause the cache only accepts JSON. Use
+              // the output transformer, which reads it back below
+              return transformer.output.serialize(procedureResult);
             };
 
             if (type === 'query') {
