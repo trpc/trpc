@@ -1,8 +1,9 @@
 import { createQueryClient } from './__queryClient';
 import type { Post } from './__testHelpers';
 import { createAppRouter } from './__testHelpers';
-import { skipToken } from '@tanstack/react-query';
+import { QueryObserver, skipToken } from '@tanstack/react-query';
 import { createTRPCQueryUtils } from '@trpc/react-query';
+import { makeResource } from '@trpc/server/unstable-core-do-not-import';
 
 describe('createTRPCQueryUtils()', () => {
   test('ensureData()', async () => {
@@ -183,6 +184,26 @@ describe('createTRPCQueryUtils()', () => {
     const data = clientUtils.postById.getData('1');
 
     expect(data?.title).toBe('first post, reset');
+  });
+
+  test('resetQueries() passes its options to TanStack Query', async () => {
+    await using factory = createAppRouter();
+    const { client } = factory;
+    const queryClient = createQueryClient();
+    const clientUtils = createTRPCQueryUtils({ queryClient, client });
+
+    await clientUtils.postById.fetch('1');
+    // an active query, so `reset` refetches it, and the refetch fails
+    const observer = new QueryObserver(queryClient, {
+      queryKey: clientUtils.postById.queryOptions('1').queryKey,
+      queryFn: () => Promise.reject(new Error('refetch failed')),
+      retry: false,
+    });
+    using _subscription = makeResource({}, observer.subscribe(vi.fn()));
+
+    await expect(
+      clientUtils.postById.reset('1', { throwOnError: true }),
+    ).rejects.toThrow('refetch failed');
   });
 
   test('refetchQueries()', async () => {

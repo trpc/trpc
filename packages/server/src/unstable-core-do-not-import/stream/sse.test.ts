@@ -7,6 +7,7 @@ import { run, sleep } from '../utils';
 import { sseHeaders, sseStreamConsumer, sseStreamProducer } from './sse';
 import type { EventSourceLike } from './sse.types';
 import { isTrackedEnvelope, sse, tracked } from './tracked';
+import { createDeferred } from './utils/createDeferred';
 import { makeResource } from './utils/disposable';
 
 (global as any).EventSource = NativeEventSource || EventSourcePolyfill;
@@ -359,6 +360,52 @@ test('SSE on serverless - emit and disconnect early', async () => {
       },
     ]
   `);
+});
+
+test('a cancelled SSE reconnect does not open a late EventSource', async () => {
+  await using server = fetchServerResource(() => {
+    return new Response(
+      'event: connected\ndata: {"reconnectAfterInactivityMs":20}\n\n',
+      {
+        headers: sseHeaders,
+      },
+    );
+  });
+  const reconnect = createDeferred<string>();
+  const url = vi.fn(() => reconnect.promise).mockResolvedValueOnce(server.url);
+  const sources: EventSourcePolyfill[] = [];
+  using _close = makeResource(sources, () => {
+    for (const source of sources) {
+      source.close();
+    }
+  });
+  class Source extends EventSourcePolyfill {
+    constructor(url: string) {
+      super(url);
+      sources.push(this);
+    }
+  }
+
+  const stream = sseStreamConsumer<{
+    data: unknown;
+    error: unknown;
+    EventSource: typeof Source;
+  }>({
+    url,
+    init: () => undefined,
+    signal: new AbortController().signal,
+    EventSource: Source,
+  });
+  for await (const event of stream) {
+    if (event.type === 'timeout') {
+      break;
+    }
+  }
+  expect(url).toHaveBeenCalledTimes(2);
+  reconnect.resolve(server.url);
+  // Let the pending start() resume after the reader was cancelled.
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  expect(sources).toHaveLength(1);
 });
 
 test('SSE consumer releases the abort listener when its stream reconnects', async () => {

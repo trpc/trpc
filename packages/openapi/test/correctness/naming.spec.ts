@@ -1,0 +1,639 @@
+import { z } from 'zod';
+import type { Document, SchemaObject } from '../../src/types';
+import { generateOpenApiDoc } from '../harness/generateOpenApiDoc';
+import { baseProcedure, t } from '../harness/trpc';
+
+function namedSchemas(doc: Document) {
+  return Object.fromEntries(
+    Object.entries(doc.components?.schemas ?? {}).filter(
+      ([name]) => !name.startsWith('DefaultError'),
+    ),
+  );
+}
+
+interface UserProfile {
+  id: number;
+  name: string;
+  email: string;
+}
+
+interface Address {
+  street: string;
+  city: string;
+  zipCode: string;
+}
+
+interface OrderItem {
+  productId: number;
+  quantity: number;
+  price: number;
+}
+
+const userProfileSchema: SchemaObject = {
+  type: 'object',
+  properties: {
+    id: { type: 'number' },
+    name: { type: 'string' },
+    email: { type: 'string' },
+  },
+  required: ['id', 'name', 'email'],
+  additionalProperties: false,
+};
+
+const addressSchema: SchemaObject = {
+  type: 'object',
+  properties: {
+    street: { type: 'string' },
+    city: { type: 'string' },
+    zipCode: { type: 'string' },
+  },
+  required: ['street', 'city', 'zipCode'],
+  additionalProperties: false,
+};
+
+describe('naming', () => {
+  it('extracts a named type used as a property into a component and types it closed', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure.query((): { profile: UserProfile } => ({
+          profile: { id: 1, name: 'Alice', email: 'a@b.com' },
+        })),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": {
+          "output": {
+            "type": "object",
+            "properties": { "profile": { "$ref": "#/components/schemas/UserProfile" } },
+            "required": ["profile"],
+            "additionalProperties": false,
+          },
+        },
+        "#/components/schemas": {
+          "UserProfile": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "number" },
+              "name": { "type": "string" },
+              "email": { "type": "string" },
+            },
+            "required": ["id", "name", "email"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: void;
+        output: { profile: UserProfile };
+      };
+    }>();
+  });
+
+  it('extracts a named type used as array items into a component', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure.query((): { items: OrderItem[] } => ({
+          items: [{ productId: 1, quantity: 2, price: 9.99 }],
+        })),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": {
+          "output": {
+            "type": "object",
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/OrderItem" },
+              },
+            },
+            "required": ["items"],
+            "additionalProperties": false,
+          },
+        },
+        "#/components/schemas": {
+          "OrderItem": {
+            "type": "object",
+            "properties": {
+              "productId": { "type": "number" },
+              "quantity": { "type": "number" },
+              "price": { "type": "number" },
+            },
+            "required": ["productId", "quantity", "price"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: void;
+        output: { items: OrderItem[] };
+      };
+    }>();
+  });
+
+  it('extracts a named Address type into a component', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure.query((): { address: Address } => ({
+          address: { street: '123 Main', city: 'NYC', zipCode: '10001' },
+        })),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": {
+          "output": {
+            "type": "object",
+            "properties": { "address": { "$ref": "#/components/schemas/Address" } },
+            "required": ["address"],
+            "additionalProperties": false,
+          },
+        },
+        "#/components/schemas": {
+          "Address": {
+            "type": "object",
+            "properties": {
+              "street": { "type": "string" },
+              "city": { "type": "string" },
+              "zipCode": { "type": "string" },
+            },
+            "required": ["street", "city", "zipCode"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: void;
+        output: { address: Address };
+      };
+    }>();
+  });
+
+  it('extracts two named types used by one output into two components', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure.query(
+          (): { profile: UserProfile; address: Address } => ({
+            profile: { id: 1, name: 'Alice', email: 'a@b.com' },
+            address: { street: '123 Main', city: 'NYC', zipCode: '10001' },
+          }),
+        ),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": {
+          "output": {
+            "type": "object",
+            "properties": {
+              "profile": { "$ref": "#/components/schemas/UserProfile" },
+              "address": { "$ref": "#/components/schemas/Address" },
+            },
+            "required": ["profile", "address"],
+            "additionalProperties": false,
+          },
+        },
+        "#/components/schemas": {
+          "UserProfile": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "number" },
+              "name": { "type": "string" },
+              "email": { "type": "string" },
+            },
+            "required": ["id", "name", "email"],
+            "additionalProperties": false,
+          },
+          "Address": {
+            "type": "object",
+            "properties": {
+              "street": { "type": "string" },
+              "city": { "type": "string" },
+              "zipCode": { "type": "string" },
+            },
+            "required": ["street", "city", "zipCode"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: void;
+        output: { profile: UserProfile; address: Address };
+      };
+    }>();
+  });
+
+  it('extracts a named type nested three levels deep into a component', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure.query(
+          (): { data: { nested: { profile: UserProfile } } } => ({
+            data: {
+              nested: { profile: { id: 1, name: 'Alice', email: 'a@b.com' } },
+            },
+          }),
+        ),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": {
+          "output": {
+            "type": "object",
+            "properties": {
+              "data": {
+                "type": "object",
+                "properties": {
+                  "nested": {
+                    "type": "object",
+                    "properties": {
+                      "profile": { "$ref": "#/components/schemas/UserProfile" },
+                    },
+                    "required": ["profile"],
+                    "additionalProperties": false,
+                  },
+                },
+                "required": ["nested"],
+                "additionalProperties": false,
+              },
+            },
+            "required": ["data"],
+            "additionalProperties": false,
+          },
+        },
+        "#/components/schemas": {
+          "UserProfile": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "number" },
+              "name": { "type": "string" },
+              "email": { "type": "string" },
+            },
+            "required": ["id", "name", "email"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: void;
+        output: { data: { nested: { profile: UserProfile } } };
+      };
+    }>();
+  });
+
+  it('reuses one component for a named type returned by several procedures', async () => {
+    const router = t.router({
+      withProfile: baseProcedure.query((): { profile: UserProfile } => ({
+        profile: { id: 1, name: 'Alice', email: 'a@b.com' },
+      })),
+      profileAndAddress: baseProcedure.query(
+        (): { profile: UserProfile; address: Address } => ({
+          profile: { id: 1, name: 'Alice', email: 'a@b.com' },
+          address: { street: '123 Main', city: 'NYC', zipCode: '10001' },
+        }),
+      ),
+      deepNested: baseProcedure.query(
+        (): { data: { nested: { profile: UserProfile } } } => ({
+          data: {
+            nested: { profile: { id: 1, name: 'Alice', email: 'a@b.com' } },
+          },
+        }),
+      ),
+    });
+
+    const doc = await generateOpenApiDoc(router);
+    await expect(doc).toBeValidOpenApiDoc();
+    await expect(doc).toGenerateHeyApiTypes<{
+      withProfile: { input: void; output: { profile: UserProfile } };
+      profileAndAddress: {
+        input: void;
+        output: { profile: UserProfile; address: Address };
+      };
+      deepNested: {
+        input: void;
+        output: { data: { nested: { profile: UserProfile } } };
+      };
+    }>();
+    await expect(doc).toGenerateHeyApiNamedTypes<{
+      UserProfile: UserProfile;
+      Address: Address;
+    }>();
+
+    expect(Object.keys(namedSchemas(doc)).sort()).toEqual([
+      'Address',
+      'UserProfile',
+    ]);
+    expect(namedSchemas(doc)['UserProfile']).toEqual(userProfileSchema);
+  });
+
+  it('gives a type shared by an output and a later input a component per direction', async () => {
+    type OutputFirst = { items: Array<string | undefined> };
+    const router = t.router({
+      outputFirstOutput: baseProcedure.query((): OutputFirst => ({
+        items: ['a', undefined],
+      })),
+      outputFirstInput: baseProcedure
+        .input(z.custom<OutputFirst>())
+        .mutation(({ input }) => input.items.length),
+    });
+
+    const doc = await generateOpenApiDoc(router);
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /outputFirstOutput": { "output": { "$ref": "#/components/schemas/OutputFirst" } },
+        "POST /outputFirstInput": {
+          "input": { "$ref": "#/components/schemas/OutputFirst2" },
+          "output": { "type": "number" },
+        },
+        "#/components/schemas": {
+          "OutputFirst": {
+            "type": "object",
+            "properties": {
+              "items": { "type": "array", "items": { "type": ["string", "null"] } },
+            },
+            "required": ["items"],
+            "additionalProperties": false,
+          },
+          "OutputFirst2": {
+            "type": "object",
+            "properties": { "items": { "type": "array", "items": { "type": "string" } } },
+            "required": ["items"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      outputFirstOutput: {
+        input: void;
+        output: { items: Array<string | null> };
+      };
+      outputFirstInput: {
+        input: { items: Array<string> };
+        output: number;
+      };
+    }>();
+    await expect(doc).toGenerateHeyApiNamedTypes<{
+      OutputFirst: { items: Array<string | null> };
+      OutputFirst2: { items: Array<string> };
+    }>();
+
+    expect(namedSchemas(doc)).toEqual({
+      OutputFirst: {
+        type: 'object',
+        properties: {
+          items: { type: 'array', items: { type: ['string', 'null'] } },
+        },
+        required: ['items'],
+        additionalProperties: false,
+      },
+      OutputFirst2: {
+        type: 'object',
+        properties: { items: { type: 'array', items: { type: 'string' } } },
+        required: ['items'],
+        additionalProperties: false,
+      },
+    });
+  });
+
+  it('gives a type shared by an input and a later output a component per direction', async () => {
+    type InputFirst = { items: Array<string | undefined> };
+    const router = t.router({
+      inputFirstInput: baseProcedure
+        .input(z.custom<InputFirst>())
+        .mutation(({ input }) => input.items.length),
+      inputFirstOutput: baseProcedure.query((): InputFirst => ({
+        items: ['a', undefined],
+      })),
+    });
+
+    const doc = await generateOpenApiDoc(router);
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "POST /inputFirstInput": {
+          "input": { "$ref": "#/components/schemas/InputFirst" },
+          "output": { "type": "number" },
+        },
+        "GET /inputFirstOutput": { "output": { "$ref": "#/components/schemas/InputFirst2" } },
+        "#/components/schemas": {
+          "InputFirst": {
+            "type": "object",
+            "properties": { "items": { "type": "array", "items": { "type": "string" } } },
+            "required": ["items"],
+            "additionalProperties": false,
+          },
+          "InputFirst2": {
+            "type": "object",
+            "properties": {
+              "items": { "type": "array", "items": { "type": ["string", "null"] } },
+            },
+            "required": ["items"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      inputFirstInput: { input: { items: Array<string> }; output: number };
+      inputFirstOutput: {
+        input: void;
+        output: { items: Array<string | null> };
+      };
+    }>();
+    await expect(doc).toGenerateHeyApiNamedTypes<{
+      InputFirst: { items: Array<string> };
+      InputFirst2: { items: Array<string | null> };
+    }>();
+
+    expect(namedSchemas(doc)).toEqual({
+      InputFirst: {
+        type: 'object',
+        properties: { items: { type: 'array', items: { type: 'string' } } },
+        required: ['items'],
+        additionalProperties: false,
+      },
+      InputFirst2: {
+        type: 'object',
+        properties: {
+          items: { type: 'array', items: { type: ['string', 'null'] } },
+        },
+        required: ['items'],
+        additionalProperties: false,
+      },
+    });
+  });
+
+  it('keeps one component when the only undefined element is inside a brand', async () => {
+    type BrandedId = string & { __brand: Array<string | undefined> };
+    type BrandedShared = { id: BrandedId };
+    const router = t.router({
+      brandedOutput: baseProcedure.query((): BrandedShared => ({
+        id: 'a' as BrandedId,
+      })),
+      brandedInput: baseProcedure
+        .input(z.custom<BrandedShared>())
+        .mutation(() => 1),
+    });
+
+    const doc = await generateOpenApiDoc(router);
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /brandedOutput": { "output": { "$ref": "#/components/schemas/BrandedShared" } },
+        "POST /brandedInput": {
+          "input": { "$ref": "#/components/schemas/BrandedShared" },
+          "output": { "type": "number" },
+        },
+        "#/components/schemas": {
+          "BrandedShared": {
+            "type": "object",
+            "properties": { "id": { "type": "string" } },
+            "required": ["id"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      brandedOutput: { input: void; output: { id: string } };
+      brandedInput: { input: { id: string }; output: number };
+    }>();
+    await expect(doc).toGenerateHeyApiNamedTypes<{
+      BrandedShared: { id: string };
+    }>();
+
+    expect(namedSchemas(doc)).toEqual({
+      BrandedShared: {
+        type: 'object',
+        properties: { id: { type: 'string' } },
+        required: ['id'],
+        additionalProperties: false,
+      },
+    });
+  });
+
+  it('keeps one component for a type used as input and output without undefined elements', async () => {
+    type Plain = { id: string };
+    const plain: SchemaObject = {
+      type: 'object',
+      properties: { id: { type: 'string' } },
+      required: ['id'],
+      additionalProperties: false,
+    };
+
+    const doc = await generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure
+          .input(z.custom<Plain>())
+          .mutation(({ input }): Plain => input),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "POST /procedure": {
+          "input": { "$ref": "#/components/schemas/Plain" },
+          "output": { "$ref": "#/components/schemas/Plain" },
+        },
+        "#/components/schemas": {
+          "Plain": {
+            "type": "object",
+            "properties": { "id": { "type": "string" } },
+            "required": ["id"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: Plain;
+        output: Plain;
+      };
+    }>();
+  });
+
+  it('names input components after every segment of a nested procedure path', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        optionalInput: t.router({
+          any: baseProcedure
+            .input(z.any())
+            .mutation(({ input }) => String(input)),
+          unknown: baseProcedure
+            .input(z.unknown())
+            .mutation(({ input }) => String(input)),
+        }),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "POST /optionalInput.any": {
+          "input?": { "$ref": "#/components/schemas/OptionalInputAnyInput" },
+          "output": { "type": "string" },
+        },
+        "POST /optionalInput.unknown": {
+          "input?": { "$ref": "#/components/schemas/OptionalInputUnknownInput" },
+          "output": { "type": "string" },
+        },
+        "#/components/schemas": { "OptionalInputAnyInput": {}, "OptionalInputUnknownInput": {} },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      'optionalInput.any': { input: unknown; output: string };
+      'optionalInput.unknown': { input: unknown; output: string };
+    }>();
+  });
+
+  it('names error components after every segment of a nested procedure path', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        optionalInput: t.router({
+          tagged: baseProcedure
+            .errors((opts) => ({
+              ...opts.shape,
+              data: { ...opts.shape.data, kind: 'TAGGED' as const },
+            }))
+            .query(() => 1),
+        }),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    await expect(doc).toGenerateHeyApiTypes<{
+      'optionalInput.tagged': { input: void; output: number };
+    }>();
+
+    expect(
+      doc.paths?.['/optionalInput.tagged']?.get?.responses?.['default'],
+    ).toEqual({ $ref: '#/components/responses/OptionalInputTaggedError' });
+    expect(Object.keys(doc.components?.responses ?? {})).toEqual([
+      'Error',
+      'OptionalInputTaggedError',
+    ]);
+    expect(Object.keys(doc.components?.schemas ?? {})).toEqual([
+      'DefaultErrorShape',
+      'DefaultErrorData',
+      'OptionalInputTaggedErrorShape',
+    ]);
+  });
+});
