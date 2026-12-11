@@ -1,6 +1,6 @@
 import { initTRPC } from '@trpc/server';
 import { z } from 'zod';
-import type { SchemaObject } from '../../src/types';
+import type { Document, SchemaObject } from '../../src/types';
 import { generateOpenApiDoc } from '../harness/generateOpenApiDoc';
 import { t } from '../harness/trpc';
 
@@ -271,6 +271,17 @@ const keywordNamedErrorShapeSchema = errorShapeSchema({
 });
 
 const sharedErrorRef = { $ref: '#/components/responses/Error' };
+
+function operationDescriptions(
+  doc: Document,
+): Record<string, string | undefined> {
+  return Object.fromEntries(
+    Object.entries(doc.paths ?? {}).map(([route, item]) => [
+      route,
+      (item?.get ?? item?.post)?.description,
+    ]),
+  );
+}
 
 const withRequestId = initTRPC.create({
   errorFormatter(opts) {
@@ -715,12 +726,15 @@ describe('procedure .errors() handlers', () => {
       return undefined;
     });
     const router = withRequestId.router({
+      /** Uses the router-wide error shape only */
       plain: withRequestId.procedure
         .input(z.object({ name: z.string() }))
         .query(({ input }) => `Hello ${input.name}`),
+      /** Can additionally fail with a rate-limit error */
       limited: rateLimited
         .input(z.object({ message: z.string() }))
         .mutation(() => ({ ok: true })),
+      /** Two chained `.errors()` handlers, each with their own shape */
       chained: rateLimited
         .errors((opts) => {
           if (opts.error.cause instanceof ConflictError) {
@@ -737,6 +751,7 @@ describe('procedure .errors() handlers', () => {
         })
         .input(z.object({ message: z.string() }))
         .mutation(() => ({ ok: true })),
+      /** Chained handlers that declare the *same* shape */
       chainedDuplicate: rateLimited
         .errors((opts) => {
           if (opts.error.cause instanceof RateLimitError) {
@@ -753,10 +768,12 @@ describe('procedure .errors() handlers', () => {
         })
         .input(z.object({ message: z.string() }))
         .mutation(() => ({ ok: true })),
+      /** A handler that never claims an error - stays on the router-wide shape */
       neverClaims: withRequestId.procedure
         .errors(() => undefined)
         .input(z.object({ message: z.string() }))
         .mutation(() => ({ ok: true })),
+      /** A single handler that can return either of two shapes */
       multiShape: withRequestId.procedure
         .errors((opts) => {
           if (opts.error.cause instanceof RateLimitError) {
@@ -786,6 +803,15 @@ describe('procedure .errors() handlers', () => {
     });
 
     const doc = await generateOpenApiDoc(router);
+    expect(operationDescriptions(doc)).toEqual({
+      '/plain': 'Uses the router-wide error shape only',
+      '/limited': 'Can additionally fail with a rate-limit error',
+      '/chained': 'Two chained `.errors()` handlers, each with their own shape',
+      '/chainedDuplicate': 'Chained handlers that declare the *same* shape',
+      '/neverClaims':
+        'A handler that never claims an error - stays on the router-wide shape',
+      '/multiShape': 'A single handler that can return either of two shapes',
+    });
     await expect(doc).toBeValidOpenApiDoc();
     await expect(doc).toGenerateHeyApiTypes<{
       plain: { input: { name: string }; output: string };
@@ -1084,12 +1110,14 @@ describe('procedure .errors() handlers with the default error formatter', () => 
       }
       return undefined;
     });
+    /** Rewrites the message but keeps the router-wide shape's keys */
     const sanitized = t.procedure.errors((opts) => {
       if (opts.error.code === 'INTERNAL_SERVER_ERROR') {
         return { ...opts.shape, message: 'Internal error' };
       }
       return undefined;
     });
+    /** Adds an optional field, which the router-wide shape doesn't have */
     const optionalExtra = t.procedure.errors((opts) => {
       const { cause } = opts.error;
       return {
@@ -1102,6 +1130,7 @@ describe('procedure .errors() handlers with the default error formatter', () => 
         },
       };
     });
+    /** Adds optional fields whose names are also JSON Schema keywords */
     const keywordNamedExtra = t.procedure.errors((opts) => {
       const { cause } = opts.error;
       return {
@@ -1115,24 +1144,38 @@ describe('procedure .errors() handlers with the default error formatter', () => 
       };
     });
     const router = t.router({
+      /** Uses the router-wide error shape only */
       plain: t.procedure
         .input(z.object({ name: z.string() }))
         .query(({ input }) => `Hello ${input.name}`),
+      /** Can additionally fail with a rate-limit error */
       limited: rateLimited
         .input(z.object({ message: z.string() }))
         .mutation(() => ({ ok: true })),
+      /** Its handler's shape is the router-wide one with a different message */
       sanitized: sanitized
         .input(z.object({ id: z.string() }))
         .mutation(() => ({ ok: true })),
+      /** Its handler's shape adds an optional `retryAfterMs` */
       optionalExtra: optionalExtra
         .input(z.object({ id: z.string() }))
         .mutation(() => ({ ok: true })),
+      /** Its handler's shape adds optional `description` and `$ref` fields */
       keywordNamedExtra: keywordNamedExtra
         .input(z.object({ id: z.string() }))
         .mutation(() => ({ ok: true })),
     });
 
     const doc = await generateOpenApiDoc(router);
+    expect(operationDescriptions(doc)).toEqual({
+      '/plain': 'Uses the router-wide error shape only',
+      '/limited': 'Can additionally fail with a rate-limit error',
+      '/sanitized':
+        "Its handler's shape is the router-wide one with a different message",
+      '/optionalExtra': "Its handler's shape adds an optional `retryAfterMs`",
+      '/keywordNamedExtra':
+        "Its handler's shape adds optional `description` and `$ref` fields",
+    });
     await expect(doc).toBeValidOpenApiDoc();
     await expect(doc).toGenerateHeyApiTypes<{
       plain: { input: { name: string }; output: string };

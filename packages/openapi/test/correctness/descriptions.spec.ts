@@ -986,6 +986,37 @@ describe('descriptions', () => {
       }>();
     });
 
+    it('describes a procedure stored in a variable from the JSDoc on its router key', async () => {
+      const undocumented = baseProcedure.query(() => 1);
+      /** Variable JSDoc that the router key replaces */
+      const documented = baseProcedure.query(() => 2);
+      const doc = await generateOpenApiDoc(
+        t.router({
+          /** Key JSDoc for a variable without JSDoc */
+          undocumented: undocumented,
+          /** Key JSDoc for a variable with its own JSDoc */
+          documented: documented,
+        }),
+      );
+      await expect(doc).toBeValidOpenApiDoc();
+      expect(doc).toMatchInlineSnapshot(`
+        {
+          "GET /undocumented": {
+            "description": "Key JSDoc for a variable without JSDoc",
+            "output": { "type": "number" },
+          },
+          "GET /documented": {
+            "description": "Key JSDoc for a variable with its own JSDoc",
+            "output": { "type": "number" },
+          },
+        }
+      `);
+      await expect(doc).toGenerateHeyApiTypes<{
+        undocumented: { input: void; output: number };
+        documented: { input: void; output: number };
+      }>();
+    });
+
     it('keeps JSDoc on the router and on plain-object subrouter keys out of the document', async () => {
       /**
        * Main router description
