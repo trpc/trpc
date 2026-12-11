@@ -356,6 +356,31 @@ describe('naming', () => {
 
     const doc = await generateOpenApiDoc(router);
     await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /outputFirstOutput": { "output": { "$ref": "#/components/schemas/OutputFirst" } },
+        "POST /outputFirstInput": {
+          "input": { "$ref": "#/components/schemas/OutputFirst2" },
+          "output": { "type": "number" },
+        },
+        "#/components/schemas": {
+          "OutputFirst": {
+            "type": "object",
+            "properties": {
+              "items": { "type": "array", "items": { "type": ["string", "null"] } },
+            },
+            "required": ["items"],
+            "additionalProperties": false,
+          },
+          "OutputFirst2": {
+            "type": "object",
+            "properties": { "items": { "type": "array", "items": { "type": "string" } } },
+            "required": ["items"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
     await expect(doc).toGenerateHeyApiTypes<{
       outputFirstOutput: {
         input: void;
@@ -402,6 +427,31 @@ describe('naming', () => {
 
     const doc = await generateOpenApiDoc(router);
     await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "POST /inputFirstInput": {
+          "input": { "$ref": "#/components/schemas/InputFirst" },
+          "output": { "type": "number" },
+        },
+        "GET /inputFirstOutput": { "output": { "$ref": "#/components/schemas/InputFirst2" } },
+        "#/components/schemas": {
+          "InputFirst": {
+            "type": "object",
+            "properties": { "items": { "type": "array", "items": { "type": "string" } } },
+            "required": ["items"],
+            "additionalProperties": false,
+          },
+          "InputFirst2": {
+            "type": "object",
+            "properties": {
+              "items": { "type": "array", "items": { "type": ["string", "null"] } },
+            },
+            "required": ["items"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
     await expect(doc).toGenerateHeyApiTypes<{
       inputFirstInput: { input: { items: Array<string> }; output: number };
       inputFirstOutput: {
@@ -446,6 +496,23 @@ describe('naming', () => {
 
     const doc = await generateOpenApiDoc(router);
     await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /brandedOutput": { "output": { "$ref": "#/components/schemas/BrandedShared" } },
+        "POST /brandedInput": {
+          "input": { "$ref": "#/components/schemas/BrandedShared" },
+          "output": { "type": "number" },
+        },
+        "#/components/schemas": {
+          "BrandedShared": {
+            "type": "object",
+            "properties": { "id": { "type": "string" } },
+            "required": ["id"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
     await expect(doc).toGenerateHeyApiTypes<{
       brandedOutput: { input: void; output: { id: string } };
       brandedInput: { input: { id: string }; output: number };
