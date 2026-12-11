@@ -90,20 +90,7 @@ type RequestInfoMirror = {
   calls: Array<{ path: string; batchIndex: number }>;
   connectionParams: { [key: string]: string } | null;
   signal: { aborted: boolean; reason: unknown };
-  url: {
-    hash: string;
-    host: string;
-    hostname: string;
-    href: string;
-    origin: string;
-    password: string;
-    pathname: string;
-    port: string;
-    protocol: string;
-    search: string;
-    searchParams: { size: number };
-    username: string;
-  } | null;
+  url: string | null;
 };
 
 type AliasMirror = {
@@ -1295,7 +1282,7 @@ describe('descriptions', () => {
                 },
                 "signal": { "$ref": "#/components/schemas/AbortSignal" },
                 "url": {
-                  "oneOf": [{ "$ref": "#/components/schemas/URL" }, { "type": "null" }],
+                  "type": ["string", "null"],
                   "description": "The request's URL, if known.",
                 },
               },
@@ -1326,44 +1313,6 @@ describe('descriptions', () => {
               "type": "object",
               "properties": { "aborted": { "type": "boolean" }, "reason": {} },
               "required": ["aborted", "reason"],
-              "additionalProperties": false,
-            },
-            "URL": {
-              "type": "object",
-              "properties": {
-                "hash": { "type": "string" },
-                "host": { "type": "string" },
-                "hostname": { "type": "string" },
-                "href": { "type": "string" },
-                "origin": { "type": "string" },
-                "password": { "type": "string" },
-                "pathname": { "type": "string" },
-                "port": { "type": "string" },
-                "protocol": { "type": "string" },
-                "search": { "type": "string" },
-                "searchParams": { "$ref": "#/components/schemas/URLSearchParams" },
-                "username": { "type": "string" },
-              },
-              "required": [
-                "hash",
-                "host",
-                "hostname",
-                "href",
-                "origin",
-                "password",
-                "pathname",
-                "port",
-                "protocol",
-                "search",
-                "searchParams",
-                "username",
-              ],
-              "additionalProperties": false,
-            },
-            "URLSearchParams": {
-              "type": "object",
-              "properties": { "size": { "type": "number" } },
-              "required": ["size"],
               "additionalProperties": false,
             },
           },
