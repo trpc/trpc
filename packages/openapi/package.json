@@ -20,7 +20,6 @@
     "prepack": "node ../../www/build/skills.ts --package .",
     "dev": "tsdown --watch",
     "lint": "oxlint src",
-    "codegen": "tsx test/scripts/codegen.run.ts",
     "typecheck": "tsc --noEmit --preserveWatchOutput --pretty"
   },
   "exports": {
