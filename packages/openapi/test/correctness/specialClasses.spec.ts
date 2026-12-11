@@ -479,4 +479,123 @@ describe('special classes', () => {
       };
     }>();
   });
+
+  it('keeps a callable intersection and its union branch serialised', async () => {
+    type Decorated = (() => void) & { value: unknown };
+    type DecoratedUnion = Decorated | { kind: 'other' };
+    const doc = await generateOpenApiDoc(
+      t.router({
+        decoratedOutput: baseProcedure.query((): Decorated =>
+          Object.assign(() => undefined, {
+            value: undefined,
+            toJSON: () => ({ value: 'x' }),
+          }),
+        ),
+        decoratedInput: baseProcedure
+          .input(z.custom<Decorated>())
+          .mutation(({ input }) => typeof input.value),
+        decoratedUnionOutput: baseProcedure.query((): DecoratedUnion =>
+          Object.assign(() => undefined, {
+            value: undefined,
+            toJSON: () => ({ value: 'x' }),
+          }),
+        ),
+        decoratedUnionInput: baseProcedure
+          .input(z.custom<DecoratedUnion>())
+          .mutation(({ input }) => 'value' in input),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /decoratedOutput": {
+          "output": {
+            "type": "object",
+            "properties": { "value": {} },
+            "additionalProperties": false,
+          },
+        },
+        "POST /decoratedInput": {
+          "input": {
+            "type": "object",
+            "properties": { "value": {} },
+            "required": ["value"],
+            "additionalProperties": false,
+          },
+          "output": {
+            "type": "string",
+            "enum": [
+              "bigint",
+              "boolean",
+              "function",
+              "number",
+              "object",
+              "string",
+              "symbol",
+              "undefined",
+            ],
+          },
+        },
+        "GET /decoratedUnionOutput": {
+          "output": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": { "kind": { "type": "string", "const": "other" } },
+                "required": ["kind"],
+                "additionalProperties": false,
+              },
+              {
+                "type": "object",
+                "properties": { "value": {} },
+                "additionalProperties": false,
+              },
+            ],
+          },
+        },
+        "POST /decoratedUnionInput": {
+          "input": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": { "kind": { "type": "string", "const": "other" } },
+                "required": ["kind"],
+                "additionalProperties": false,
+              },
+              {
+                "type": "object",
+                "properties": { "value": {} },
+                "required": ["value"],
+                "additionalProperties": false,
+              },
+            ],
+          },
+          "output": { "type": "boolean" },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      decoratedOutput: { input: void; output: { value?: unknown } };
+      decoratedInput: {
+        input: { value: unknown };
+        output:
+          | 'string'
+          | 'number'
+          | 'bigint'
+          | 'boolean'
+          | 'symbol'
+          | 'undefined'
+          | 'object'
+          | 'function';
+      };
+      decoratedUnionOutput: {
+        input: void;
+        output: { kind: 'other' } | { value?: unknown };
+      };
+      decoratedUnionInput: {
+        input: { kind: 'other' } | { value: unknown };
+        output: boolean;
+      };
+    }>();
+  });
 });

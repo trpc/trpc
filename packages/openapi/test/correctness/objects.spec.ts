@@ -636,4 +636,41 @@ describe('objects', () => {
       };
     }>();
   });
+
+  it('keeps a property named $ref as a property', async () => {
+    type DollarRef = { id: string; $ref: string };
+    const doc = await generateOpenApiDoc(
+      t.router({
+        dollarRef: baseProcedure.query((): DollarRef => ({
+          id: '1',
+          $ref: 'schema',
+        })),
+        dollarRefInput: baseProcedure
+          .input(z.custom<DollarRef>())
+          .mutation(({ input }) => input.$ref),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /dollarRef": { "output": { "$ref": "#/components/schemas/DollarRef" } },
+        "POST /dollarRefInput": {
+          "input": { "$ref": "#/components/schemas/DollarRef" },
+          "output": { "type": "string" },
+        },
+        "#/components/schemas": {
+          "DollarRef": {
+            "type": "object",
+            "properties": { "id": { "type": "string" }, "$ref": { "type": "string" } },
+            "required": ["id", "$ref"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      dollarRef: { input: void; output: { id: string; $ref: string } };
+      dollarRefInput: { input: { id: string; $ref: string }; output: string };
+    }>();
+  });
 });

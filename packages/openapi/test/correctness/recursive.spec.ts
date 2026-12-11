@@ -156,6 +156,10 @@ const zodCommentSchema: z.ZodType<ZodComment> = z.lazy(() =>
   }),
 );
 
+type Fields = { id: string };
+type Recursive = Promise<Recursive> & Fields;
+type RecursiveOut = { value: Recursive | string };
+
 describe('recursive types', () => {
   it('documents a self-referencing array property with a component $ref', async () => {
     const doc = await generateOpenApiDoc(
@@ -892,5 +896,307 @@ describe('recursive types', () => {
         `${ref} exists`,
       ).toBeDefined();
     }
+  });
+
+  it('normalizes a self-referential allOf without recursing forever', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        recursiveOutput: baseProcedure.query((): RecursiveOut => ({
+          value: 'ok',
+        })),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /recursiveOutput": { "output": { "$ref": "#/components/schemas/RecursiveOut" } },
+        "#/components/schemas": {
+          "RecursiveOut": {
+            "type": "object",
+            "properties": {
+              "value": {
+                "oneOf": [
+                  { "type": "string" },
+                  { "$ref": "#/components/schemas/Recursive" },
+                ],
+              },
+            },
+            "required": ["value"],
+            "additionalProperties": false,
+          },
+          "Recursive": {
+            "allOf": [
+              { "$ref": "#/components/schemas/Recursive" },
+              { "$ref": "#/components/schemas/Fields" },
+            ],
+          },
+          "Fields": {
+            "type": "object",
+            "properties": { "id": { "type": "string" } },
+            "required": ["id"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+  });
+
+  it.fails('generates hey-api types for a self-referential allOf (known failure: hey-api overflows the stack)', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        recursiveOutput: baseProcedure.query((): RecursiveOut => ({
+          value: 'ok',
+        })),
+      }),
+    );
+    await expect(doc).toGenerateHeyApiTypes<{
+      recursiveOutput: {
+        input: void;
+        output: { value: string | { id: string } };
+      };
+    }>();
+  });
+
+  it('keeps a recursive input strict when the output relaxed the cycle', async () => {
+    type MutualInner = { back?: MutualOuter };
+    type MutualOuter = { inner: MutualInner; outerAny: any };
+    const doc = await generateOpenApiDoc(
+      t.router({
+        mutualOutput: baseProcedure.query((): MutualOuter => ({
+          inner: {},
+          outerAny: undefined,
+        })),
+        mutualInput: baseProcedure
+          .input(z.custom<MutualInner>())
+          .mutation(({ input }) => input.back?.outerAny),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /mutualOutput": { "output": { "$ref": "#/components/schemas/MutualOuter" } },
+        "POST /mutualInput": { "input": { "$ref": "#/components/schemas/MutualInnerInput" } },
+        "#/components/schemas": {
+          "MutualOuter": {
+            "type": "object",
+            "properties": {
+              "inner": { "$ref": "#/components/schemas/MutualInner" },
+              "outerAny": {},
+            },
+            "required": ["inner"],
+            "additionalProperties": false,
+          },
+          "MutualInner": {
+            "type": "object",
+            "properties": { "back": { "$ref": "#/components/schemas/MutualOuter" } },
+            "additionalProperties": false,
+          },
+          "MutualInnerInput": {
+            "type": "object",
+            "properties": { "back": { "$ref": "#/components/schemas/MutualOuterInput" } },
+            "additionalProperties": false,
+          },
+          "MutualOuterInput": {
+            "type": "object",
+            "properties": {
+              "inner": { "$ref": "#/components/schemas/MutualInnerInput" },
+              "outerAny": {},
+            },
+            "required": ["inner", "outerAny"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    type InnerOutput = { back?: OuterOutput };
+    type OuterOutput = { inner: InnerOutput; outerAny?: unknown };
+    type InnerInput = { back?: OuterInput };
+    type OuterInput = { inner: InnerInput; outerAny: unknown };
+    await expect(doc).toGenerateHeyApiTypes<{
+      mutualOutput: { input: void; output: OuterOutput };
+      mutualInput: { input: InnerInput; output: void };
+    }>();
+  });
+
+  it('keeps a union alias that reaches a relaxed type strict for inputs', async () => {
+    type AliasOuter = { maybe?: MaybeAliasInner; outerAny: any };
+    type MaybeAliasInner = AliasInner | undefined;
+    type AliasInner = { back: AliasOuter; again?: MaybeAliasInner };
+    const doc = await generateOpenApiDoc(
+      t.router({
+        aliasOutput: baseProcedure.query((): AliasOuter => ({}) as AliasOuter),
+        aliasInput: baseProcedure
+          .input(z.custom<MaybeAliasInner>())
+          .mutation(({ input }) => input?.back.outerAny),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /aliasOutput": { "output": { "$ref": "#/components/schemas/AliasOuter" } },
+        "POST /aliasInput": { "input?": { "$ref": "#/components/schemas/MaybeAliasInnerInput" } },
+        "#/components/schemas": {
+          "AliasOuter": {
+            "type": "object",
+            "properties": {
+              "maybe": { "$ref": "#/components/schemas/MaybeAliasInner" },
+              "outerAny": {},
+            },
+            "additionalProperties": false,
+          },
+          "AliasInner": {
+            "type": "object",
+            "properties": {
+              "back": { "$ref": "#/components/schemas/AliasOuter" },
+              "again": { "$ref": "#/components/schemas/MaybeAliasInner" },
+            },
+            "required": ["back"],
+            "additionalProperties": false,
+          },
+          "MaybeAliasInner": { "$ref": "#/components/schemas/AliasInner" },
+          "AliasInnerInput": {
+            "type": "object",
+            "properties": {
+              "back": { "$ref": "#/components/schemas/AliasOuterInput" },
+              "again": { "$ref": "#/components/schemas/MaybeAliasInnerInput" },
+            },
+            "required": ["back"],
+            "additionalProperties": false,
+          },
+          "AliasOuterInput": {
+            "type": "object",
+            "properties": {
+              "maybe": { "$ref": "#/components/schemas/MaybeAliasInnerInput" },
+              "outerAny": {},
+            },
+            "required": ["outerAny"],
+            "additionalProperties": false,
+          },
+          "MaybeAliasInnerInput": { "$ref": "#/components/schemas/AliasInnerInput" },
+        },
+      }
+    `);
+    type OuterOutput = { maybe?: InnerOutput; outerAny?: unknown };
+    type InnerOutput = { back: OuterOutput; again?: InnerOutput };
+    type OuterInput = { maybe?: InnerInput; outerAny: unknown };
+    type InnerInput = { back: OuterInput; again?: InnerInput };
+    await expect(doc).toGenerateHeyApiTypes<{
+      aliasOutput: { input: void; output: OuterOutput };
+      aliasInput: { input: InnerInput | undefined; output: void };
+    }>();
+  });
+
+  it('rechecks union overlap after recursive components complete', async () => {
+    type RecursiveChoiceA = {
+      id: string;
+      choice: RecursiveChoice;
+      payload: any;
+    };
+    type RecursiveChoiceB = { id: 'ok'; choice?: RecursiveChoice };
+    type RecursiveChoice = RecursiveChoiceA | RecursiveChoiceB;
+    const doc = await generateOpenApiDoc(
+      t.router({
+        recursiveChoiceOutput: baseProcedure.query((): RecursiveChoice => ({
+          id: 'root',
+          choice: { id: 'ok', choice: { id: 'ok' } },
+          payload: undefined,
+        })),
+        recursiveChoiceInput: baseProcedure
+          .input(z.custom<RecursiveChoice>())
+          .mutation(({ input }) => input.id),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /recursiveChoiceOutput": {
+          "output": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/RecursiveChoiceA" },
+              { "$ref": "#/components/schemas/RecursiveChoiceB" },
+            ],
+          },
+        },
+        "POST /recursiveChoiceInput": {
+          "input": { "$ref": "#/components/schemas/RecursiveChoiceInput" },
+          "output": { "type": "string" },
+        },
+        "#/components/schemas": {
+          "RecursiveChoiceA": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string" },
+              "choice": {
+                "anyOf": [
+                  { "$ref": "#/components/schemas/RecursiveChoiceA" },
+                  { "$ref": "#/components/schemas/RecursiveChoiceB" },
+                ],
+              },
+              "payload": {},
+            },
+            "required": ["id", "choice"],
+            "additionalProperties": false,
+          },
+          "RecursiveChoiceB": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string", "const": "ok" },
+              "choice": {
+                "anyOf": [
+                  { "$ref": "#/components/schemas/RecursiveChoiceA" },
+                  { "$ref": "#/components/schemas/RecursiveChoiceB" },
+                ],
+              },
+            },
+            "required": ["id"],
+            "additionalProperties": false,
+          },
+          "RecursiveChoiceAInput": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string" },
+              "choice": { "$ref": "#/components/schemas/RecursiveChoiceInput" },
+              "payload": {},
+            },
+            "required": ["id", "choice", "payload"],
+            "additionalProperties": false,
+          },
+          "RecursiveChoiceInput": {
+            "oneOf": [
+              { "$ref": "#/components/schemas/RecursiveChoiceAInput" },
+              { "$ref": "#/components/schemas/RecursiveChoiceBInput" },
+            ],
+          },
+          "RecursiveChoiceBInput": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string", "const": "ok" },
+              "choice": {
+                "oneOf": [
+                  { "$ref": "#/components/schemas/RecursiveChoiceAInput" },
+                  { "$ref": "#/components/schemas/RecursiveChoiceBInput" },
+                ],
+              },
+            },
+            "required": ["id"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    type ChoiceAOutput = {
+      id: string;
+      choice: ChoiceOutput;
+      payload?: unknown;
+    };
+    type ChoiceBOutput = { id: 'ok'; choice?: ChoiceOutput };
+    type ChoiceOutput = ChoiceAOutput | ChoiceBOutput;
+    type ChoiceAInput = { id: string; choice: ChoiceInput; payload: unknown };
+    type ChoiceBInput = { id: 'ok'; choice?: ChoiceInput };
+    type ChoiceInput = ChoiceAInput | ChoiceBInput;
+    await expect(doc).toGenerateHeyApiTypes<{
+      recursiveChoiceOutput: { input: void; output: ChoiceOutput };
+      recursiveChoiceInput: { input: ChoiceInput; output: string };
+    }>();
   });
 });

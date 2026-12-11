@@ -185,7 +185,6 @@ describe('primitives', () => {
           "output": {
             "type": "object",
             "properties": { "anything": {}, "something": {} },
-            "required": ["anything", "something"],
             "additionalProperties": false,
           },
         },
@@ -198,8 +197,8 @@ describe('primitives', () => {
           something: unknown;
         };
         output: {
-          anything: unknown;
-          something: unknown;
+          anything?: unknown;
+          something?: unknown;
         };
       };
     }>();

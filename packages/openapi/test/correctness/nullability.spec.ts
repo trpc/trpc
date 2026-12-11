@@ -1016,4 +1016,91 @@ describe('nullability', () => {
       };
     }>();
   });
+
+  it('does not require an output property typed any or unknown', async () => {
+    type AnyAndUnknown = { id: string; anything: any; something: unknown };
+    const doc = await generateOpenApiDoc(
+      t.router({
+        output: baseProcedure.query((): AnyAndUnknown => ({
+          id: '1',
+          anything: undefined,
+          something: undefined,
+        })),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /output": { "output": { "$ref": "#/components/schemas/AnyAndUnknown" } },
+        "#/components/schemas": {
+          "AnyAndUnknown": {
+            "type": "object",
+            "properties": { "id": { "type": "string" }, "anything": {}, "something": {} },
+            "required": ["id"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      output: {
+        input: void;
+        output: { id: string; anything?: unknown; something?: unknown };
+      };
+    }>();
+  });
+
+  it('keeps any or unknown input properties required', async () => {
+    type AnyAndUnknown = { id: string; anything: any; something: unknown };
+    const doc = await generateOpenApiDoc(
+      t.router({
+        output: baseProcedure.query((): AnyAndUnknown => ({
+          id: '1',
+          anything: undefined,
+          something: undefined,
+        })),
+        input: baseProcedure
+          .input(z.custom<AnyAndUnknown>())
+          .mutation(({ input }) => input.id),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /output": { "output": { "$ref": "#/components/schemas/AnyAndUnknown" } },
+        "POST /input": {
+          "input": { "$ref": "#/components/schemas/AnyAndUnknownInput" },
+          "output": { "type": "string" },
+        },
+        "#/components/schemas": {
+          "AnyAndUnknown": {
+            "type": "object",
+            "properties": { "id": { "type": "string" }, "anything": {}, "something": {} },
+            "required": ["id"],
+            "additionalProperties": false,
+          },
+          "AnyAndUnknownInput": {
+            "type": "object",
+            "properties": { "id": { "type": "string" }, "anything": {}, "something": {} },
+            "required": ["id", "anything", "something"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      output: {
+        input: void;
+        output: { id: string; anything?: unknown; something?: unknown };
+      };
+      input: {
+        input: { id: string; anything: unknown; something: unknown };
+        output: string;
+      };
+    }>();
+    await expect(doc).toGenerateHeyApiNamedTypes<{
+      AnyAndUnknown: { id: string; anything?: unknown; something?: unknown };
+      AnyAndUnknownInput: { id: string; anything: unknown; something: unknown };
+    }>();
+  });
 });

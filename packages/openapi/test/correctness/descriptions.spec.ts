@@ -89,7 +89,7 @@ type RequestInfoMirror = {
   isBatchCall: boolean;
   calls: Array<{ path: string; batchIndex: number }>;
   connectionParams: { [key: string]: string } | null;
-  signal: { aborted: boolean; reason: unknown };
+  signal: { aborted: boolean; reason?: unknown };
   url: string | null;
 };
 
@@ -1312,7 +1312,7 @@ describe('descriptions', () => {
             "AbortSignal": {
               "type": "object",
               "properties": { "aborted": { "type": "boolean" }, "reason": {} },
-              "required": ["aborted", "reason"],
+              "required": ["aborted"],
               "additionalProperties": false,
             },
           },
