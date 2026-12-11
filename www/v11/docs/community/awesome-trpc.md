@@ -30,6 +30,7 @@ A collection of resources on tRPC.
 | trpc-to-mcp - Turn a tRPC router into MCP tools, server and handler                                      | https://github.com/iboughtbed/trpc-to-mcp                    |
 | tRPC Studio - Swagger-like UI with input forms, Try It Out, output type visualization, and CLI extractor | https://github.com/sayefdeen/trpc-studio                     |
 | trpc-otel - OpenTelemetry tracing for tRPC: server and client spans that follow batches and streams      | https://github.com/Siltonn/trpc-otel                         |
+| @paymos/trpc - Typed tRPC v11 router, Zod v3/v4 schemas, and verified webhook handler for Paymos         | https://paymos.io/docs/server-sdks                           |
 
 ### Frontend frameworks
 
