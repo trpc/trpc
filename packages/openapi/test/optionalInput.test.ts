@@ -211,14 +211,14 @@ describe('hey-api client for optional procedure input and output', () => {
     ).toBe('1');
   });
 
-  it.fails.each([
+  it.each([
     ['optional', 'anonymous'],
     ['nullish', 'anonymous'],
     ['voidUnion', 'anonymous'],
     ['any', 'undefined'],
     ['unknown', 'undefined'],
   ] as const)(
-    'round-trips %s without a body through the generated client (the server answers 415 Missing content-type header)',
+    'round-trips %s without a body through the generated client',
     async (procedure, expected) => {
       await using _server = await heyApiServerResource({
         router: EdgeCaseRouter,
@@ -226,9 +226,9 @@ describe('hey-api client for optional procedure input and output', () => {
       });
       const sdk = new Sdk({ client });
 
-      expect((await sdk.optionalInput[procedure]()).data?.result.data).toBe(
-        expected,
-      );
+      const { data, response } = await sdk.optionalInput[procedure]();
+      expect(response?.status).toBe(200);
+      expect(data?.result.data).toBe(expected);
     },
   );
 
