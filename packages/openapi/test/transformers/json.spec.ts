@@ -502,4 +502,141 @@ describe('json (no transformer)', () => {
     expect(valid.data?.result.data).toBe(1);
     expect((invalid.error as ErrorBody).error.data.code).toBe('BAD_REQUEST');
   });
+
+  it('round-trips the values that toJSON() returns', async () => {
+    const t = initTRPC.create();
+    class Money {
+      constructor(public cents: number) {}
+      toJSON() {
+        return (this.cents / 100).toFixed(2);
+      }
+    }
+    class Ping {
+      toJSON(): Pong {
+        return new Pong();
+      }
+    }
+    class Pong {
+      toJSON(): Ping {
+        return new Ping();
+      }
+    }
+    class Wrapper {
+      constructor(public items: unknown[]) {}
+      toJSON(): { items: Array<string | undefined> } {
+        return { items: ['a', undefined] };
+      }
+    }
+    type Holder = { value: Wrapper };
+    class MaybeString {
+      constructor(public value?: string) {}
+      toJSON(): string | undefined {
+        return this.value;
+      }
+    }
+    class Omitted {
+      toJSON(): undefined {
+        return undefined;
+      }
+    }
+    type BrandedMoney = Money & { __brand: 'Money' };
+    class SelfReturning {
+      constructor(public count: number) {}
+      toJSON(): this {
+        return this;
+      }
+    }
+    class Timestamped {
+      constructor(public at: Date) {}
+      toJSON(): { at: Date } {
+        return { at: this.at };
+      }
+    }
+    class Box<T> {
+      constructor(public value: T) {}
+      toJSON(): T {
+        return this.value;
+      }
+    }
+    const router = t.router({
+      url: t.procedure.query(() => new URL('https://trpc.io/docs')),
+      money: t.procedure.query(() => ({ price: new Money(1999) })),
+      plain: t.procedure.query(() => ({ cents: 1999 })),
+      cycle: t.procedure.query(() => ({ ping: new Ping() })),
+      cycleDirect: t.procedure.query(() => new Ping()),
+      cycleUnion: t.procedure.query((): Ping | number => new Ping()),
+      holderInput: t.procedure.input(z.custom<Holder>()).mutation(() => 'ok'),
+      holderOutput: t.procedure.query((): Holder => ({
+        value: new Wrapper([]),
+      })),
+      maybeProperty: t.procedure.query(() => ({
+        label: 'a',
+        value: new MaybeString(),
+      })),
+      maybeArray: t.procedure.query(() => [
+        new MaybeString('a'),
+        new MaybeString(),
+      ]),
+      omittedProperty: t.procedure.query(() => ({
+        label: 'a',
+        hidden: new Omitted(),
+      })),
+      branded: t.procedure.query(
+        (): BrandedMoney => new Money(1999) as BrandedMoney,
+      ),
+      urlInput: t.procedure
+        .input(z.custom<{ u: URL }>())
+        .mutation(({ input }) => String(input.u)),
+      selfReturning: t.procedure.query(() => new SelfReturning(3)),
+      withDate: t.procedure.query(
+        () => new Timestamped(new Date('2025-06-15T10:00:00.000Z')),
+      ),
+      boxedDate: t.procedure.query(
+        () => new Box(new Date('2025-06-15T10:00:00.000Z')),
+      ),
+    });
+    await using client = await createHeyApiClient({ router });
+
+    const url = await client.sdk.url();
+    const money = await client.sdk.money();
+    const plain = await client.sdk.plain();
+    const cycle = await client.sdk.cycle();
+    const cycleDirect = await client.sdk.cycleDirect();
+    const cycleUnion = await client.sdk.cycleUnion();
+    const holderInput = await client.sdk.holderInput({
+      body: { value: { items: ['a'] } },
+    });
+    const holderOutput = await client.sdk.holderOutput();
+    const maybeProperty = await client.sdk.maybeProperty();
+    const maybeArray = await client.sdk.maybeArray();
+    const omittedProperty = await client.sdk.omittedProperty();
+    const branded = await client.sdk.branded();
+    const urlInput = await client.sdk.urlInput({
+      body: { u: 'https://trpc.io/docs' },
+    });
+    const selfReturning = await client.sdk.selfReturning();
+    const withDate = await client.sdk.withDate();
+    const boxedDate = await client.sdk.boxedDate();
+
+    expect(url.data?.result.data).toBe('https://trpc.io/docs');
+    expect(money.data?.result.data).toEqual({ price: '19.99' });
+    expect(plain.data?.result.data).toEqual({ cents: 1999 });
+    expect(cycle.data?.result.data).toEqual({ ping: {} });
+    expect(cycleDirect.data?.result.data).toEqual({});
+    expect(cycleUnion.data?.result.data).toEqual({});
+    expect(holderInput.data?.result.data).toBe('ok');
+    expect(holderOutput.data?.result.data).toEqual({
+      value: { items: ['a', null] },
+    });
+    expect(maybeProperty.data?.result.data).toStrictEqual({ label: 'a' });
+    expect(maybeArray.data?.result.data).toEqual(['a', null]);
+    expect(omittedProperty.data?.result.data).toStrictEqual({ label: 'a' });
+    expect(branded.data?.result.data).toBe('19.99');
+    expect(urlInput.data?.result.data).toBe('https://trpc.io/docs');
+    expect(selfReturning.data?.result.data).toEqual({ count: 3 });
+    expect(withDate.data?.result.data).toEqual({
+      at: '2025-06-15T10:00:00.000Z',
+    });
+    expect(boxedDate.data?.result.data).toEqual({});
+  });
 });
