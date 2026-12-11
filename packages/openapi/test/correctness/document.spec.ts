@@ -249,6 +249,14 @@ describe('document', () => {
     await expect(doc).toGenerateHeyApiTypes<{
       'post.byId': { input: { id: number }; output: { id: number } };
     }>();
+    await expect(doc).toGenerateHeyApiNamedTypes<{
+      PostByIdData: {
+        body?: never;
+        path?: never;
+        query: { input: { id: number } };
+        url: '/post~byId';
+      };
+    }>();
     const byId = doc.paths?.['/post~byId']?.get;
 
     expect({ operationId: byId?.operationId, tags: byId?.tags }).toEqual({
