@@ -5,15 +5,34 @@ import { emptyObject, isObject, isPlainObject } from '../utils';
 import { parseConnectionParamsFromString } from './parseConnectionParams';
 import type { TRPCAcceptHeader, TRPCRequestInfo } from './types';
 
+/**
+ * Media types are case-insensitive and may carry parameters; `q=0` means "not acceptable"
+ * @see https://www.rfc-editor.org/rfc/rfc9110#section-8.3.1
+ * @see https://www.rfc-editor.org/rfc/rfc9110#section-12.5.1
+ */
+function acceptsJsonl(accept: string) {
+  return accept
+    .split('"')
+    .filter((_, index) => index % 2 === 0) // drop quoted values, which may hold `,` or `;`
+    .join('')
+    .toLowerCase()
+    .split(',')
+    .some((member) => {
+      const [type, ...params] = member.split(';');
+      return (
+        type?.trim() === 'application/jsonl' &&
+        !params.some((param) => {
+          const [key, value] = param.split('=');
+          return key?.trim() === 'q' && Number(value) === 0;
+        })
+      );
+    });
+}
+
 export function getAcceptHeader(headers: Headers): TRPCAcceptHeader | null {
   return (
     (headers.get('trpc-accept') as TRPCAcceptHeader | null) ??
-    (headers
-      .get('accept')
-      ?.split(',')
-      .some((t) => t.trim() === 'application/jsonl')
-      ? 'application/jsonl'
-      : null)
+    (acceptsJsonl(headers.get('accept') ?? '') ? 'application/jsonl' : null)
   );
 }
 
