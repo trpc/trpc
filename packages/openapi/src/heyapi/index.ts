@@ -155,6 +155,11 @@ export function createTRPCErrorInterceptor(
   };
 }
 
+const errorInterceptors = new WeakMap<
+  Plugins.HeyApiClientFetch.Client,
+  ReturnType<typeof createTRPCErrorInterceptor>
+>();
+
 function setBodylessPostContentType(request: Request) {
   // Hey API drops Content-Type for empty bodies. tRPC still needs it to
   // recognize a JSON mutation with omitted input.
@@ -204,6 +209,12 @@ export function configureTRPCHeyApiClient(
   }
 
   if (transformer) {
-    client.interceptors.error.use(createTRPCErrorInterceptor(transformer));
+    const previous = errorInterceptors.get(client);
+    const next = createTRPCErrorInterceptor(transformer);
+    const { error } = client.interceptors;
+    if (!previous || error.update(previous, next) === false) {
+      error.use(next);
+    }
+    errorInterceptors.set(client, next);
   }
 }
