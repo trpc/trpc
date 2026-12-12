@@ -1037,7 +1037,7 @@ describe('procedure .errors() handlers with the default error formatter', () => 
     });
     expect(doc.components?.schemas).toEqual({
       OptionalExtraErrorShape: {
-        oneOf: [
+        anyOf: [
           { $ref: '#/components/schemas/DefaultErrorShape' },
           optionalRetryErrorShapeSchema,
         ],
@@ -1086,7 +1086,7 @@ describe('procedure .errors() handlers with the default error formatter', () => 
     });
     expect(doc.components?.schemas).toEqual({
       KeywordNamedExtraErrorShape: {
-        oneOf: [
+        anyOf: [
           { $ref: '#/components/schemas/DefaultErrorShape' },
           keywordNamedErrorShapeSchema,
         ],
@@ -1243,13 +1243,13 @@ describe('procedure .errors() handlers with the default error formatter', () => 
         ],
       },
       OptionalExtraErrorShape: {
-        oneOf: [
+        anyOf: [
           { $ref: '#/components/schemas/DefaultErrorShape' },
           optionalRetryErrorShapeSchema,
         ],
       },
       KeywordNamedExtraErrorShape: {
-        oneOf: [
+        anyOf: [
           { $ref: '#/components/schemas/DefaultErrorShape' },
           keywordNamedErrorShapeSchema,
         ],

@@ -156,6 +156,10 @@ const zodCommentSchema: z.ZodType<ZodComment> = z.lazy(() =>
   }),
 );
 
+type Fields = { id: string };
+type Recursive = Promise<Recursive> & Fields;
+type RecursiveOut = { value: Recursive | string };
+
 describe('recursive types', () => {
   it('documents a self-referencing array property with a component $ref', async () => {
     const doc = await generateOpenApiDoc(
@@ -892,5 +896,117 @@ describe('recursive types', () => {
         `${ref} exists`,
       ).toBeDefined();
     }
+  });
+
+  it('normalizes a self-referential allOf without recursing forever', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        recursiveOutput: baseProcedure.query((): RecursiveOut => ({
+          value: 'ok',
+        })),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /recursiveOutput": { "output": { "$ref": "#/components/schemas/RecursiveOut" } },
+        "#/components/schemas": {
+          "RecursiveOut": {
+            "type": "object",
+            "properties": {
+              "value": {
+                "oneOf": [
+                  { "type": "string" },
+                  { "$ref": "#/components/schemas/Recursive" },
+                ],
+              },
+            },
+            "required": ["value"],
+            "additionalProperties": false,
+          },
+          "Recursive": {
+            "allOf": [
+              { "$ref": "#/components/schemas/Recursive" },
+              { "$ref": "#/components/schemas/Fields" },
+            ],
+          },
+          "Fields": {
+            "type": "object",
+            "properties": { "id": { "type": "string" } },
+            "required": ["id"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+  });
+
+  it('rechecks union overlap after recursive components complete', async () => {
+    type RecursiveChoiceA = {
+      id: string;
+      choice: RecursiveChoice;
+      payload: any;
+    };
+    type RecursiveChoiceB = { id: 'ok'; choice?: RecursiveChoice };
+    type RecursiveChoice = RecursiveChoiceA | RecursiveChoiceB;
+    const doc = await generateOpenApiDoc(
+      t.router({
+        recursiveChoiceOutput: baseProcedure.query((): RecursiveChoice => ({
+          id: 'root',
+          choice: { id: 'ok', choice: { id: 'ok' } },
+          payload: undefined,
+        })),
+        recursiveChoiceInput: baseProcedure
+          .input(z.custom<RecursiveChoice>())
+          .mutation(({ input }) => input.id),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    const relaxedChoice = {
+      anyOf: [
+        { $ref: '#/components/schemas/RecursiveChoiceA' },
+        { $ref: '#/components/schemas/RecursiveChoiceB' },
+      ],
+    };
+    const schemas = doc.components?.schemas ?? {};
+    expect(
+      doc.paths?.['/recursiveChoiceOutput']?.get?.responses?.['200'],
+    ).toMatchObject({
+      content: {
+        'application/json': {
+          schema: {
+            properties: {
+              result: { properties: { data: relaxedChoice } },
+            },
+          },
+        },
+      },
+    });
+    expect(schemas['RecursiveChoiceA']?.properties?.['choice']).toEqual(
+      relaxedChoice,
+    );
+    expect(schemas['RecursiveChoiceB']?.properties?.['choice']).toEqual(
+      relaxedChoice,
+    );
+    expect(schemas['RecursiveChoiceInput']).toEqual({
+      oneOf: [
+        { $ref: '#/components/schemas/RecursiveChoiceAInput' },
+        { $ref: '#/components/schemas/RecursiveChoiceBInput' },
+      ],
+    });
+    type ChoiceAOutput = {
+      id: string;
+      choice: ChoiceOutput;
+      payload?: unknown;
+    };
+    type ChoiceBOutput = { id: 'ok'; choice?: ChoiceOutput };
+    type ChoiceOutput = ChoiceAOutput | ChoiceBOutput;
+    type ChoiceAInput = { id: string; choice: ChoiceInput; payload: unknown };
+    type ChoiceBInput = { id: 'ok'; choice?: ChoiceInput };
+    type ChoiceInput = ChoiceAInput | ChoiceBInput;
+    await expect(doc).toGenerateHeyApiTypes<{
+      recursiveChoiceOutput: { input: void; output: ChoiceOutput };
+      recursiveChoiceInput: { input: ChoiceInput; output: string };
+    }>();
   });
 });

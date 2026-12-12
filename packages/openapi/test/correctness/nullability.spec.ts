@@ -1016,4 +1016,37 @@ describe('nullability', () => {
       };
     }>();
   });
+
+  it('does not require an output property typed any or unknown', async () => {
+    type AnyAndUnknown = { id: string; anything: any; something: unknown };
+    const doc = await generateOpenApiDoc(
+      t.router({
+        output: baseProcedure.query((): AnyAndUnknown => ({
+          id: '1',
+          anything: undefined,
+          something: undefined,
+        })),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /output": { "output": { "$ref": "#/components/schemas/AnyAndUnknown" } },
+        "#/components/schemas": {
+          "AnyAndUnknown": {
+            "type": "object",
+            "properties": { "id": { "type": "string" }, "anything": {}, "something": {} },
+            "required": ["id"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      output: {
+        input: void;
+        output: { id: string; anything?: unknown; something?: unknown };
+      };
+    }>();
+  });
 });

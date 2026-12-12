@@ -66,6 +66,15 @@ class Box<T> {
   }
 }
 
+class Envelope {
+  constructor(public raw: string) {}
+  toJSON(): { payload: unknown } {
+    return { payload: this.raw };
+  }
+}
+
+type EnvelopeHolder = { value: Envelope };
+
 describe('toJSON()', () => {
   it('describes a URL as the string its toJSON() returns', async () => {
     const doc = await generateOpenApiDoc(
@@ -438,6 +447,66 @@ describe('toJSON()', () => {
     );
     await expect(doc).toGenerateHeyApiTypes<{
       procedure: { input: void; output: { [key: string]: unknown } };
+    }>();
+  });
+
+  it('leaves an unknown property of a toJSON() result optional only in the output', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        holderInput: baseProcedure
+          .input(z.custom<EnvelopeHolder>())
+          .mutation(() => 'ok'),
+        holderOutput: baseProcedure.query((): EnvelopeHolder => ({
+          value: new Envelope('a'),
+        })),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "POST /holderInput": {
+          "input": { "$ref": "#/components/schemas/EnvelopeHolderInput" },
+          "output": { "type": "string" },
+        },
+        "GET /holderOutput": { "output": { "$ref": "#/components/schemas/EnvelopeHolder" } },
+        "#/components/schemas": {
+          "EnvelopeHolderInput": {
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "object",
+                "properties": { "payload": {} },
+                "required": ["payload"],
+                "additionalProperties": false,
+              },
+            },
+            "required": ["value"],
+            "additionalProperties": false,
+          },
+          "EnvelopeHolder": {
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "object",
+                "properties": { "payload": {} },
+                "additionalProperties": false,
+              },
+            },
+            "required": ["value"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      holderInput: {
+        input: { value: { payload: unknown } };
+        output: string;
+      };
+      holderOutput: {
+        input: void;
+        output: { value: { payload?: unknown } };
+      };
     }>();
   });
 });

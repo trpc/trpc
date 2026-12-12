@@ -307,6 +307,23 @@ describe('json (no transformer)', () => {
     expect(result.data?.result.data).toBe('undefined');
   });
 
+  it('omits undefined any and unknown output properties on the wire', async () => {
+    const t = initTRPC.create();
+    type AnyAndUnknown = { id: string; anything: any; something: unknown };
+    const router = t.router({
+      procedure: t.procedure.query((): AnyAndUnknown => ({
+        id: '1',
+        anything: undefined,
+        something: undefined,
+      })),
+    });
+    await using client = await createHeyApiClient({ router });
+
+    const result = await client.sdk.procedure();
+
+    expect(result.data?.result.data).toStrictEqual({ id: '1' });
+  });
+
   it('round-trips a response without data', async () => {
     const t = initTRPC.create();
     const router = t.router({
@@ -337,6 +354,10 @@ describe('json (no transformer)', () => {
       deletedAt: t.procedure.query((): Date | string | null => null),
       size: t.procedure.query((): Size => 'small'),
       literalOrNumber: t.procedure.query((): 'auto' | number => 'auto'),
+      bigintOrNumber: t.procedure.query(
+        (): { value: bigint } | { value: number } => ({ value: 1 }),
+      ),
+      bareBigintOrNumber: t.procedure.query((): bigint | number => 1),
     });
     await using client = await createHeyApiClient({ router });
 
@@ -344,6 +365,8 @@ describe('json (no transformer)', () => {
     const deletedAt = await client.sdk.deletedAt();
     const size = await client.sdk.size();
     const literalOrNumber = await client.sdk.literalOrNumber();
+    const bigintOrNumber = await client.sdk.bigintOrNumber();
+    const bareBigintOrNumber = await client.sdk.bareBigintOrNumber();
 
     expect(updatedAt.data?.result.data).toBeTypeOf('string');
     expect(
@@ -352,6 +375,8 @@ describe('json (no transformer)', () => {
     expect(deletedAt.data?.result.data).toBeNull();
     expect(size.data?.result.data).toBe('small');
     expect(literalOrNumber.data?.result.data).toBe('auto');
+    expect(bigintOrNumber.data?.result.data).toEqual({ value: 1 });
+    expect(bareBigintOrNumber.data?.result.data).toBe(1);
   });
 
   it('round-trips tuples of any length', async () => {

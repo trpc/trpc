@@ -227,4 +227,48 @@ describe('arrays', () => {
       };
     }>();
   });
+
+  it('uses anyOf for two array branches', async () => {
+    type ArrayUnion = { x: string }[] | { y: number }[];
+    const doc = await generateOpenApiDoc(
+      t.router({
+        arrayOutput: baseProcedure.query((): ArrayUnion => []),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /arrayOutput": {
+          "output": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": { "x": { "type": "string" } },
+                  "required": ["x"],
+                  "additionalProperties": false,
+                },
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": { "y": { "type": "number" } },
+                  "required": ["y"],
+                  "additionalProperties": false,
+                },
+              },
+            ],
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      arrayOutput: {
+        input: void;
+        output: Array<{ x: string }> | Array<{ y: number }>;
+      };
+    }>();
+  });
 });
