@@ -214,7 +214,7 @@ export interface RouterBuilder<TRoot extends AnyRootTypes> {
 }
 
 /** Any router, for use in generic constraints. */
-export type AnyRouter = Router<any, any>;
+export type AnyRouter = Router<any, RouterRecord>;
 
 /** A router's root types: its context, metadata, error shape and transformer. */
 export type inferRouterRootTypes<TRouter extends AnyRouter> =
@@ -303,7 +303,7 @@ export type DecorateCreateRouterOptions<
 };
 
 function getRouterInput(router: AnyRouter) {
-  const input = Object.assign(
+  const input: CreateRouterOptions = Object.assign(
     emptyObject<CreateRouterOptions>(),
     router._def.record,
   );
