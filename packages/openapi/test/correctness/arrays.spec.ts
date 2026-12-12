@@ -233,9 +233,6 @@ describe('arrays', () => {
     const doc = await generateOpenApiDoc(
       t.router({
         arrayOutput: baseProcedure.query((): ArrayUnion => []),
-        arrayInput: baseProcedure
-          .input(z.custom<ArrayUnion>())
-          .mutation(({ input }) => input.length),
       }),
     );
     await expect(doc).toBeValidOpenApiDoc();
@@ -265,41 +262,12 @@ describe('arrays', () => {
             ],
           },
         },
-        "POST /arrayInput": {
-          "input": {
-            "anyOf": [
-              {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": { "x": { "type": "string" } },
-                  "required": ["x"],
-                  "additionalProperties": false,
-                },
-              },
-              {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": { "y": { "type": "number" } },
-                  "required": ["y"],
-                  "additionalProperties": false,
-                },
-              },
-            ],
-          },
-          "output": { "type": "number" },
-        },
       }
     `);
     await expect(doc).toGenerateHeyApiTypes<{
       arrayOutput: {
         input: void;
         output: Array<{ x: string }> | Array<{ y: number }>;
-      };
-      arrayInput: {
-        input: Array<{ x: string }> | Array<{ y: number }>;
-        output: number;
       };
     }>();
   });

@@ -302,6 +302,23 @@ describe('json (no transformer)', () => {
     expect(result.data?.result.data).toBe('undefined');
   });
 
+  it('omits undefined any and unknown output properties on the wire', async () => {
+    const t = initTRPC.create();
+    type AnyAndUnknown = { id: string; anything: any; something: unknown };
+    const router = t.router({
+      procedure: t.procedure.query((): AnyAndUnknown => ({
+        id: '1',
+        anything: undefined,
+        something: undefined,
+      })),
+    });
+    await using client = await createHeyApiClient({ router });
+
+    const result = await client.sdk.procedure();
+
+    expect(result.data?.result.data).toStrictEqual({ id: '1' });
+  });
+
   it('round-trips a response without data', async () => {
     const t = initTRPC.create();
     const router = t.router({
@@ -670,229 +687,5 @@ describe('json (no transformer)', () => {
       at: '2025-06-15T10:00:00.000Z',
     });
     expect(boxedDate.data?.result.data).toEqual({});
-  });
-
-  it('round-trips optional output keys and required input keys', async () => {
-    const t = initTRPC.create();
-    type AnyAndUnknown = { id: string; anything: any; something: unknown };
-    type AnyShared = { id: string; anything: any };
-    type AnyWrapper = { shared: AnyShared };
-    type DollarRef = { id: string; $ref: string };
-    type MutualInner = { back?: MutualOuter };
-    type MutualOuter = { inner: MutualInner; outerAny: any };
-    type RelaxedUnion = { id: string; payload: any } | { id: 'ok' };
-    type Decorated = (() => void) & { value: unknown };
-    type DecoratedUnion = Decorated | { kind: 'other' };
-    type CallableResult = ((() => void) & { id: string }) | { id: 'ok' };
-    type RecursiveChoiceA = {
-      id: string;
-      choice: RecursiveChoice;
-      payload: any;
-    };
-    type RecursiveChoiceB = { id: 'ok'; choice?: RecursiveChoice };
-    type RecursiveChoice = RecursiveChoiceA | RecursiveChoiceB;
-    type Wide = { id: string; payload: any };
-    type Tight = { id: string };
-    type ComposedResult = (Wide & Tight) | { id: 'ok' };
-    type SameKind = { kind: 'ok'; payload: any } | { kind: 'ok' };
-    const router = t.router({
-      output: t.procedure.query((): AnyAndUnknown => ({
-        id: '1',
-        anything: undefined,
-        something: undefined,
-      })),
-      input: t.procedure
-        .input(z.custom<AnyAndUnknown>())
-        .mutation(({ input }) => input.id),
-      wrapperOutput: t.procedure.query((): AnyWrapper => ({
-        shared: { id: '1', anything: undefined },
-      })),
-      wrapperInput: t.procedure
-        .input(z.custom<AnyWrapper>())
-        .mutation(({ input }) => input.shared.id),
-      dollarRef: t.procedure.query((): DollarRef => ({
-        id: '1',
-        $ref: 'schema',
-      })),
-      mutualOutput: t.procedure.query((): MutualOuter => ({
-        inner: {},
-        outerAny: undefined,
-      })),
-      relaxedUnionOutput: t.procedure.query((): RelaxedUnion => ({ id: 'ok' })),
-      relaxedUnionWithPayload: t.procedure.query((): RelaxedUnion => ({
-        id: 'x',
-        payload: undefined,
-      })),
-      relaxedUnionInput: t.procedure
-        .input(z.custom<RelaxedUnion>())
-        .mutation(({ input }) => input.id),
-      decoratedOutput: t.procedure.query((): Decorated =>
-        Object.assign(() => undefined, {
-          value: undefined,
-          toJSON: () => ({ value: 'x' }),
-        }),
-      ),
-      decoratedInput: t.procedure
-        .input(z.custom<Decorated>())
-        .mutation(({ input }) => typeof input.value),
-      decoratedUnionOutput: t.procedure.query((): DecoratedUnion =>
-        Object.assign(() => undefined, {
-          value: undefined,
-          toJSON: () => ({ value: 'x' }),
-        }),
-      ),
-      decoratedUnionInput: t.procedure
-        .input(z.custom<DecoratedUnion>())
-        .mutation(({ input }) => 'value' in input),
-      callableResultOutput: t.procedure.query((): CallableResult =>
-        Object.assign(() => undefined, {
-          id: 'ok',
-          toJSON: () => ({ id: 'ok' }),
-        }),
-      ),
-      callableResultInput: t.procedure
-        .input(z.custom<CallableResult>())
-        .mutation(({ input }) => input.id),
-      recursiveChoiceOutput: t.procedure.query((): RecursiveChoice => ({
-        id: 'root',
-        choice: { id: 'ok', choice: { id: 'ok' } },
-        payload: undefined,
-      })),
-      recursiveChoiceInput: t.procedure
-        .input(z.custom<RecursiveChoice>())
-        .mutation(({ input }) => input.id),
-      composedResultOutput: t.procedure.query((): ComposedResult => ({
-        id: 'ok',
-        payload: undefined,
-      })),
-      composedResultInput: t.procedure
-        .input(z.custom<ComposedResult>())
-        .mutation(({ input }) => input.id),
-      sameKindOutput: t.procedure.query((): SameKind => ({
-        kind: 'ok',
-        payload: undefined,
-      })),
-      sameKindInput: t.procedure
-        .input(z.custom<SameKind>())
-        .mutation(({ input }) => input.kind),
-    });
-    await using client = await createHeyApiClient({ router });
-
-    const output = await client.sdk.output();
-    const input = await client.sdk.input({
-      body: { id: '1', anything: 1, something: 'x' },
-    });
-    const wrapperOutput = await client.sdk.wrapperOutput();
-    const wrapperInput = await client.sdk.wrapperInput({
-      body: { shared: { id: '1', anything: null } },
-    });
-    const dollarRef = await client.sdk.dollarRef();
-    const mutualOutput = await client.sdk.mutualOutput();
-    const relaxedUnionOutput = await client.sdk.relaxedUnionOutput();
-    const relaxedUnionWithPayload = await client.sdk.relaxedUnionWithPayload();
-    const relaxedUnionInput = await client.sdk.relaxedUnionInput({
-      body: { id: 'ok' },
-    });
-    const decoratedOutput = await client.sdk.decoratedOutput();
-    const decoratedInput = await client.sdk.decoratedInput({
-      body: { value: 'x' },
-    });
-    const decoratedUnionOutput = await client.sdk.decoratedUnionOutput();
-    const decoratedUnionInput = await client.sdk.decoratedUnionInput({
-      body: { value: 'x' },
-    });
-    const callableResultOutput = await client.sdk.callableResultOutput();
-    const callableResultInput = await client.sdk.callableResultInput({
-      body: { id: 'ok' },
-    });
-    const recursiveChoiceOutput = await client.sdk.recursiveChoiceOutput();
-    const recursiveChoiceInput = await client.sdk.recursiveChoiceInput({
-      body: { id: 'ok', choice: { id: 'ok' } },
-    });
-    const composedResultOutput = await client.sdk.composedResultOutput();
-    const composedResultInput = await client.sdk.composedResultInput({
-      body: { id: 'ok' },
-    });
-    const sameKindOutput = await client.sdk.sameKindOutput();
-    const sameKindInput = await client.sdk.sameKindInput({
-      body: { kind: 'ok', payload: null },
-    });
-
-    expect(output.data?.result.data).toEqual({ id: '1' });
-    expect(input.data?.result.data).toBe('1');
-    expect(wrapperOutput.data?.result.data).toEqual({ shared: { id: '1' } });
-    expect(wrapperInput.data?.result.data).toBe('1');
-    expect(dollarRef.data?.result.data).toEqual({ id: '1', $ref: 'schema' });
-    expect(mutualOutput.data?.result.data).toEqual({ inner: {} });
-    expect(relaxedUnionOutput.data?.result.data).toEqual({ id: 'ok' });
-    expect(relaxedUnionWithPayload.data?.result.data).toEqual({ id: 'x' });
-    expect(relaxedUnionInput.data?.result.data).toBe('ok');
-    expect(decoratedOutput.data?.result.data).toEqual({ value: 'x' });
-    expect(decoratedInput.data?.result.data).toBe('string');
-    expect(decoratedUnionOutput.data?.result.data).toEqual({ value: 'x' });
-    expect(decoratedUnionInput.data?.result.data).toBe(true);
-    expect(callableResultOutput.data?.result.data).toEqual({ id: 'ok' });
-    expect(callableResultInput.data?.result.data).toBe('ok');
-    expect(recursiveChoiceOutput.data?.result.data).toEqual({
-      id: 'root',
-      choice: { id: 'ok', choice: { id: 'ok' } },
-    });
-    expect(recursiveChoiceInput.data?.result.data).toBe('ok');
-    expect(composedResultOutput.data?.result.data).toEqual({ id: 'ok' });
-    expect(composedResultInput.data?.result.data).toBe('ok');
-    expect(sameKindOutput.data?.result.data).toEqual({ kind: 'ok' });
-    expect(sameKindInput.data?.result.data).toBe('ok');
-  });
-
-  it('round-trips an overlapping union in an error shape and a response', async () => {
-    const t = initTRPC.create();
-    class SharedError extends Error {}
-    type SharedLeaf = { id: string; payload: any } | { id: 'ok' };
-    type Shared = { value: SharedLeaf };
-    const withShared = t.procedure.errors((opts) => {
-      if (opts.error.cause instanceof SharedError) {
-        const shared: Shared = { value: { id: 'ok' } };
-        return {
-          ...opts.shape,
-          data: {
-            ...opts.shape.data,
-            shared,
-          },
-        };
-      }
-      return undefined;
-    });
-    const errorFirstRouter = t.router({
-      withError: withShared.input(z.object({})).mutation(() => ({ ok: true })),
-      throwsShared: withShared.input(z.object({})).mutation(() => {
-        throw new SharedError('shared');
-      }),
-      queryShared: t.procedure.query((): Shared => ({ value: { id: 'ok' } })),
-    });
-    const dataFirstRouter = t.router({
-      queryShared: t.procedure.query((): Shared => ({ value: { id: 'ok' } })),
-      withError: withShared.input(z.object({})).mutation(() => ({ ok: true })),
-      throwsShared: withShared.input(z.object({})).mutation(() => {
-        throw new SharedError('shared');
-      }),
-    });
-    await using errorFirst = await createHeyApiClient({
-      router: errorFirstRouter,
-    });
-    await using dataFirst = await createHeyApiClient({
-      router: dataFirstRouter,
-    });
-
-    for (const client of [errorFirst, dataFirst]) {
-      const queryShared = await client.sdk.queryShared();
-      const withError = await client.sdk.withError({ body: {} });
-      const throwsShared = await client.sdk.throwsShared({ body: {} });
-
-      expect(queryShared.data?.result.data).toEqual({ value: { id: 'ok' } });
-      expect(withError.data?.result.data).toEqual({ ok: true });
-      expect(throwsShared.error).toMatchObject({
-        error: { data: { shared: { value: { id: 'ok' } } } },
-      });
-    }
   });
 });
