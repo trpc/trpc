@@ -50,7 +50,14 @@ export type NextCacheLinkOptions<TRouter extends AnyRouter> = {
 // ts-prune-ignore-next
 export function experimental_nextCacheLink<TRouter extends AnyRouter>(
   opts: NextCacheLinkOptions<TRouter>,
-): TRPCLink<TRouter, { context: NextLinkContext }> {
+): TRPCLink<
+  TRouter,
+  {
+    context: NextLinkContext;
+    // the router's, as the options are checked against it
+    transformer: inferClientTypes<TRouter>['transformer'];
+  }
+> {
   const transformer = getTransformer(opts.transformer);
   return () =>
     ({ op }) =>

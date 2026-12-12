@@ -1,5 +1,6 @@
 import type { Observable, Observer } from '@trpc/server/observable';
 import type {
+  AnyClientTypes,
   InferrableClientTypes,
   Maybe,
   Simplify,
@@ -144,7 +145,48 @@ export interface LinkDecl {
    * as `.query(input, { context })`. `{}` declares that the link reads none.
    */
   context?: object;
+  /**
+   * Whether the link sends calls with a transformer: `true` with one,
+   * `false` without. The client checks it against the router's
+   * transformer. Links that don't send calls leave it out.
+   * @see https://trpc.io/docs/server/data-transformers
+   */
+  transformer?: boolean;
 }
+
+/**
+ * The `transformer` a link that sends calls declares. With the router's
+ * type known, it's the router's, as the options were checked against it.
+ * Inline in `createTRPCClient({ router, links })`, the link can't see the
+ * router, so it's whether `opts.transformer` was given.
+ * @internal
+ */
+export type inferLinkTransformer<
+  TRoot extends Pick<AnyClientTypes, 'transformer'>,
+  TTransformer,
+> = 0 extends 1 & TRoot['transformer']
+  ? undefined extends TTransformer
+    ? false
+    : true
+  : TRoot['transformer'];
+
+/**
+ * The `transformer` the links in `TLinks` declare, as a union. `never` if
+ * none declares one.
+ * @internal
+ */
+export type inferLinksTransformer<TLinks extends readonly unknown[]> =
+  TLinks[number] extends infer $Link
+    ? $Link extends { readonly '~decl'?: infer $Decl }
+      ? // per declaration, so a link's optional `~decl` adds nothing
+        $Decl extends { transformer: infer $Transformer }
+        ? // a link typed `TRPCLink<TRouter, any>` declares nothing
+          unknown extends $Transformer
+          ? never
+          : $Transformer
+        : never
+      : never
+    : never;
 
 /**
  * A link: a step every call goes through, such as logging or sending it

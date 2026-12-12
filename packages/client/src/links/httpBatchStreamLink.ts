@@ -21,6 +21,7 @@ import {
   resolveHTTPLinkOptions,
 } from './internals/httpUtils';
 import type { AugmentedOperationContext, Operation, TRPCLink } from './types';
+import type { inferLinkTransformer } from './types';
 
 /**
  * Options for {@link httpBatchStreamLink}. Takes the same options as
@@ -51,12 +52,24 @@ type BatchStreamOperation = Operation & {
  *
  * @see https://trpc.io/docs/client/links/httpBatchStreamLink
  */
-export function httpBatchStreamLink<TRouter extends AnyRouter>(
-  opts: HTTPBatchStreamLinkOptions<TRouter['_def']['_config']['$types']>,
+export function httpBatchStreamLink<
+  TRouter extends AnyRouter,
+  // captured so an inline link can declare whether it has one
+  TTransformer = unknown,
+>(
+  opts: HTTPBatchStreamLinkOptions<TRouter['_def']['_config']['$types']> & {
+    transformer?: TTransformer;
+  },
 ): TRPCLink<
   TRouter,
-  // its callbacks may read the fields added to `OperationContext`
-  { context: AugmentedOperationContext }
+  {
+    // its callbacks may read the fields added to `OperationContext`
+    context: AugmentedOperationContext;
+    transformer: inferLinkTransformer<
+      TRouter['_def']['_config']['$types'],
+      TTransformer
+    >;
+  }
 > {
   const resolvedOpts = resolveHTTPLinkOptions(opts);
   const maxURLLength = opts.maxURLLength ?? Infinity;
