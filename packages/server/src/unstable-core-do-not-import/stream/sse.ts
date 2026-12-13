@@ -323,10 +323,16 @@ export function sseStreamConsumer<TConfig extends ConsumerConfig>(
   let _es: InstanceType<TConfig['EventSource']> | null = null;
 
   const createStream = () => {
+    let cancelled = false;
     let removeAbortListener: () => void = noop;
     const stream = new ReadableStream<ConsumerStreamResult<TConfig>>({
       async start(controller) {
         const [url, init] = await Promise.all([opts.url(), opts.init()]);
+        // A reconnect can time out while we wait for connection params.
+        // Its reader is already gone, so nothing would close this EventSource.
+        if (cancelled) {
+          return;
+        }
         const eventSource = (_es = new opts.EventSource(
           url,
           init,
@@ -428,6 +434,7 @@ export function sseStreamConsumer<TConfig extends ConsumerConfig>(
         }
       },
       cancel() {
+        cancelled = true;
         _es?.close();
         removeAbortListener();
       },

@@ -5,5 +5,6 @@
     "lib": ["es2023", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
     "target": "es2022",
     "esModuleInterop": true
-  }
+  },
+  "exclude": ["test/.cache"]
 }
