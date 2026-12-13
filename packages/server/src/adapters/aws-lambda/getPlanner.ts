@@ -44,6 +44,11 @@ interface Processor<TEvent extends LambdaEvent> {
   toStream: (response: Response, stream: Writable) => Promise<void>;
 }
 
+// `/trpc/hello/` asks for `hello`, as in the fetch and standalone adapters
+function dropTrailingSlash(path: string) {
+  return path.endsWith('/') ? path.slice(0, -1) : path;
+}
+
 function getHeadersAndCookiesFromResponse(response: Response) {
   const headers = Object.fromEntries(response.headers.entries());
 
@@ -56,12 +61,24 @@ function getHeadersAndCookiesFromResponse(response: Response) {
   return { headers, cookies };
 }
 
+/**
+ * A route that ends in one plain parameter, such as `/trpc/{procedure}`,
+ * names the procedure with that parameter.
+ */
+function getTrailingParameter(
+  template: string,
+  pathParameters: Record<string, string | undefined> | null | undefined,
+) {
+  const name = /\{([^}+]+)\}\/?$/.exec(template)?.[1];
+  return name === undefined ? undefined : pathParameters?.[name];
+}
+
 const v1Processor: Processor<APIGatewayProxyEvent> = {
   // same as getPath above
   getTRPCPath: (event) => {
     if (!event.pathParameters) {
       // Then this event was not triggered by a resource denoted with {proxy+}
-      return event.path.split('/').pop() ?? '';
+      return dropTrailingSlash(event.path).split('/').pop() ?? '';
     }
     const matches = event.resource.matchAll(/\{(.*?)\}/g);
     for (const match of matches) {
@@ -71,7 +88,10 @@ const v1Processor: Processor<APIGatewayProxyEvent> = {
         return event.pathParameters[group.replace('+', '')] ?? '';
       }
     }
-    return event.path.slice(1);
+    return (
+      getTrailingParameter(event.resource, event.pathParameters) ??
+      event.path.slice(1)
+    );
   },
   url(event) {
     const hostname: string =
@@ -159,7 +179,10 @@ const v2Processor: Processor<APIGatewayProxyEventV2> = {
         return event.pathParameters[group.replace('+', '')] ?? '';
       }
     }
-    return event.rawPath.slice(1);
+    return (
+      getTrailingParameter(event.routeKey, event.pathParameters) ??
+      event.rawPath.slice(1)
+    );
   },
   url(event) {
     return {
@@ -246,7 +269,7 @@ export function getPlanner<TEvent extends LambdaEvent>(event: TEvent) {
   const request = new Request(url, init);
 
   return {
-    path: processor.getTRPCPath(event),
+    path: dropTrailingSlash(processor.getTRPCPath(event)),
     request,
     toResult: processor.toResult,
     toStream: processor.toStream,

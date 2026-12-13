@@ -439,12 +439,14 @@ function createLineAccumulator(
     .pipeThrough(
       new TransformStream<string, string>({
         transform(chunk, controller) {
-          lineAggregate += chunk;
-          const parts = lineAggregate.split('\n');
-          lineAggregate = parts.pop() ?? '';
-          for (const part of parts) {
-            controller.enqueue(part);
+          // only split the new chunk, so a line spread over many chunks is
+          // not scanned again for every chunk
+          const parts = chunk.split('\n');
+          const rest = parts.pop() ?? '';
+          for (const [index, part] of parts.entries()) {
+            controller.enqueue(index === 0 ? lineAggregate + part : part);
           }
+          lineAggregate = parts.length === 0 ? lineAggregate + rest : rest;
         },
       }),
     );
@@ -486,6 +488,8 @@ function createStreamsManager(opts: {
     ChunkIndex,
     ReturnType<typeof createStreamController>
   >();
+  /** How many controllers are still open */
+  let openControllerCount = 0;
   /** The head key each decoded chunk is under */
   const headKeys = new Map<ChunkIndex, string>();
   /** How many chunks under each head key are still open */
@@ -496,7 +500,7 @@ function createStreamsManager(opts: {
    * Checks if there are no pending controllers or deferred promises
    */
   function isEmpty() {
-    return Array.from(controllerMap.values()).every((c) => c.closed);
+    return openControllerCount === 0;
   }
 
   /**
@@ -553,7 +557,12 @@ function createStreamsManager(opts: {
         clear();
       },
     };
+    // Pairs with the decrement in `clear()`
+    openControllerCount++;
     function clear() {
+      if (!streamController.closed) {
+        openControllerCount--;
+      }
       Object.assign(streamController, {
         closed: true,
         close: () => {

@@ -800,6 +800,43 @@ test('subscription reconnects with an array input', async () => {
   expect(ctx.onError).toHaveBeenCalledTimes(1);
 });
 
+test('subscription reports a non-retryable error to `onError` with its original code', async () => {
+  const t = initTRPC.create();
+
+  const appRouter = t.router({
+    hello: t.procedure.subscription(async function* () {
+      yield 'hello';
+      throw new TRPCError({ code: 'FORBIDDEN', message: 'no access' });
+    }),
+  });
+
+  const ctx = localLinkClient<typeof appRouter>({
+    router: appRouter,
+    createContext: async () => ({}),
+  });
+  const { client } = ctx;
+
+  const received: string[] = [];
+  const err = await new Promise<unknown>((resolve, reject) => {
+    client.hello.subscribe(undefined, {
+      onData: (data) => {
+        received.push(data);
+      },
+      onError: resolve,
+      onComplete: () => reject(new Error('expected the subscription to error')),
+    });
+  });
+
+  assert(isTRPCClientError<typeof appRouter>(err));
+  expect(received).toEqual(['hello']);
+  // the subscriber gets the code that was thrown
+  expect(err.data).toMatchObject({ code: 'FORBIDDEN' });
+
+  // `onError` gets the same error, not one wrapping the client error
+  expect(ctx.onError).toHaveBeenCalledOnce();
+  expect(ctx.onError.mock.calls[0]?.[0].error.code).toBe('FORBIDDEN');
+});
+
 test('forwards origin error as cause when using localLink', async () => {
   const t = initTRPC.create();
 

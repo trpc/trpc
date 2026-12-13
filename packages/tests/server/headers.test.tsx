@@ -16,6 +16,11 @@ describe('pass headers', () => {
         'x-special': opts.ctx.headers['x-special'],
       };
     }),
+    bye: t.procedure.mutation((opts) => {
+      return {
+        'content-type': opts.ctx.headers['content-type'],
+      };
+    }),
   });
 
   type AppRouter = typeof appRouter;
@@ -194,5 +199,37 @@ Object {
         "x-special": "special header",
       }
     `);
+  });
+
+  test('leaves out a header whose value is undefined', async () => {
+    await using ctx = createTestCtx();
+    const client = createTRPCClient<AppRouter>({
+      links: [
+        httpLink({
+          url: ctx.httpUrl,
+          headers() {
+            return { 'x-special': undefined };
+          },
+        }),
+      ],
+    });
+    expect(await client.hello.query()).toEqual({});
+  });
+
+  test('keeps the JSON content-type when the caller sets it to undefined', async () => {
+    await using ctx = createTestCtx();
+    const client = createTRPCClient<AppRouter>({
+      links: [
+        httpLink({
+          url: ctx.httpUrl,
+          headers() {
+            return { 'content-type': undefined };
+          },
+        }),
+      ],
+    });
+    expect(await client.bye.mutate()).toEqual({
+      'content-type': 'application/json',
+    });
   });
 });

@@ -745,6 +745,100 @@ describe('issue #7502 - keepAlive must register a single ping interval', () => {
   });
 });
 
+describe('a status a procedure sets on the reply', () => {
+  async function setup() {
+    const onAbort = vi.fn();
+    const t = initTRPC.context<Context>().create();
+    const router = t.router({
+      accepted: t.procedure.query(({ ctx }) => {
+        ctx.res.status(202);
+        return 'accepted';
+      }),
+      teapot: t.procedure.query(({ ctx }) => {
+        ctx.res.status(418);
+        throw new Error('I am a teapot');
+      }),
+      noContent: t.procedure.mutation(({ ctx }) => {
+        ctx.res.status(204);
+      }),
+      resetContent: t.procedure.query(({ ctx }) => {
+        ctx.res.status(205);
+        return 'reset';
+      }),
+      ticks: t.procedure.subscription(({ ctx, signal }) => {
+        ctx.res.status(204);
+        signal?.addEventListener('abort', onAbort);
+        return (async function* () {
+          for (;;) {
+            yield 'tick';
+            await new Promise((resolve) => setTimeout(resolve, 10));
+          }
+        })();
+      }),
+    });
+    const instance = fastify({ logger: false });
+    await instance.register(fastifyTRPCPlugin, {
+      prefix: config.prefix,
+      trpcOptions: { router, createContext },
+    });
+    const url = new URL(await instance.listen({ port: 0 }));
+    return makeAsyncResource(
+      { url: `http://localhost:${url.port}${config.prefix}`, onAbort },
+      () => instance.close(),
+    );
+  }
+
+  test('is sent', async () => {
+    await using app = await setup();
+    const res = await globalThis.fetch(`${app.url}/accepted`);
+
+    expect(res.status).toBe(202);
+    expect(res.headers.get('content-type')).toBe('application/json');
+    expect(await res.json()).toEqual({ result: { data: 'accepted' } });
+  });
+
+  test('is sent when the call fails', async () => {
+    await using app = await setup();
+    const res = await globalThis.fetch(`${app.url}/teapot`);
+
+    expect(res.status).toBe(418);
+    expect(await res.json()).toMatchObject({
+      error: { message: 'I am a teapot' },
+    });
+  });
+
+  test('is sent without a body when it allows none', async () => {
+    await using app = await setup();
+    const res = await globalThis.fetch(`${app.url}/noContent`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+    });
+
+    expect(res.status).toBe(204);
+    expect(await res.text()).toBe('');
+  });
+
+  test('is sent without chunked framing when it allows no body', async () => {
+    await using app = await setup();
+    const res = await globalThis.fetch(`${app.url}/resetContent?batch=1`, {
+      headers: { 'trpc-accept': 'application/jsonl' },
+    });
+
+    expect(res.status).toBe(205);
+    expect(res.headers.get('transfer-encoding')).toBeNull();
+  });
+
+  test('stops a subscription when it allows no body', async () => {
+    await using app = await setup();
+    const res = await globalThis.fetch(`${app.url}/ticks`, {
+      headers: { accept: 'text/event-stream' },
+    });
+
+    expect(res.status).toBe(204);
+    await vi.waitFor(() => expect(app.onAbort).toHaveBeenCalled());
+  });
+});
+
 test('trpcOptions accepts the websocket handler options', () => {
   type TRPCOptions = FastifyTRPCPluginOptions<AppRouter>['trpcOptions'];
   type WSOptions = WSSHandlerOptions<AppRouter>;

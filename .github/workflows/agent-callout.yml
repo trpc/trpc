@@ -1,0 +1,58 @@
+name: Agent callout
+
+# Keeps the "An agent is working on this PR" callout from
+# .agents/skills/pr-agent-callout out of main. The merge queue squashes with
+# the PR body as the commit message, so a callout left in the body would land
+# in main's history.
+#
+# - On the PR, it fails while the body has the callout. Clearing the callout
+#   edits the body, which reruns this check.
+# - In the merge queue, it checks the commit messages that would land, which
+#   were written from the bodies when the PRs were queued.
+
+on:
+  pull_request:
+    types:
+      - opened
+      - edited
+      - reopened
+      - synchronize
+  merge_group:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: no agent callout
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the PR body
+        if: github.event_name == 'pull_request'
+        env:
+          TEXT: ${{ github.event.pull_request.body }}
+        run: |
+          if [[ $TEXT == *'<!-- agent-callout:'* ]]; then
+            echo "::error::An agent is still working on this PR. Wait for it to finish, or remove the callout at the top of the PR body (.agents/skills/pr-agent-callout/callout.sh clear)."
+            exit 1
+          fi
+          echo "✅ No agent callout"
+
+      - name: Check the queued commit messages
+        if: github.event_name == 'merge_group'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+        run: |
+          TEXT=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE_SHA...$HEAD_SHA" \
+            --jq '.commits[].commit.message')
+          if [[ $TEXT == *'<!-- agent-callout:'* ]]; then
+            echo "::error::A commit in this merge group has an agent callout in its message. Remove the callout from the PR body and queue the PR again."
+            exit 1
+          fi
+          echo "✅ No agent callout"

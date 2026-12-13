@@ -1188,3 +1188,88 @@ test('calls onSettled once every streamed part under a head key has closed', asy
   await vi.waitFor(() => expect(settled).toEqual(['2', '0', '1']));
   end.resolve();
 });
+
+/** The consumer's `Map` of stream controllers, told by the values it holds */
+function isControllerMap(map: unknown) {
+  if (!(map instanceof Map)) {
+    return false;
+  }
+  const first = [...map.values()][0] as { enqueue?: unknown } | undefined;
+  return typeof first?.enqueue === 'function';
+}
+
+test('closing many controllers does not rescan the controller map', async () => {
+  const count = 50;
+  const data = Object.fromEntries(
+    Array.from({ length: count }, (_, i) => [i, Promise.resolve(i)]),
+  );
+  const lines = await collectLines(jsonlStreamProducer({ data }));
+
+  using valuesSpy = vi.spyOn(Map.prototype, 'values');
+  const abortController = new AbortController();
+  await jsonlStreamConsumer({
+    from: streamFromLines(lines),
+    abortController,
+  });
+  await vi.waitFor(() => expect(abortController.signal.aborted).toBe(true));
+  // copied, as `isControllerMap()` calls `values()` and adds to the contexts
+  const maps = [...valuesSpy.mock.contexts];
+
+  // `closeAll()` walks the map once, `isEmpty()` used to walk it again per close
+  const scans = maps.filter(isControllerMap).length;
+  expect(scans).toBeLessThanOrEqual(1);
+});
+
+function streamFromLinesInChunks(
+  lines: string[],
+  chunkSize: number,
+): ReadableStream<Uint8Array> {
+  const bytes = new TextEncoder().encode(
+    lines.map((line) => line + '\n').join(''),
+  );
+  return readableStreamFrom(
+    run(async function* () {
+      for (let i = 0; i < bytes.length; i += chunkSize) {
+        yield bytes.slice(i, i + chunkSize);
+      }
+    }),
+  );
+}
+
+test('decodes lines split across many small chunks', async () => {
+  const data = {
+    0: Promise.resolve({ text: 'ä€😀'.repeat(200) }),
+    1: Promise.resolve([1, 2, 3]),
+  };
+  const lines = await collectLines(jsonlStreamProducer({ data }));
+
+  const [head] = await jsonlStreamConsumer<typeof data>({
+    from: streamFromLinesInChunks(lines, 7),
+    abortController: new AbortController(),
+  });
+
+  expect(await head[0]).toEqual({ text: 'ä€😀'.repeat(200) });
+  expect(await head[1]).toEqual([1, 2, 3]);
+});
+
+test('a line spread over many chunks is not rescanned for every chunk', async () => {
+  const text = 'x'.repeat(200_000);
+  const data = { 0: Promise.resolve(text) };
+  const lines = await collectLines(jsonlStreamProducer({ data }));
+  const totalLength = lines.join('\n').length;
+
+  using splitSpy = vi.spyOn(String.prototype, 'split');
+  const [head] = await jsonlStreamConsumer<typeof data>({
+    from: streamFromLinesInChunks(lines, 1_000),
+    abortController: new AbortController(),
+  });
+  expect(await head[0]).toBe(text);
+
+  // the accumulator used to split the whole buffered line again on every
+  // chunk, which is quadratic in the length of a line
+  const scanned = splitSpy.mock.contexts
+    .map((context) => String(context))
+    .filter((str) => str.includes('xxxx'))
+    .reduce((sum, str) => sum + str.length, 0);
+  expect(scanned).toBeLessThanOrEqual(totalLength * 2);
+});

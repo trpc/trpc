@@ -155,6 +155,19 @@ export function createTRPCErrorInterceptor(
   };
 }
 
+function setBodylessPostContentType(request: Request) {
+  // Hey API drops Content-Type for empty bodies. tRPC still needs it to
+  // recognize a JSON mutation with omitted input.
+  if (
+    request.method === 'POST' &&
+    request.body === null &&
+    !request.headers.has('content-type')
+  ) {
+    request.headers.set('content-type', 'application/json');
+  }
+  return request;
+}
+
 /**
  * Configures a hey-api client for use with a tRPC OpenAPI backend.
  *
@@ -185,6 +198,10 @@ export function configureTRPCHeyApiClient(
   const trpcConfig = createTRPCHeyApiClientConfig({ transformer });
 
   client.setConfig({ ...heyConfig, ...trpcConfig });
+
+  if (!client.interceptors.request.exists(setBodylessPostContentType)) {
+    client.interceptors.request.use(setBodylessPostContentType);
+  }
 
   if (transformer) {
     client.interceptors.error.use(createTRPCErrorInterceptor(transformer));

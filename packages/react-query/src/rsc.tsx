@@ -23,6 +23,7 @@ import type {
   TypeError,
 } from '@trpc/server/unstable-core-do-not-import';
 import * as React from 'react';
+import { getClientArgs } from './internals/getClientArgs';
 import { getQueryKeyInternal } from './internals/getQueryKey';
 import type {
   TRPCFetchInfiniteQueryOptions,
@@ -121,9 +122,28 @@ export function createHydrationHelpers<TRouter extends AnyRouter>(
     ) as unknown as DecorateProcedure<RootTypes, AnyProcedure>;
 
     const input = args[0];
-    const promise = proc(input);
-
     const helper = path.pop();
+    if (helper === 'prefetchInfinite') {
+      const args1 = args[1] as Maybe<
+        TRPCFetchInfiniteQueryOptions<any, any, any>
+      >;
+
+      return getQueryClient().prefetchInfiniteQuery({
+        ...args1,
+        queryKey: getQueryKeyInternal(path, input, 'infinite'),
+        // each page asks for its own cursor, as `useInfiniteQuery` does
+        queryFn: (queryFnOpts) => {
+          const [, pageInput] = getClientArgs([path, { input }], undefined, {
+            pageParam: queryFnOpts.pageParam ?? undefined,
+            direction: queryFnOpts.direction,
+          });
+          return proc(pageInput);
+        },
+        initialPageParam: args1?.initialCursor ?? null,
+      });
+    }
+
+    const promise = proc(input);
     if (helper === 'prefetch') {
       const args1 = args[1] as Maybe<
         TRPCFetchInfiniteQueryOptions<any, any, any>
@@ -133,18 +153,6 @@ export function createHydrationHelpers<TRouter extends AnyRouter>(
         ...args1,
         queryKey: getQueryKeyInternal(path, input, 'query'),
         queryFn: () => promise,
-      });
-    }
-    if (helper === 'prefetchInfinite') {
-      const args1 = args[1] as Maybe<
-        TRPCFetchInfiniteQueryOptions<any, any, any>
-      >;
-
-      return getQueryClient().prefetchInfiniteQuery({
-        ...args1,
-        queryKey: getQueryKeyInternal(path, input, 'infinite'),
-        queryFn: () => promise,
-        initialPageParam: args1?.initialCursor ?? null,
       });
     }
 

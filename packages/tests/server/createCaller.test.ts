@@ -1,6 +1,7 @@
 import { ignoreErrors } from '@trpc/server/__tests__/suppressLogs';
 import { waitError } from '@trpc/server/__tests__/waitError';
 import { initTRPC, TRPCError } from '@trpc/server';
+import { lazy } from '@trpc/server/unstable-core-do-not-import';
 import { z } from 'zod';
 
 describe('with context', () => {
@@ -289,5 +290,48 @@ describe('onError handler', () => {
     const err = await waitError(caller.thrower());
 
     expect(err.message).toBe('custom error');
+  });
+
+  test('calls the onError handler when a lazy router fails to load', async () => {
+    const childRouter = t.router({
+      foo: t.procedure.query(() => 'foo'),
+    });
+    const lazyRouter = t.router({
+      child: lazy(async (): Promise<typeof childRouter> => {
+        throw new Error('chunk load failed');
+      }),
+    });
+    const callerHandler = vi.fn();
+    const caller = t.createCallerFactory(lazyRouter)(ctx, {
+      onError: callerHandler,
+    });
+
+    await expect(caller.child.foo()).rejects.toThrow('chunk load failed');
+
+    expect(callerHandler).toHaveBeenCalledOnce();
+    expect(callerHandler.mock.calls[0]?.[0]).toMatchObject({
+      error: { message: 'chunk load failed' },
+      path: 'child.foo',
+      type: 'unknown',
+    });
+  });
+
+  test('names the full path when there is no procedure', async () => {
+    const nestedRouter = t.router({
+      post: t.router({
+        list: t.procedure.query(() => []),
+      }),
+    });
+    const callerHandler = vi.fn();
+    const caller = t.createCallerFactory(nestedRouter)(ctx, {
+      onError: callerHandler,
+    });
+
+    // @ts-expect-error - there is no `post.nope` procedure
+    const err = await waitError(caller.post.nope(), TRPCError);
+
+    expect(err.code).toBe('NOT_FOUND');
+    expect(err.message).toBe('No procedure found on path "post.nope"');
+    expect(callerHandler).toHaveBeenCalledOnce();
   });
 });

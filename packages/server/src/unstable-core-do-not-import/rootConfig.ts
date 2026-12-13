@@ -37,6 +37,17 @@ export interface JSONLConfig extends Pick<JSONLProducerOptions, 'pingMs'> {
   contentType?: JSONLContentType;
 }
 
+export interface SSEConfig extends Pick<
+  SSEStreamProducerOptions,
+  'ping' | 'emitAndEndImmediately' | 'maxDurationMs' | 'client'
+> {
+  /**
+   * Whether subscriptions can be served over SSE.
+   * @default true
+   */
+  enabled?: boolean;
+}
+
 /**
  * The default check to see if we're in a server
  */
@@ -101,19 +112,18 @@ export interface RootConfig<TTypes extends RootTypes> {
   defaultMeta?: TTypes['meta'] extends object ? TTypes['meta'] : never;
 
   /**
-   * Options for subscriptions over server-sent events (SSE).
+   * Options for subscriptions over server-sent events (SSE). Pass a function
+   * to choose options from the procedure path, request context, and procedure
+   * metadata. Return `undefined` for the defaults.
    * @see https://trpc.io/docs/client/links/httpSubscriptionLink#sse-options-on-the-server
    */
-  sse?: {
-    /**
-     * Whether subscriptions can be served over SSE.
-     * @default true
-     */
-    enabled?: boolean;
-  } & Pick<
-    SSEStreamProducerOptions,
-    'ping' | 'emitAndEndImmediately' | 'maxDurationMs' | 'client'
-  >;
+  sse?:
+    | SSEConfig
+    | ((opts: {
+        path: string;
+        ctx: TTypes['ctx'];
+        meta: TTypes['meta'] | undefined;
+      }) => SSEConfig | undefined);
 
   /**
    * Options for streamed batch responses, which `httpBatchStreamLink`

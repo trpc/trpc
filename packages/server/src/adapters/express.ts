@@ -38,7 +38,10 @@ export function createExpressMiddleware<TRouter extends AnyRouter>(
   return (req, res) => {
     let path = '';
     run(async () => {
-      path = req.path.slice(req.path.lastIndexOf('/') + 1);
+      const pathname = req.path.endsWith('/')
+        ? req.path.slice(0, -1)
+        : req.path;
+      path = pathname.slice(pathname.lastIndexOf('/') + 1);
 
       await nodeHTTPRequestHandler({
         ...opts,

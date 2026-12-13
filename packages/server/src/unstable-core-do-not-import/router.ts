@@ -537,14 +537,14 @@ export function createCallerFactory<
             return _def;
           }
 
-          const procedure = await getProcedureAtPath(router, fullPath);
-
+          let procedure: AnyProcedure | null = null;
           let ctx: Context | undefined = undefined;
           try {
+            procedure = await getProcedureAtPath(router, fullPath);
             if (!procedure) {
               throw new TRPCError({
                 code: 'NOT_FOUND',
-                message: `No procedure found on path "${path}"`,
+                message: `No procedure found on path "${fullPath}"`,
               });
             }
             ctx = isFunction(ctxOrCallback)

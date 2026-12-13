@@ -510,7 +510,8 @@ function createRecursiveUtilsProxy<TRouter extends AnyRouter>(
       prefetchInfinite: () => context.prefetchInfiniteQuery(queryKey, args[0]),
       ensureData: () => context.ensureQueryData(queryKey, ...args),
       invalidate: () => context.invalidateQueries(queryKey, ...args),
-      reset: () => context.resetQueries(queryKey, ...args),
+      // `reset(input, options)` has no filters argument
+      reset: () => context.resetQueries(queryKey, undefined, args[0]),
       refetch: () => context.refetchQueries(queryKey, ...args),
       cancel: () => context.cancelQuery(queryKey, ...args),
       setData: () => {

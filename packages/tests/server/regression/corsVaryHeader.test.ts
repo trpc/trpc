@@ -15,12 +15,12 @@ const router = t.router({
   hello: t.procedure.query(() => 'world'),
 });
 
-async function startStandaloneServer() {
+async function startStandaloneServer(opts: { vary: string }) {
   const server = createHTTPServer({
     router,
     middleware: (req, res, next) => {
       res.setHeader('Access-Control-Allow-Origin', req.headers.origin ?? '');
-      res.setHeader('Vary', 'Origin');
+      res.setHeader('Vary', opts.vary);
       next();
     },
   });
@@ -36,11 +36,11 @@ async function startStandaloneServer() {
   });
 }
 
-async function startFastifyServer() {
+async function startFastifyServer(opts: { vary: string }) {
   const instance = fastify();
   instance.addHook('onRequest', async (req, reply) => {
     reply.header('Access-Control-Allow-Origin', req.headers.origin ?? '');
-    reply.header('Vary', 'Origin');
+    reply.header('Vary', opts.vary);
   });
   instance.register(fastifyTRPCPlugin, { trpcOptions: { router } });
   const url = await instance.listen({ port: 0 });
@@ -49,7 +49,7 @@ async function startFastifyServer() {
 }
 
 test('the standalone adapter keeps the Vary header a middleware set', async () => {
-  await using $ = await startStandaloneServer();
+  await using $ = await startStandaloneServer({ vary: 'Origin' });
 
   const res = await fetch(`${$.url}/hello`, {
     headers: { origin: 'https://a.example.com' },
@@ -63,7 +63,7 @@ test('the standalone adapter keeps the Vary header a middleware set', async () =
 });
 
 test('the Fastify adapter keeps the Vary header a hook set', async () => {
-  await using $ = await startFastifyServer();
+  await using $ = await startFastifyServer({ vary: 'Origin' });
 
   const res = await fetch(`${$.url}/hello`, {
     headers: { origin: 'https://a.example.com' },
@@ -74,4 +74,24 @@ test('the Fastify adapter keeps the Vary header a hook set', async () => {
     'https://a.example.com',
   );
   expect(res.headers.get('vary')).toBe('Origin, trpc-accept, accept');
+});
+
+// `Vary: *` already means the response varies on everything, and RFC 9110
+// lets `*` only stand alone
+test('the standalone adapter keeps a Vary: * a middleware set', async () => {
+  await using $ = await startStandaloneServer({ vary: '*' });
+
+  const res = await fetch(`${$.url}/hello`);
+
+  expect(res.status).toBe(200);
+  expect(res.headers.get('vary')).toBe('*');
+});
+
+test('the Fastify adapter keeps a Vary: * a hook set', async () => {
+  await using $ = await startFastifyServer({ vary: '*' });
+
+  const res = await fetch(`${$.url}/hello`);
+
+  expect(res.status).toBe(200);
+  expect(res.headers.get('vary')).toBe('*');
 });

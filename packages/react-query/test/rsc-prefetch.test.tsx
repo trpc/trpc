@@ -128,3 +128,38 @@ test('rsc prefetch helpers', async () => {
   // Should not have fetched from CC but taken promise from server client
   expect(fetchSpy).toHaveBeenCalledTimes(0);
 });
+
+test('rsc prefetchInfinite starts from initialCursor', async () => {
+  const t = initTRPC.create();
+  const listInvocations = vi.fn();
+  const appRouter = t.router({
+    list: t.procedure
+      .input(
+        z.object({
+          cursor: z.number().nullish(),
+          direction: z.enum(['forward', 'backward']).optional(),
+        }),
+      )
+      .query((opts) => {
+        listInvocations(opts.input);
+        const cursor = opts.input.cursor ?? 0;
+        return { items: [cursor], nextCursor: cursor + 1 };
+      }),
+  });
+  const queryClient = new QueryClient();
+  const { trpc } = createHydrationHelpers<typeof appRouter>(
+    t.createCallerFactory(appRouter)({}),
+    () => queryClient,
+  );
+
+  await trpc.list.prefetchInfinite({}, { initialCursor: 5 });
+
+  expect(listInvocations.mock.calls).toEqual([
+    [{ cursor: 5, direction: 'forward' }],
+  ]);
+  const [query] = queryClient.getQueryCache().getAll();
+  expect(query?.state.data).toEqual({
+    pages: [{ items: [5], nextCursor: 6 }],
+    pageParams: [5],
+  });
+});

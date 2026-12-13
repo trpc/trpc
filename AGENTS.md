@@ -11,7 +11,7 @@ Run them from the repo root.
 
 ## Layout
 
-- `packages/*`: the `@trpc/*` packages. Most integration tests are in `packages/tests/server/`.
+- `packages/*`: the `@trpc/*` packages. Most integration tests are in `packages/tests/server/`. `@trpc/openapi` tests: [`packages/openapi/AGENTS.md`](packages/openapi/AGENTS.md).
 - `www/v11/docs/<path>.md`: the docs, served at `/docs/<path>`.
 - `packages/*/skills/` are generated from docs frontmatter when packing; edit the docs page instead.
 

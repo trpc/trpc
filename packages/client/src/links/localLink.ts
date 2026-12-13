@@ -285,7 +285,7 @@ export function localLink<TRouter extends AnyRouter>(
                           TRPC_ERROR_CODES_BY_KEY[error.code],
                         )
                       ) {
-                        throw coerceToTRPCClientError(error);
+                        throw error;
                       }
 
                       onErrorCallback(error);

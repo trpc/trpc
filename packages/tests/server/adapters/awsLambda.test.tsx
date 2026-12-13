@@ -352,6 +352,41 @@ test('test v1 can find procedure even if resource is not proxied', async () => {
   `);
 });
 
+test('test v1 accepts a trailing slash when resource is not proxied', async () => {
+  const { body, statusCode } = await handler(
+    mockAPIGatewayProxyEventV1({
+      headers: { 'Content-Type': 'application/json', 'X-USER': 'Robin' },
+      method: 'GET',
+      path: 'leading/prefix/hello/',
+      queryStringParameters: {},
+      resource: '/leading/prefix/hello',
+    }),
+    mockAPIGatewayContext(),
+  );
+  expect(statusCode).toBe(200);
+  expect(JSON.parse(body)).toEqual({
+    result: { data: { text: 'hello Robin' } },
+  });
+});
+
+test('test v1 finds the procedure when the resource has a non-greedy path parameter', async () => {
+  const { body, statusCode } = await handler(
+    mockAPIGatewayProxyEventV1({
+      headers: { 'Content-Type': 'application/json', 'X-USER': 'Robin' },
+      method: 'GET',
+      path: 'trpc/hello',
+      queryStringParameters: {},
+      pathParameters: { procedure: 'hello' },
+      resource: '/trpc/{procedure}',
+    }),
+    mockAPIGatewayContext(),
+  );
+  expect(statusCode).toBe(200);
+  expect(JSON.parse(body)).toEqual({
+    result: { data: { text: 'hello Robin' } },
+  });
+});
+
 test('bad type', async () => {
   const { body, ...result } = await handler(
     mockAPIGatewayProxyEventV1({
@@ -448,6 +483,27 @@ test('test v2 format', async () => {
   `);
 });
 
+test('test v2 format accepts a trailing slash', async () => {
+  const handler2 = trpcLambda.awsLambdaRequestHandler({
+    router,
+    createContext: ({ info }) => ({ user: 'Lilja', info }),
+  });
+  const { body, statusCode } = await handler2(
+    mockAPIGatewayProxyEventV2({
+      headers: { 'Content-Type': 'application/json' },
+      method: 'GET',
+      path: 'hello/',
+      queryStringParameters: {},
+      routeKey: '$default',
+    }),
+    mockAPIGatewayContext(),
+  );
+  expect(statusCode).toBe(200);
+  expect(JSON.parse(body ?? '')).toEqual({
+    result: { data: { text: 'hello Lilja' } },
+  });
+});
+
 test('test v2 format with multiple / in query key', async () => {
   const createContext = async ({
     event,
@@ -540,6 +596,52 @@ test('test v2 format with non default routeKey', async () => {
     }
   `);
 });
+const v2Handler = trpcLambda.awsLambdaRequestHandler({
+  router,
+  createContext: async ({
+    event,
+    info,
+  }: trpcLambda.CreateAWSLambdaContextOptions<APIGatewayProxyEventV2>) => ({
+    user: event.headers['X-USER'],
+    info,
+  }),
+});
+
+test('test v2 keeps the whole path of a route without parameters', async () => {
+  const { body, statusCode } = await v2Handler(
+    mockAPIGatewayProxyEventV2({
+      headers: { 'Content-Type': 'application/json' },
+      method: 'GET',
+      routeKey: 'GET /hello/darkness/my/old/friend',
+      path: 'hello/darkness/my/old/friend',
+      queryStringParameters: {},
+    }),
+    mockAPIGatewayContext(),
+  );
+  expect(statusCode).toBe(200);
+  expect(JSON.parse(body ?? '')).toEqual({
+    result: { data: { text: "I've come to talk with you again" } },
+  });
+});
+
+test('test v2 finds the procedure when the route has a non-greedy path parameter', async () => {
+  const { body, statusCode } = await v2Handler(
+    mockAPIGatewayProxyEventV2({
+      headers: { 'Content-Type': 'application/json', 'X-USER': 'Lilja' },
+      method: 'GET',
+      routeKey: 'ANY /trpc/{procedure}',
+      path: 'trpc/hello',
+      queryStringParameters: {},
+      pathParameters: { procedure: 'hello' },
+    }),
+    mockAPIGatewayContext(),
+  );
+  expect(statusCode).toBe(200);
+  expect(JSON.parse(body ?? '')).toEqual({
+    result: { data: { text: 'hello Lilja' } },
+  });
+});
+
 test('test v2 format with non default routeKey and nested router', async () => {
   const createContext = async ({
     event,
