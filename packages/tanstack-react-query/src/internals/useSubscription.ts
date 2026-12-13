@@ -180,15 +180,14 @@ export function useSubscription<TOutput, TError>(
   );
 
   React.useEffect(() => {
-    if (!opts.enabled) {
-      return;
-    }
+    // a disabled subscription is reset to idle too, so it doesn't keep the
+    // status and data of the one it replaced
     reset();
 
     return () => {
       currentSubscriptionRef.current?.();
     };
-  }, [reset, opts.enabled]);
+  }, [reset]);
 
   return state;
 }

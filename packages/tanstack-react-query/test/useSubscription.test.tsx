@@ -243,6 +243,57 @@ describe.each([
     });
   });
 
+  test('disabling resets the result to idle', async () => {
+    await using ctx = getCtx(protocol);
+
+    const { useTRPC } = ctx;
+
+    function MyComponent() {
+      const [enabled, setEnabled] = React.useState(true);
+
+      const trpc = useTRPC();
+      const result = useSubscription(
+        trpc.onEventIterable.subscriptionOptions(10, {
+          enabled,
+        }),
+      );
+
+      return (
+        <>
+          <button
+            onClick={() => {
+              setEnabled(false);
+            }}
+            data-testid="disable"
+          >
+            disable
+          </button>
+          <div>status:{result.status}</div>
+          <div>data:{result.data ?? 'NO_DATA'}</div>
+        </>
+      );
+    }
+
+    const utils = ctx.renderApp(<MyComponent />);
+
+    await vi.waitFor(() => {
+      expect(utils.container).toHaveTextContent('status:pending');
+    });
+    ctx.ee.emit('data', 20);
+    await vi.waitFor(() => {
+      expect(utils.container).toHaveTextContent('data:30');
+    });
+
+    fireEvent.click(utils.getByTestId('disable'));
+
+    await vi.waitFor(() => {
+      expect(utils.container).toHaveTextContent('status:idle');
+    });
+    expect(utils.container).toHaveTextContent('data:NO_DATA');
+
+    utils.unmount();
+  });
+
   test('server ends the subscription', async () => {
     await using ctx = getCtx(protocol);
 
