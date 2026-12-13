@@ -354,6 +354,12 @@ export function sseStreamConsumer<TConfig extends ConsumerConfig>(
           init,
         ) as InstanceType<TConfig['EventSource']>);
 
+        // A custom EventSource can abort before the constructor returns.
+        if (signal.aborted) {
+          eventSource.close();
+          return;
+        }
+
         controller.enqueue({
           type: 'connecting',
           eventSource: _es,

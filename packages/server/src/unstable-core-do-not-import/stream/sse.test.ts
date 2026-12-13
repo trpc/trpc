@@ -410,6 +410,42 @@ test.each(['stays pending', 'resolves later'])(
   },
 );
 
+test('abort during EventSource construction closes the new source', async () => {
+  await using server = fetchServerResource(() => {
+    return new Response(null, { headers: sseHeaders });
+  });
+  const ac = new AbortController();
+  const sources: EventSourcePolyfill[] = [];
+  using _cleanup = makeResource(sources, () => {
+    for (const source of sources) {
+      source.close();
+    }
+  });
+  class Source extends EventSourcePolyfill {
+    constructor(url: string) {
+      super(url);
+      sources.push(this);
+      ac.abort();
+    }
+  }
+
+  const stream = sseStreamConsumer<{
+    data: unknown;
+    error: unknown;
+    EventSource: typeof Source;
+  }>({
+    url: () => server.url,
+    init: () => undefined,
+    signal: ac.signal,
+    EventSource: Source,
+  });
+
+  const first = await stream[Symbol.asyncIterator]().next();
+  expect(first.done).toBe(true);
+  expect(sources.map((source) => source.readyState)).toEqual([Source.CLOSED]);
+  expect(getEventListeners(ac.signal, 'abort')).toHaveLength(0);
+});
+
 test('a cancelled SSE reconnect does not open a late EventSource', async () => {
   await using server = fetchServerResource(() => {
     return new Response(
