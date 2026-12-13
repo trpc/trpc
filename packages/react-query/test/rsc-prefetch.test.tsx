@@ -163,3 +163,31 @@ test('rsc prefetchInfinite starts from initialCursor', async () => {
     pageParams: [5],
   });
 });
+
+test('rsc prefetch skips the procedure when the query is cached', async () => {
+  const t = initTRPC.create();
+  const byIdInvocations = vi.fn();
+  const appRouter = t.router({
+    byId: t.procedure.input(z.string()).query((opts) => {
+      byIdInvocations(opts.input);
+      return opts.input;
+    }),
+  });
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { staleTime: 30_000 } },
+  });
+  const { trpc } = createHydrationHelpers<typeof appRouter>(
+    t.createCallerFactory(appRouter)({}),
+    () => queryClient,
+  );
+
+  // in flight: the second prefetch shares the first fetch
+  await Promise.all([trpc.byId.prefetch('1'), trpc.byId.prefetch('1')]);
+  // fresh: no new fetch
+  await trpc.byId.prefetch('1');
+  expect(byIdInvocations).toHaveBeenCalledTimes(1);
+
+  // a direct call still runs the procedure
+  expect(await trpc.byId('1')).toBe('1');
+  expect(byIdInvocations).toHaveBeenCalledTimes(2);
+});
