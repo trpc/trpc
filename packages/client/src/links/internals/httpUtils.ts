@@ -8,6 +8,9 @@ import type {
   TRPCResponse,
 } from '@trpc/server/unstable-core-do-not-import';
 import {
+  createDeferred,
+  isPromise,
+  makeResource,
   procedurePathToURLPath,
   resolvePathSeparator,
 } from '@trpc/server/unstable-core-do-not-import';
@@ -182,6 +185,26 @@ export type HTTPRequestOptions = ContentOptions &
     headers: () => HTTPHeaders | Promise<HTTPHeaders>;
   };
 
+async function getHeaders(opts: HTTPRequestOptions) {
+  const { signal } = opts;
+  const headers = opts.headers();
+  if (!signal || !isPromise(headers)) {
+    return headers;
+  }
+
+  const aborted = createDeferred<never>();
+  const onAbort = () => aborted.reject(signal.reason);
+  if (signal.aborted) {
+    onAbort();
+  } else {
+    signal.addEventListener('abort', onAbort, { once: true });
+  }
+  using _cleanup = makeResource({}, () =>
+    signal.removeEventListener('abort', onAbort),
+  );
+  return await Promise.race([aborted.promise, headers]);
+}
+
 export async function fetchHTTPResponse(opts: HTTPRequestOptions) {
   throwIfAborted(opts.signal);
 
@@ -189,7 +212,7 @@ export async function fetchHTTPResponse(opts: HTTPRequestOptions) {
   const body = opts.getBody(opts);
   const method = opts.methodOverride ?? METHOD[opts.type];
   const resolvedHeaders = await (async () => {
-    const heads = await opts.headers();
+    const heads = await getHeaders(opts);
     if (Symbol.iterator in heads) {
       return Object.fromEntries(heads);
     }
@@ -213,6 +236,7 @@ export async function fetchHTTPResponse(opts: HTTPRequestOptions) {
     ...resolvedHeaders,
   };
 
+  throwIfAborted(opts.signal);
   return getFetch(opts.fetch)(url, {
     method,
     signal: opts.signal,

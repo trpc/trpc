@@ -2,10 +2,54 @@
 import { getEventListeners } from 'node:events';
 import type { ServerResponse } from 'node:http';
 import { testServerAndClientResource } from '../__tests__/testClientResource';
-import { createTRPCUntypedClient, httpBatchLink, httpLink } from '@trpc/client';
+import {
+  createTRPCUntypedClient,
+  httpBatchLink,
+  httpBatchStreamLink,
+  httpLink,
+} from '@trpc/client';
 import { initTRPC, TRPCError } from '@trpc/server';
-import { createDeferred } from '@trpc/server/unstable-core-do-not-import';
+import {
+  createDeferred,
+  makeResource,
+} from '@trpc/server/unstable-core-do-not-import';
 import { describe, expect, test, vi } from 'vitest';
+
+test.each([
+  ['httpLink', httpLink],
+  ['httpBatchLink', httpBatchLink],
+  ['httpBatchStreamLink', httpBatchStreamLink],
+] as const)('%s aborts while headers are pending', async (_name, link) => {
+  const t = initTRPC.create();
+  const router = t.router({ value: t.procedure.query(() => 'ok') });
+  await using ctx = testServerAndClientResource(router);
+  const pending = createDeferred<Record<string, string>>();
+  using _cleanup = makeResource({}, () => pending.resolve({}));
+  const headers = vi.fn(() => pending.promise);
+  const fetch = vi.fn(globalThis.fetch);
+  const client = createTRPCUntypedClient({
+    links: [link({ url: ctx.httpUrl, headers, fetch })],
+  });
+  const ac = new AbortController();
+  const onError = vi.fn();
+  const request = client.query('value', undefined, { signal: ac.signal });
+  const settled = request.catch(onError);
+
+  await vi.waitFor(() => expect(headers).toHaveBeenCalledOnce());
+  ac.abort();
+  await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce());
+  await settled;
+  expect(onError).toHaveBeenCalledWith(
+    expect.objectContaining({
+      cause: expect.objectContaining({ name: 'AbortError' }),
+    }),
+  );
+
+  pending.resolve({});
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  expect(fetch).not.toHaveBeenCalled();
+  await expect(client.query('value')).resolves.toBe('ok');
+});
 
 describe.each([
   ['httpLink', httpLink],
