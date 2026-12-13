@@ -17,7 +17,6 @@ test('an unsupported content-type error message quotes the whole header', async 
     path: 'save',
     createContext: async () => ({}),
     error: null,
-    onError() {},
   });
 
   expect(res.status).toBe(415);
