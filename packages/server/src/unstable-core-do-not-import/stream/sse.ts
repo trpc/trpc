@@ -327,10 +327,26 @@ export function sseStreamConsumer<TConfig extends ConsumerConfig>(
     let removeAbortListener: () => void = noop;
     const stream = new ReadableStream<ConsumerStreamResult<TConfig>>({
       async start(controller) {
+        const onAbort = () => {
+          try {
+            _es?.close();
+            controller.close();
+          } catch {
+            // ignore errors in case the controller is already closed
+          }
+        };
+        if (signal.aborted) {
+          onAbort();
+          return;
+        }
+        signal.addEventListener('abort', onAbort);
+        removeAbortListener = () =>
+          signal.removeEventListener('abort', onAbort);
+
         const [url, init] = await Promise.all([opts.url(), opts.init()]);
         // A reconnect can time out while we wait for connection params.
         // Its reader is already gone, so nothing would close this EventSource.
-        if (cancelled) {
+        if (cancelled || signal.aborted) {
           return;
         }
         const eventSource = (_es = new opts.EventSource(
@@ -416,22 +432,6 @@ export function sseStreamConsumer<TConfig extends ConsumerConfig>(
             eventSource,
           });
         });
-
-        const onAbort = () => {
-          try {
-            eventSource.close();
-            controller.close();
-          } catch {
-            // ignore errors in case the controller is already closed
-          }
-        };
-        if (signal.aborted) {
-          onAbort();
-        } else {
-          signal.addEventListener('abort', onAbort);
-          removeAbortListener = () =>
-            signal.removeEventListener('abort', onAbort);
-        }
       },
       cancel() {
         cancelled = true;
