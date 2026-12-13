@@ -48,6 +48,7 @@ interface ProcedureInfo {
   path: string;
   type: 'query' | 'mutation' | 'subscription';
   inputSchema: SchemaObject | null;
+  inputContentType: string | null;
   /** `undefined` is a valid input, so a call may leave the input out. */
   inputOptional: boolean;
   outputSchema: SchemaObject | null;
@@ -150,6 +151,21 @@ function isFunctionType(type: Type): boolean {
   );
 }
 
+/**
+ * A callable that still carries serialisable object members, such as
+ * `(() => void) & { value: unknown }`, is not a function for schema purposes:
+ * conversion keeps its object member, so reachability must walk it too.
+ */
+function isPureFunctionType(type: Type): boolean {
+  if (!isFunctionType(type)) {
+    return false;
+  }
+  return (
+    !type.isIntersectionType() ||
+    type.getTypes().every((member) => isFunctionType(member))
+  );
+}
+
 function hasFunctionMember(type: Type): boolean {
   if (isFunctionType(type)) {
     return true;
@@ -179,13 +195,26 @@ function isOptionalSymbol(sym: TsSymbol): boolean {
   return (sym.flags & SymbolFlags.Optional) !== 0;
 }
 
-/**
- * Whether `type` is or includes `undefined` or `void`. JSON drops a property
- * set to `undefined`, so such a property may be missing from the payload.
- */
-function includesUndefined(type: Type): boolean {
+function hasUndefinedFlag(type: Type): boolean {
   const members = type.isUnionType() ? type.getTypes() : [type];
   return members.some((m) => hasFlag(m, TypeFlags.Undefined | TypeFlags.Void));
+}
+
+/**
+ * Whether `type` is or includes `undefined` or `void`, either directly or via
+ * `toJSON()`. JSON drops a property set to `undefined`, so such a property may
+ * be missing from the payload, and turns an `undefined` array element into
+ * `null`.
+ */
+function includesUndefined(type: Type, checker: Checker): boolean {
+  const members = type.isUnionType() ? type.getTypes() : [type];
+  return members.some((m) => {
+    if (hasFlag(m, TypeFlags.Undefined | TypeFlags.Void)) {
+      return true;
+    }
+    const jsonType = getToJSONReturnType(m, checker);
+    return jsonType !== null && jsonType !== m && hasUndefinedFlag(jsonType);
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -201,6 +230,13 @@ interface SchemaCtx {
   /** Map from TS type identity to its registered schema name. */
   typeToRef: TypeToRef;
   direction: 'input' | 'output';
+  /** Unions whose oneOf/anyOf choice waits for referenced components to finish. */
+  pendingUnions: PendingUnion[];
+}
+
+interface PendingUnion {
+  schema: SchemaObject;
+  members: SchemaObject[];
 }
 
 type TypeToRef = Pick<Map<Type, string>, 'get' | 'has' | 'set'>;
@@ -211,7 +247,9 @@ function createInputTypeToRef(shared: TypeToRef, checker: Checker): TypeToRef {
   const refsFor = (type: Type): TypeToRef => {
     let isDirectional = directional.get(type);
     if (isDirectional === undefined) {
-      isDirectional = reachesUndefinedElement(type, checker, new Set());
+      isDirectional =
+        reachesUndefinedElement(type, checker, new Set()) ||
+        reachesUnknownLikeProperty(type, checker);
       directional.set(type, isDirectional);
     }
     return isDirectional ? own : shared;
@@ -228,7 +266,7 @@ function reachesUndefinedElement(
   checker: Checker,
   seen: Set<Type>,
 ): boolean {
-  if (seen.has(type) || isFunctionType(type)) {
+  if (seen.has(type)) {
     return false;
   }
   seen.add(type);
@@ -238,25 +276,114 @@ function reachesUndefinedElement(
   }
   const reaches = (member: Type) =>
     reachesUndefinedElement(member, checker, seen);
-  if (type.isUnionType() || type.isIntersectionType()) {
+  // Walk members before treating a callable as skippable: a callable
+  // intersection can still carry serialisable object members.
+  if (type.isUnionType()) {
     return type.getTypes().some(reaches);
   }
-  if (!isObjectType(type)) {
+  if (type.isIntersectionType()) {
+    const jsonType = getToJSONReturnType(type, checker);
+    if (jsonType && jsonType !== type) {
+      return getToJSONReturnType(jsonType, checker) ? false : reaches(jsonType);
+    }
+    return type.getTypes().some(reaches);
+  }
+  if (isPureFunctionType(type) || !isObjectType(type)) {
     return false;
   }
   if (checker.isArrayType(type) || checker.isTupleType(type)) {
     return checker
       .getTypeArguments(type as TypeReference)
-      .some((elem) => includesUndefined(elem) || reaches(elem));
+      .some((elem) => includesUndefined(elem, checker) || reaches(elem));
   }
   if (type.getSymbol()?.name === 'Promise') {
     return checker.getTypeArguments(type as TypeReference).some(reaches);
+  }
+  // the schema describes what `toJSON()` returns, as `convertToJSONType` does
+  const jsonType = getToJSONReturnType(type, checker);
+  if (jsonType && jsonType !== type) {
+    return getToJSONReturnType(jsonType, checker) ? false : reaches(jsonType);
   }
   const stringIndexType = type.getStringIndexType();
   return (
     (stringIndexType !== undefined && reaches(stringIndexType)) ||
     type.getProperties().some((prop) => reaches(checker.getTypeOfSymbol(prop)))
   );
+}
+
+/**
+ * Whether `type` reaches a property that an output schema leaves out of
+ * `required` because its type is `any`/`unknown`. Inputs must keep such a
+ * property required, so the type needs a component per direction.
+ *
+ * The visit set lives for the whole root scan. Deleting on return turns a
+ * shared-branch graph (`{left: T; right: T}`) exponential; keeping it is safe
+ * because reaching any relaxed property is existential.
+ */
+function reachesUnknownLikeProperty(type: Type, checker: Checker): boolean {
+  const seen = new Set<Type>();
+  const stack: Type[] = [type];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (current === undefined || seen.has(current)) {
+      continue;
+    }
+    seen.add(current);
+    const unbranded = unwrapBrand(current);
+    if (unbranded !== current) {
+      stack.push(unbranded);
+      continue;
+    }
+    if (current.isUnionType()) {
+      stack.push(...current.getTypes());
+      continue;
+    }
+    if (current.isIntersectionType()) {
+      const jsonType = getToJSONReturnType(current, checker);
+      if (jsonType && jsonType !== current) {
+        if (!getToJSONReturnType(jsonType, checker)) {
+          stack.push(jsonType);
+        }
+        continue;
+      }
+      stack.push(...current.getTypes());
+      continue;
+    }
+    if (isPureFunctionType(current) || !isObjectType(current)) {
+      continue;
+    }
+    if (checker.isArrayType(current) || checker.isTupleType(current)) {
+      stack.push(...checker.getTypeArguments(current as TypeReference));
+      continue;
+    }
+    if (current.getSymbol()?.name === 'Promise') {
+      stack.push(...checker.getTypeArguments(current as TypeReference));
+      continue;
+    }
+    const jsonType = getToJSONReturnType(current, checker);
+    if (jsonType && jsonType !== current) {
+      if (!getToJSONReturnType(jsonType, checker)) {
+        stack.push(jsonType);
+      }
+      continue;
+    }
+    const stringIndexType = current.getStringIndexType();
+    if (stringIndexType) {
+      stack.push(stringIndexType);
+    }
+    for (const prop of current.getProperties()) {
+      const propType = checker.getTypeOfSymbol(prop);
+      const mustRemainRequired =
+        !isOptionalSymbol(prop) &&
+        !includesUndefined(propType, checker) &&
+        !hasFunctionMember(propType);
+      if (mustRemainRequired && isUnknownLikeType(propType)) {
+        return true;
+      }
+      stack.push(propType);
+    }
+  }
+  return false;
 }
 
 // ---------------------------------------------------------------------------
@@ -337,6 +464,27 @@ function ensureUniqueName(
     i++;
   }
   return `${name}${i}`;
+}
+
+/**
+ * Register `type` under `baseName`. An input that needs its own component for
+ * an `any`/`unknown` property gets an `Input` suffix, so the name does not
+ * depend on whether an output registered the type first.
+ */
+function registerSchemaName(
+  type: Type,
+  baseName: string,
+  ctx: SchemaCtx,
+): string {
+  const needsInputSuffix =
+    ctx.direction === 'input' && reachesUnknownLikeProperty(type, ctx.checker);
+  const name = ensureUniqueName(
+    needsInputSuffix ? `${baseName}Input` : baseName,
+    ctx.schemas,
+  );
+  ctx.typeToRef.set(type, name);
+  ctx.schemas[name] = {};
+  return name;
 }
 
 function schemaRef(name: string): SchemaObject {
@@ -428,13 +576,10 @@ function typeToJsonSchema(type: Type, ctx: SchemaCtx, depth = 0): SchemaObject {
  * Register it as a named schema and return a $ref.
  */
 function handleCyclicRef(type: Type, ctx: SchemaCtx): SchemaObject {
-  let refName = ctx.typeToRef.get(type);
-  if (!refName) {
-    const name = getTypeName(type) ?? 'RecursiveType';
-    refName = ensureUniqueName(name, ctx.schemas);
-    ctx.typeToRef.set(type, refName);
-    ctx.schemas[refName] = {}; // placeholder — filled by the outer call
-  }
+  // Placeholder — filled by the outer call.
+  const refName =
+    ctx.typeToRef.get(type) ??
+    registerSchemaName(type, getTypeName(type) ?? 'RecursiveType', ctx);
   return schemaRef(refName);
 }
 
@@ -507,7 +652,8 @@ function convertUnionType(
   // Strip undefined / void members (they make the field optional, not typed)
   const defined = members.filter(
     (m) =>
-      !hasFlag(m, TypeFlags.Undefined | TypeFlags.Void) && !isFunctionType(m),
+      !hasFlag(m, TypeFlags.Undefined | TypeFlags.Void) &&
+      !isPureFunctionType(m),
   );
   if (defined.length === 0) {
     return {};
@@ -582,14 +728,329 @@ function convertUnionType(
   // Detect discriminated unions: all oneOf members are objects sharing a common
   // required property whose value is a `const`.  If found, add a `discriminator`.
   const discriminatorProp = detectDiscriminatorProperty(distinctSchemas);
-  if (discriminatorProp) {
+  if (
+    discriminatorProp &&
+    hasDistinctDiscriminatorValues(distinctSchemas, discriminatorProp)
+  ) {
     return {
       oneOf: distinctSchemas,
       discriminator: { propertyName: discriminatorProp },
     };
   }
 
-  return { oneOf: distinctSchemas };
+  // `oneOf` rejects a value that matches two branches. Relaxation and a
+  // callable intersection's object projection can both create such an
+  // overlap, so switch only when two branches can actually match one value.
+  // Decide later: a referenced component may still be an empty placeholder.
+  const union: SchemaObject = { oneOf: distinctSchemas };
+  ctx.pendingUnions.push({
+    schema: union,
+    members: distinctSchemas,
+  });
+  return union;
+}
+
+/** A discriminator only rules out overlap when every branch has a unique value. */
+function hasDistinctDiscriminatorValues(
+  schemas: SchemaObject[],
+  propName: string,
+): boolean {
+  const seen = new Set<string>();
+  for (const schema of schemas) {
+    const prop = schema.properties?.[propName];
+    const values =
+      prop?.const !== undefined ? [prop.const] : (prop?.enum ?? []);
+    if (values.length === 0) {
+      return false;
+    }
+    for (const value of values) {
+      const key = JSON.stringify(value);
+      if (seen.has(key)) {
+        return false;
+      }
+      seen.add(key);
+    }
+  }
+  return true;
+}
+
+interface OverlapCtx {
+  schemas: Record<string, SchemaObject>;
+  depth: number;
+  /** Resolved schema pairs already judged, so shared-branch graphs stay linear. */
+  cache: WeakMap<SchemaObject, WeakMap<SchemaObject, boolean>>;
+  /** Pairs currently being judged; a back-edge is a cycle, not a conflict. */
+  visiting: WeakMap<SchemaObject, WeakSet<SchemaObject>>;
+  /** Stable merged views of allOf schemas, so pair caching still works. */
+  normalized: WeakMap<SchemaObject, SchemaObject | null>;
+  /** allOf schemas whose members are being normalized, to stop cycles. */
+  normalizing: WeakSet<SchemaObject>;
+}
+
+/**
+ * Flatten an `allOf` intersection into one object view. Closed members
+ * restrict allowed keys to their intersection; required keys are unioned.
+ * Returns null when the schema cannot be shown to be object-like.
+ */
+function normalizeObjectSchema(
+  schema: SchemaObject,
+  ctx: OverlapCtx,
+): SchemaObject | null {
+  if (schema.type === 'object') {
+    return schema;
+  }
+  if (!schema.allOf) {
+    return null;
+  }
+  const cached = ctx.normalized.get(schema);
+  if (cached !== undefined) {
+    return cached;
+  }
+  if (ctx.normalizing.has(schema)) {
+    // A recursive allOf is still object-like. Stay permissive on re-entry so a
+    // cycle can only widen (anyOf) the union, never make it look disjoint.
+    return { type: 'object' };
+  }
+  ctx.normalizing.add(schema);
+  try {
+    const members: SchemaObject[] = [];
+    for (const member of schema.allOf) {
+      const normalized = normalizeObjectSchema(
+        resolveBareRef(member, ctx.schemas),
+        ctx,
+      );
+      if (!normalized) {
+        ctx.normalized.set(schema, null);
+        return null;
+      }
+      members.push(normalized);
+    }
+    const closed = members.filter((m) => m.additionalProperties === false);
+    const required = [...new Set(members.flatMap((m) => m.required ?? []))];
+    let properties: Record<string, SchemaObject>;
+    if (closed.length > 0) {
+      const first = closed[0];
+      if (!first) {
+        ctx.normalized.set(schema, null);
+        return null;
+      }
+      const rest = closed.slice(1);
+      properties = Object.fromEntries(
+        Object.entries(first.properties ?? {}).filter(([key]) =>
+          rest.every((member) => key in (member.properties ?? {})),
+        ),
+      );
+    } else {
+      properties = Object.assign({}, ...members.map((m) => m.properties ?? {}));
+    }
+    const merged: SchemaObject = {
+      type: 'object',
+      ...(Object.keys(properties).length > 0 ? { properties } : {}),
+      ...(required.length > 0 ? { required } : {}),
+      ...(closed.length > 0 ? { additionalProperties: false } : {}),
+    };
+    ctx.normalized.set(schema, merged);
+    return merged;
+  } finally {
+    ctx.normalizing.delete(schema);
+  }
+}
+
+/**
+ * Whether one value can satisfy both object schemas. Conservative: a
+ * required key the other closed branch cannot carry, or a conflicting shared
+ * schema, makes them disjoint. Non-object pairs are left to the earlier
+ * simple-type collapse.
+ */
+function schemasMayOverlap(
+  a: SchemaObject,
+  b: SchemaObject,
+  ctx: OverlapCtx,
+): boolean {
+  const resolvedLeft = resolveBareRef(a, ctx.schemas);
+  const resolvedRight = resolveBareRef(b, ctx.schemas);
+  if (resolvedLeft.type === 'array' && resolvedRight.type === 'array') {
+    // Array pairs stay permissive: an empty array usually satisfies both, and
+    // anyOf is the safe direction.
+    return true;
+  }
+  const left = normalizeObjectSchema(resolvedLeft, ctx);
+  const right = normalizeObjectSchema(resolvedRight, ctx);
+  if (!left || !right) {
+    return (
+      resolvedLeft.type !== undefined &&
+      resolvedRight.type !== undefined &&
+      !schemasConflict(resolvedLeft, resolvedRight, ctx)
+    );
+  }
+  const cached = ctx.cache.get(left)?.get(right);
+  if (cached !== undefined) {
+    return cached;
+  }
+  if (ctx.visiting.get(left)?.has(right)) {
+    // A cycle can still satisfy both shapes; do not cache this provisional
+    // answer for one of the pair's nested types.
+    return true;
+  }
+  let visiting = ctx.visiting.get(left);
+  if (!visiting) {
+    visiting = new WeakSet();
+    ctx.visiting.set(left, visiting);
+  }
+  visiting.add(right);
+  const result = overlapObjectSchemas(left, right, ctx);
+  visiting.delete(right);
+  let cachedForLeft = ctx.cache.get(left);
+  if (!cachedForLeft) {
+    cachedForLeft = new WeakMap();
+    ctx.cache.set(left, cachedForLeft);
+  }
+  cachedForLeft.set(right, result);
+  return result;
+}
+
+function overlapObjectSchemas(
+  left: SchemaObject,
+  right: SchemaObject,
+  ctx: OverlapCtx,
+): boolean {
+  if (ctx.depth > 20) {
+    // Very deep pair: assume a value can satisfy both.
+    return true;
+  }
+  const leftProps = left.properties ?? {};
+  const rightProps = right.properties ?? {};
+  const leftRequired = left.required ?? [];
+  const rightRequired = right.required ?? [];
+  if (
+    (left.additionalProperties === false &&
+      leftRequired.some((key) => !(key in leftProps))) ||
+    (right.additionalProperties === false &&
+      rightRequired.some((key) => !(key in rightProps)))
+  ) {
+    return false;
+  }
+  if (
+    left.additionalProperties === false &&
+    rightRequired.some((key) => !(key in leftProps))
+  ) {
+    return false;
+  }
+  if (
+    right.additionalProperties === false &&
+    leftRequired.some((key) => !(key in rightProps))
+  ) {
+    return false;
+  }
+  for (const key of new Set([...leftRequired, ...rightRequired])) {
+    const leftSchema = leftProps[key];
+    const rightSchema = rightProps[key];
+    if (
+      leftSchema &&
+      rightSchema &&
+      schemasConflict(leftSchema, rightSchema, ctx)
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+const NUMBER_SCHEMA_TYPES = new Set(['integer', 'number']);
+
+/** Whether the two property schemas accept no common value. */
+function schemasConflict(
+  a: SchemaObject,
+  b: SchemaObject,
+  ctx: OverlapCtx,
+): boolean {
+  const left = resolveBareRef(a, ctx.schemas);
+  const right = resolveBareRef(b, ctx.schemas);
+  const leftTypes = left.type === undefined ? null : [left.type].flat();
+  const rightTypes = right.type === undefined ? null : [right.type].flat();
+  if (
+    leftTypes &&
+    rightTypes &&
+    !leftTypes.some(
+      (type) =>
+        rightTypes.includes(type) ||
+        (NUMBER_SCHEMA_TYPES.has(type) &&
+          rightTypes.some((other) => NUMBER_SCHEMA_TYPES.has(other))),
+    )
+  ) {
+    return true;
+  }
+  if (
+    left.const !== undefined &&
+    right.const !== undefined &&
+    left.const !== right.const
+  ) {
+    return true;
+  }
+  if (
+    left.const !== undefined &&
+    right.enum !== undefined &&
+    !right.enum.includes(left.const)
+  ) {
+    return true;
+  }
+  if (
+    right.const !== undefined &&
+    left.enum !== undefined &&
+    !left.enum.includes(right.const)
+  ) {
+    return true;
+  }
+  if (
+    left.enum !== undefined &&
+    right.enum !== undefined &&
+    !left.enum.some((value) => right.enum?.includes(value))
+  ) {
+    return true;
+  }
+  if (left.type === 'object' && right.type === 'object') {
+    return !schemasMayOverlap(left, right, {
+      ...ctx,
+      depth: ctx.depth + 1,
+    });
+  }
+  return false;
+}
+
+/**
+ * Decide deferred unions after every component is complete. A referenced
+ * component may have been an empty placeholder when the union was built, so
+ * overlap is only trustworthy here.
+ */
+function resolvePendingUnions(
+  pending: PendingUnion[],
+  schemas: Record<string, SchemaObject>,
+): void {
+  const cache = new WeakMap<SchemaObject, WeakMap<SchemaObject, boolean>>();
+  const visiting = new WeakMap<SchemaObject, WeakSet<SchemaObject>>();
+  const normalized = new WeakMap<SchemaObject, SchemaObject | null>();
+  const normalizing = new WeakSet<SchemaObject>();
+  for (const union of pending) {
+    if (!union.schema.oneOf) {
+      continue;
+    }
+    const mayOverlap = union.members.some((schema, index) =>
+      union.members.slice(index + 1).some((other) =>
+        schemasMayOverlap(schema, other, {
+          schemas,
+          depth: 0,
+          cache,
+          visiting,
+          normalized,
+          normalizing,
+        }),
+      ),
+    );
+    if (mayOverlap) {
+      union.schema.anyOf = union.schema.oneOf;
+      delete union.schema.oneOf;
+    }
+  }
 }
 
 /**
@@ -753,6 +1214,15 @@ function convertIntersectionType(
   // a primitive with a phantom object.  Strip the object members — they are
   // always brand metadata.
   const hasPrimitiveMember = type.getTypes().some(isPrimitive);
+  if (!hasPrimitiveMember) {
+    // An intersection with a `toJSON()` class (e.g. `ObjectId & { __brand }`)
+    // serializes through `toJSON()`, not as `allOf` of the serialized result
+    // and the brand object.
+    const toJsonSchema = convertToJSONType(type, ctx, depth);
+    if (toJsonSchema) {
+      return toJsonSchema;
+    }
+  }
   const nonBrand = hasPrimitiveMember
     ? type.getTypes().filter((m) => !isObjectType(m))
     : type.getTypes();
@@ -854,7 +1324,50 @@ function convertWellKnownType(
     return inner ? typeToJsonSchema(inner, ctx, depth + 1) : {};
   }
 
-  return null;
+  return convertToJSONType(type, ctx, depth);
+}
+
+function convertToJSONType(
+  type: Type,
+  ctx: SchemaCtx,
+  depth: number,
+): SchemaObject | null {
+  // `JSON.stringify` sends what `toJSON()` returns, not the object's fields:
+  // a `URL` or Prisma's `Decimal` arrives as a string. A `toJSON()` that
+  // returns `this` sends the fields.
+  const jsonType = getToJSONReturnType(type, ctx.checker);
+  if (!jsonType || jsonType === type) {
+    return null;
+  }
+  // `JSON.stringify` calls `toJSON()` once, so a result with its own
+  // `toJSON()` sends its fields. Describing them would give that type's
+  // component two shapes, so accept any object.
+  if (getToJSONReturnType(jsonType, ctx.checker)) {
+    return { type: 'object' };
+  }
+  // visiting `type` turns a `toJSON()` that leads back to it into a $ref
+  const wasVisited = ctx.visited.has(type);
+  ctx.visited.add(type);
+  const schema = typeToJsonSchema(jsonType, ctx, depth + 1);
+  if (!wasVisited) {
+    ctx.visited.delete(type);
+  }
+  return schema;
+}
+
+function getToJSONReturnType(type: Type, checker: Checker): Type | null {
+  if (
+    isPrimitive(type) ||
+    (type.isIntersectionType() && type.getTypes().some(isPrimitive))
+  ) {
+    return null;
+  }
+  const toJSON = type.getProperty('toJSON');
+  if (!toJSON) {
+    return null;
+  }
+  const [signature] = checker.getTypeOfSymbol(toJSON).getCallSignatures();
+  return signature ? checker.getReturnTypeOfSignature(signature) : null;
 }
 
 function convertArrayType(
@@ -876,7 +1389,7 @@ function convertElementType(
   depth: number,
 ): SchemaObject {
   const schema = typeToJsonSchema(elem, ctx, depth + 1);
-  return ctx.direction === 'output' && includesUndefined(elem)
+  return ctx.direction === 'output' && includesUndefined(elem, ctx.checker)
     ? withNull(schema)
     : schema;
 }
@@ -981,9 +1494,7 @@ function convertPlainObject(
   const isNamedUnregisteredType =
     tsName !== null && typeProps.length > 0 && !ctx.typeToRef.has(type);
   if (isNamedUnregisteredType) {
-    autoRegName = ensureUniqueName(tsName, ctx.schemas);
-    ctx.typeToRef.set(type, autoRegName);
-    ctx.schemas[autoRegName] = {}; // placeholder for circular ref guard
+    autoRegName = registerSchemaName(type, tsName, ctx);
   }
 
   ctx.visited.add(type);
@@ -1010,10 +1521,14 @@ function convertPlainObject(
     properties[prop.name] = propSchema;
     if (
       !isOptionalSymbol(prop) &&
-      !includesUndefined(propType) &&
+      !includesUndefined(propType, checker) &&
       !hasFunctionMember(propType)
     ) {
-      required.push(prop.name);
+      // JSON drops a key whose value is `undefined`, which `any`/`unknown`
+      // accept. Inputs still validate the key, so only outputs omit it.
+      if (!(ctx.direction === 'output' && isUnknownLikeType(propType))) {
+        required.push(prop.name);
+      }
     }
   }
 
@@ -1176,11 +1691,11 @@ function isVoidLikeInput(inputType: Type | null): boolean {
  * `any` and `unknown` accept `undefined` too, but without an `Undefined` flag
  * or union member of their own, so they are checked explicitly.
  */
-function acceptsUndefined(type: Type | null): boolean {
+function acceptsUndefined(type: Type | null, checker: Checker): boolean {
   if (!type) {
     return false;
   }
-  return includesUndefined(type) || isUnknownLikeType(type);
+  return includesUndefined(type, checker) || isUnknownLikeType(type);
 }
 
 interface ProcedureDef {
@@ -1321,6 +1836,73 @@ function recoverProcedureInputType(
   return recovered;
 }
 
+const OCTET_INPUT_TYPE_NAMES = new Set([
+  'Blob',
+  'Buffer',
+  'File',
+  'FileLike',
+  'Uint8Array',
+]);
+
+const FORM_DATA_TYPE_NAMES = new Set(['FormData']);
+
+function isBuiltinDeclarationFile(fileName: string, typeName: string): boolean {
+  return (
+    /(^|[\\/])lib\.[^\\/]*\.d\.ts$/.test(fileName) ||
+    /[\\/](@types[\\/]node|undici-types|@trpc[\\/]server)[\\/]/.test(
+      fileName,
+    ) ||
+    (typeName === 'FileLike' &&
+      /[\\/]packages[\\/]server[\\/].*contentTypeParsers\.ts$/.test(fileName))
+  );
+}
+
+function isNonJsonInputType(member: Type, names: Set<string>): boolean {
+  const symbol = member.getSymbol() ?? member.getAliasSymbol();
+  if (!symbol || !names.has(symbol.name)) {
+    return false;
+  }
+  const declarations = getDeclarations(symbol);
+  return (
+    declarations.length > 0 &&
+    declarations.every((declaration) =>
+      isBuiltinDeclarationFile(
+        declaration.getSourceFile().fileName,
+        symbol.name,
+      ),
+    )
+  );
+}
+
+function getInputContentType(type: Type | null): string | null {
+  if (!type) {
+    return null;
+  }
+  const members = type.isUnionType()
+    ? type
+        .getTypes()
+        .filter(
+          (member) => !hasFlag(member, TypeFlags.Undefined | TypeFlags.Void),
+        )
+    : [type];
+  if (members.length === 0) {
+    return null;
+  }
+  if (
+    members.every((member) => isNonJsonInputType(member, FORM_DATA_TYPE_NAMES))
+  ) {
+    return 'multipart/form-data';
+  }
+  if (
+    members.every((member) =>
+      isNonJsonInputType(member, OCTET_INPUT_TYPE_NAMES),
+    )
+  ) {
+    return 'application/octet-stream';
+  }
+  return null;
+}
+
 function extractProcedure(def: ProcedureDef, ctx: WalkCtx): void {
   const { schemaCtx } = ctx;
   const { checker } = schemaCtx;
@@ -1342,9 +1924,14 @@ function extractProcedure(def: ProcedureDef, ctx: WalkCtx): void {
       : inputType;
 
   const inputCtx = ctx.inputSchemaCtx;
+  const inputContentType = getInputContentType(resolvedInputType);
   let inputSchema: SchemaObject | null = null;
   if (!resolvedInputType || isVoidLikeInput(resolvedInputType)) {
     // null is fine
+  } else if (inputContentType === 'multipart/form-data') {
+    inputSchema = { type: 'object' };
+  } else if (inputContentType === 'application/octet-stream') {
+    inputSchema = { type: 'string', format: 'binary' };
   } else {
     // Pre-register recovered parser output types so recursive edges resolve to a
     // stable component ref instead of collapsing into `{}`.
@@ -1353,12 +1940,11 @@ function extractProcedure(def: ProcedureDef, ctx: WalkCtx): void {
         return;
       }
 
-      const refName = ensureUniqueName(
+      registerSchemaName(
+        type,
         getProcedureInputTypeName(type, def.path),
-        schemaCtx.schemas,
+        inputCtx,
       );
-      inputCtx.typeToRef.set(type, refName);
-      inputCtx.schemas[refName] = {};
     };
 
     if (resolvedInputType !== inputType) {
@@ -1413,9 +1999,10 @@ function extractProcedure(def: ProcedureDef, ctx: WalkCtx): void {
     path: def.path,
     type: def.typeName as 'query' | 'mutation' | 'subscription',
     inputSchema,
-    inputOptional: acceptsUndefined(resolvedInputType),
+    inputContentType,
+    inputOptional: acceptsUndefined(resolvedInputType, checker),
     outputSchema,
-    outputOptional: acceptsUndefined(outputType),
+    outputOptional: acceptsUndefined(outputType, checker),
     errorSchema: extractProcedureErrorSchema($typesType, ctx),
     description: def.description,
   });
@@ -1492,6 +2079,7 @@ function getShapeKey(type: Type, checker: Checker): string {
     schemas: {},
     typeToRef: new Map(),
     direction: 'output',
+    pendingUnions: [],
   };
   const inline = (
     schema: SchemaObject | boolean,
@@ -1536,7 +2124,9 @@ function getShapeKey(type: Type, checker: Checker): string {
       required: rest.required ? [...rest.required].sort() : undefined,
     };
   };
-  return canonicalize(inline(typeToJsonSchema(type, scratch), new Set()));
+  const schema = typeToJsonSchema(type, scratch);
+  resolvePendingUnions(scratch.pendingUnions, scratch.schemas);
+  return canonicalize(inline(schema, new Set()));
 }
 
 /** Extract the JSDoc comment text from a symbol, if any. */
@@ -1841,7 +2431,11 @@ function buildProcedureOperation(
   } else {
     operation.requestBody = {
       required: inputRequired,
-      content: { 'application/json': { schema: proc.inputSchema } },
+      content: {
+        [proc.inputContentType ?? 'application/json']: {
+          schema: proc.inputSchema,
+        },
+      },
     };
   }
 
@@ -2029,6 +2623,7 @@ export async function generateOpenAPIDocument(
     schemas: {},
     typeToRef: new Map(),
     direction: 'output',
+    pendingUnions: [],
   };
 
   // Try to dynamically import the router to extract schema descriptions
@@ -2053,6 +2648,7 @@ export async function generateOpenAPIDocument(
   walkType({ type: routerType, ctx: walkCtx, currentPath: '' });
 
   const errorSchema = extractErrorSchema(routerType, checker, schemaCtx);
+  resolvePendingUnions(schemaCtx.pendingUnions, schemaCtx.schemas);
   const pathSeparator =
     options.pathSeparator ?? router?._def._config.pathSeparator ?? '.';
   return buildOpenAPIDocument(
