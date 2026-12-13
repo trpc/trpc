@@ -160,6 +160,30 @@ describe.each(['query', 'mutation'] as const)('%s cancellation', (type) => {
     expect(errorFormatter).not.toHaveBeenCalled();
   });
 
+  test('formats an AbortError that createContext throws while the call is live', async () => {
+    const errorFormatter = vi.fn(({ shape }) => shape);
+    const t = initTRPC.create({ errorFormatter });
+    const router = t.router({
+      query: t.procedure.query(() => 'hello'),
+      mutation: t.procedure.mutation(() => 'hello'),
+    });
+    const ctx = localLinkClient({
+      router,
+      createContext: async () => {
+        throw new DOMException('context aborted', 'AbortError');
+      },
+    });
+    const request =
+      type === 'query'
+        ? ctx.client.query.query()
+        : ctx.client.mutation.mutate();
+
+    const error = await waitError(request);
+    assert(isTRPCClientError(error));
+    expect(error.shape).toBeDefined();
+    expect(errorFormatter).toHaveBeenCalled();
+  });
+
   test('rejects while context creation is pending', async () => {
     const t = initTRPC.create();
     const started = createDeferred();
