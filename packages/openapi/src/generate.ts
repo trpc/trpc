@@ -1248,6 +1248,14 @@ function convertIntersectionType(
     ? mergeObjectSchemas(objects)
     : null;
 
+  // A value has to satisfy every index signature, not just the last one
+  const hasManyIndexes =
+    objects.filter((s) => s.additionalProperties).length > 1;
+  const indexType = hasManyIndexes ? type.getStringIndexType() : undefined;
+  if (merged && indexType) {
+    merged.additionalProperties = typeToJsonSchema(indexType, ctx, depth + 1);
+  }
+
   return merged ?? { allOf: schemas };
 }
 
