@@ -209,6 +209,46 @@ describe('intersections', () => {
     }>();
   });
 
+  it('combines the value types of two records', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        objects: baseProcedure.query(
+          (): Record<string, { a: string }> &
+            Record<string, { b: number }> => ({}),
+        ),
+        primitives: baseProcedure.query(
+          (): Record<string, number> & Record<string, unknown> => ({}),
+        ),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /objects": {
+          "output": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": { "a": { "type": "string" }, "b": { "type": "number" } },
+              "required": ["a", "b"],
+              "additionalProperties": false,
+            },
+          },
+        },
+        "GET /primitives": {
+          "output": { "type": "object", "additionalProperties": { "type": "number" } },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      objects: {
+        input: void;
+        output: { [key: string]: { a: string; b: number } };
+      };
+      primitives: { input: void; output: { [key: string]: number } };
+    }>();
+  });
+
   it('uses allOf for an intersection with conflicting property types', async () => {
     const doc = await generateOpenApiDoc(
       t.router({
