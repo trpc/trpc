@@ -1,13 +1,16 @@
 import { EventEmitter, on } from 'node:events';
 import { testReactResource } from './__helpers';
-import { fireEvent } from '@testing-library/react';
+import { act, fireEvent, renderHook } from '@testing-library/react';
 import { httpSubscriptionLink, localLink, wsLink } from '@trpc/client';
-import { initTRPC } from '@trpc/server';
+import { initTRPC, TRPCError } from '@trpc/server';
 import { observable } from '@trpc/server/observable';
-import { makeResource } from '@trpc/server/unstable-core-do-not-import';
+import {
+  createDeferred,
+  makeResource,
+} from '@trpc/server/unstable-core-do-not-import';
 import { isAbortError } from '@trpc/server/unstable-core-do-not-import/http/abortError';
 import * as React from 'react';
-import { describe, expect, expectTypeOf, test, vi } from 'vitest';
+import { assert, describe, expect, expectTypeOf, test, vi } from 'vitest';
 import { z } from 'zod';
 import type { TRPCSubscriptionResult } from '../src';
 import { useSubscription } from '../src';
@@ -59,8 +62,9 @@ function diff(list: any[]) {
 
 const getCtx = (protocol: 'http' | 'ws') => {
   const abortState: Record<number, 'aborted'> = {};
-  let yieldOnceThenListenCalls = 0;
   const gate = {
+    calls: 0,
+    failFirst: false,
     wait: Promise.resolve(),
   };
 
@@ -101,13 +105,16 @@ const getCtx = (protocol: 'http' | 'ws') => {
       }),
     yieldOnceThenListen: t.procedure
       .use(async (opts) => {
+        const call = ++gate.calls;
         await gate.wait;
-        return opts.next();
+        return opts.next({ ctx: { call } });
       })
       .input(z.number())
       .subscription(async function* (opts) {
-        yieldOnceThenListenCalls++;
-        if (yieldOnceThenListenCalls === 1) {
+        if (opts.ctx.call === 1) {
+          if (gate.failFirst) {
+            throw new TRPCError({ code: 'UNAUTHORIZED' });
+          }
           yield opts.input;
           return;
         }
@@ -464,6 +471,104 @@ describe.each([
     expect(onCompleteMock).toHaveBeenCalledTimes(0);
   });
 
+  test.each(['onError', 'onData', 'onStarted'] as const)(
+    'reset() inside %s restarts the subscription',
+    async (callback) => {
+      await using ctx = getCtx(protocol);
+      ctx.gate.failFirst = callback === 'onError';
+      const restart = createDeferred();
+      using _release = makeResource(restart, restart.resolve);
+      let didReset = false;
+
+      function MyComponent() {
+        const trpc = ctx.useTRPC();
+        const result = useSubscription(
+          trpc.yieldOnceThenListen.subscriptionOptions(10, {
+            [callback]: () => {
+              if (!didReset) {
+                didReset = true;
+                ctx.gate.wait = restart.promise;
+                result.reset();
+              }
+            },
+          }),
+        );
+
+        return (
+          <>
+            <div>status:{result.status}</div>
+            <div>error:{result.error?.message ?? 'NO_ERROR'}</div>
+            <div>data:{result.data ?? 'NO_DATA'}</div>
+          </>
+        );
+      }
+
+      const utils = ctx.renderApp(<MyComponent />);
+      await vi.waitFor(() => {
+        expect(ctx.gate.calls).toBe(2);
+        expect(utils.container).toHaveTextContent('status:connecting');
+        expect(utils.container).toHaveTextContent('error:NO_ERROR');
+        expect(utils.container).toHaveTextContent('data:NO_DATA');
+      });
+
+      restart.resolve();
+      await vi.waitFor(() => {
+        expect(utils.container).toHaveTextContent('status:pending');
+      });
+      ctx.ee.emit('data', 20);
+      await vi.waitFor(() => {
+        expect(utils.container).toHaveTextContent('data:30');
+      });
+
+      utils.unmount();
+    },
+  );
+
+  test('reset() while subscribing keeps one subscription', async () => {
+    await using ctx = getCtx(protocol);
+    const onData = vi.fn();
+    let resets = 0;
+
+    function MyComponent() {
+      const trpc = ctx.useTRPC();
+      const result = useSubscription(
+        trpc.onEventIterable.subscriptionOptions(10, {
+          onData,
+          onConnectionStateChange: () => {
+            if (resets++ === 0) {
+              result.reset();
+            }
+          },
+        }),
+      );
+
+      return (
+        <>
+          <div>status:{result.status}</div>
+          <div>data:{result.data ?? 'NO_DATA'}</div>
+        </>
+      );
+    }
+
+    const utils = ctx.renderApp(<MyComponent />);
+    expect(resets).toBeGreaterThan(0);
+    await vi.waitFor(() => {
+      expect(utils.container).toHaveTextContent('status:pending');
+      expect(ctx.ee.listenerCount('data')).toBe(1);
+    });
+
+    ctx.ee.emit('data', 20);
+    await vi.waitFor(() => {
+      expect(utils.container).toHaveTextContent('data:30');
+    });
+    expect(onData).toHaveBeenCalledTimes(1);
+
+    utils.unmount();
+    await vi.waitFor(() => {
+      expect(ctx.ee.listenerCount('data')).toBe(0);
+    });
+  });
+
   test('observable()', async () => {
     await using ctx = getCtx(protocol);
 
@@ -523,6 +628,84 @@ describe.each([
       // no event listeners
       expect(ctx.ee.listenerCount('data')).toBe(0);
     });
+  });
+});
+
+describe('useSubscription - subscription callbacks', () => {
+  type Options = Parameters<typeof useSubscription<number, Error>>[0];
+
+  function getOptions() {
+    return {
+      enabled: true,
+      queryKey: [['events']],
+      trpc: { path: 'events' },
+      subscribe: vi.fn<Options['subscribe']>(() => ({ unsubscribe: vi.fn() })),
+    } satisfies Options;
+  }
+
+  test('reset() inside onConnectionStateChange restarts the subscription', () => {
+    const opts = getOptions();
+    let resets = 0;
+    const { result, unmount } = renderHook(() =>
+      useSubscription({
+        ...opts,
+        onConnectionStateChange: () => {
+          if (resets++ === 0) {
+            result.current.reset();
+          }
+        },
+      }),
+    );
+
+    const observer = opts.subscribe.mock.calls[0]?.[0];
+    assert(observer);
+    act(() => {
+      observer.onConnectionStateChange?.({
+        type: 'state',
+        state: 'idle',
+        error: null,
+      });
+    });
+
+    expect(opts.subscribe).toHaveBeenCalledTimes(2);
+    expect(result.current.status).toBe('connecting');
+    unmount();
+  });
+
+  test('ignores late callbacks from an unsubscribed subscription', () => {
+    // Real links complete on teardown, so use a custom subscribe to deliver late callbacks.
+    const opts = getOptions();
+    const onEvent = vi.fn();
+    const { result, unmount } = renderHook(() =>
+      useSubscription({
+        ...opts,
+        onStarted: onEvent,
+        onData: onEvent,
+        onError: onEvent,
+        onConnectionStateChange: onEvent,
+      }),
+    );
+    const previous = opts.subscribe.mock.calls[0]?.[0];
+    assert(previous);
+    act(() => {
+      result.current.reset();
+      previous.onStarted?.();
+      previous.onData?.(10);
+      previous.onError?.(new Error('stale'));
+      previous.onConnectionStateChange?.({
+        type: 'state',
+        state: 'idle',
+        error: null,
+      });
+    });
+
+    expect(onEvent).not.toHaveBeenCalled();
+    expect(result.current).toMatchObject({
+      status: 'connecting',
+      data: undefined,
+      error: null,
+    });
+    unmount();
   });
 });
 

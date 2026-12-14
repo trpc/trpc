@@ -1,4 +1,6 @@
 import { hashKey } from '@tanstack/react-query';
+import type { Unsubscribable } from '@trpc/server/observable';
+import { noop } from '@trpc/server/unstable-core-do-not-import';
 import * as React from 'react';
 import type {
   TRPCSubscriptionOptionsOut,
@@ -33,24 +35,31 @@ export function useSubscription<TOutput, TError>(
   }, []);
 
   type Unsubscribe = () => void;
-  const currentSubscriptionRef = React.useRef<Unsubscribe>(() => {
-    // noop
-  });
+  const currentSubscriptionRef = React.useRef<Unsubscribe>(noop);
 
   const reset = React.useCallback((): void => {
     // unsubscribe from the previous subscription
-    currentSubscriptionRef.current?.();
+    currentSubscriptionRef.current();
 
     updateState(getInitialState);
     if (!opts.enabled) {
+      currentSubscriptionRef.current = noop;
       return;
     }
 
-    // links complete the observable when it's unsubscribed, which must not
-    // be treated as the server ending the subscription
+    // A link can call back synchronously and trigger reset() before subscribe returns.
+    let subscription: Unsubscribable | null = null;
     let isUnsubscribed = false;
+    currentSubscriptionRef.current = () => {
+      if (isUnsubscribed) {
+        return;
+      }
+      // Unsubscribing can itself complete the observable.
+      isUnsubscribed = true;
+      subscription?.unsubscribe();
+    };
+
     let isEnded = false;
-    // runs before the user's callback, so a `reset()` from inside it wins
     const setEnded = () => {
       if (isEnded) {
         return;
@@ -64,31 +73,41 @@ export function useSubscription<TOutput, TError>(
       }));
     };
 
-    const subscription = opts.subscribe({
+    // Update state before calling user callbacks so a reset() inside them wins.
+    subscription = opts.subscribe({
       onStarted: () => {
-        optsRef.current.onStarted?.();
+        if (isUnsubscribed) {
+          return;
+        }
         updateState((prev) => ({
           ...(prev as any),
           status: 'pending',
           error: null,
         }));
+        optsRef.current.onStarted?.();
       },
       onData: (data) => {
-        optsRef.current.onData?.(data);
+        if (isUnsubscribed) {
+          return;
+        }
         updateState((prev) => ({
           ...(prev as any),
           status: 'pending',
           data,
           error: null,
         }));
+        optsRef.current.onData?.(data);
       },
       onError: (error) => {
-        optsRef.current.onError?.(error);
+        if (isUnsubscribed) {
+          return;
+        }
         updateState((prev) => ({
           ...(prev as any),
           status: 'error',
           error,
         }));
+        optsRef.current.onError?.(error);
       },
       onStopped: () => {
         if (isUnsubscribed) {
@@ -105,7 +124,9 @@ export function useSubscription<TOutput, TError>(
         optsRef.current.onComplete?.();
       },
       onConnectionStateChange: (result) => {
-        optsRef.current.onConnectionStateChange?.(result);
+        if (isUnsubscribed) {
+          return;
+        }
         updateState((prev) => {
           switch (result.state) {
             case 'connecting':
@@ -126,13 +147,13 @@ export function useSubscription<TOutput, TError>(
               };
           }
         });
+        optsRef.current.onConnectionStateChange?.(result);
       },
     });
 
-    currentSubscriptionRef.current = () => {
-      isUnsubscribed = true;
+    if (isUnsubscribed) {
       subscription.unsubscribe();
-    };
+    }
     // oxlint-disable-next-line react/exhaustive-deps
   }, [hashKey(opts.queryKey), opts.enabled]);
 
@@ -185,7 +206,7 @@ export function useSubscription<TOutput, TError>(
     reset();
 
     return () => {
-      currentSubscriptionRef.current?.();
+      currentSubscriptionRef.current();
     };
   }, [reset]);
 
