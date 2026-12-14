@@ -7,6 +7,12 @@ type ConflictingIntersection = { id: string; label: string } & {
   id: number;
   extra: boolean;
 };
+interface User {
+  id: string;
+}
+interface Timestamps {
+  createdAt: string;
+}
 
 describe('intersections', () => {
   it('documents a zod intersection of objects', async () => {
@@ -124,6 +130,59 @@ describe('intersections', () => {
         input: { id: string; [key: string]: unknown };
         output: { id: string; [key: string]: unknown };
       };
+    }>();
+  });
+
+  it('merges named types, whose closed components would reject each other', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        interfaces: baseProcedure.query((): User & Timestamps => ({
+          id: '1',
+          createdAt: 'now',
+        })),
+        record: baseProcedure.query((): User & Record<string, unknown> => ({
+          id: '1',
+        })),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /interfaces": {
+          "output": {
+            "type": "object",
+            "properties": { "id": { "type": "string" }, "createdAt": { "type": "string" } },
+            "required": ["id", "createdAt"],
+            "additionalProperties": false,
+          },
+        },
+        "GET /record": {
+          "output": {
+            "type": "object",
+            "properties": { "id": { "type": "string" } },
+            "required": ["id"],
+            "additionalProperties": {},
+          },
+        },
+        "#/components/schemas": {
+          "User": {
+            "type": "object",
+            "properties": { "id": { "type": "string" } },
+            "required": ["id"],
+            "additionalProperties": false,
+          },
+          "Timestamps": {
+            "type": "object",
+            "properties": { "createdAt": { "type": "string" } },
+            "required": ["createdAt"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      interfaces: { input: void; output: { id: string; createdAt: string } };
+      record: { input: void; output: { id: string; [key: string]: unknown } };
     }>();
   });
 
