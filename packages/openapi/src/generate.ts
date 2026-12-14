@@ -1239,13 +1239,16 @@ function convertIntersectionType(
     return onlySchema;
   }
 
-  // When all members are plain inline object schemas (no $ref), merge them
-  // into a single object instead of wrapping in allOf.
-  if (schemas.every(isInlineObjectSchema)) {
-    return mergeObjectSchemas(schemas);
-  }
+  // When all members are object schemas, merge them into a single object
+  // instead of wrapping in allOf: named members are closed components, and each
+  // would reject the other members' keys. A component still being converted
+  // stays a `$ref`.
+  const objects = schemas.map((s) => resolveBareRef(s, ctx.schemas));
+  const merged = objects.every(isInlineObjectSchema)
+    ? mergeObjectSchemas(objects)
+    : null;
 
-  return { allOf: schemas };
+  return merged ?? { allOf: schemas };
 }
 
 /** True when the schema is an inline `{ type: "object", ... }` (not a $ref). */
@@ -1255,17 +1258,16 @@ function isInlineObjectSchema(s: SchemaObject): boolean {
 
 /**
  * Merge multiple `{ type: "object" }` schemas into one.
- * Falls back to `allOf` if any property names conflict across schemas.
+ * Returns null if any property names conflict across schemas.
  */
-function mergeObjectSchemas(schemas: SchemaObject[]): SchemaObject {
+function mergeObjectSchemas(schemas: SchemaObject[]): SchemaObject | null {
   // Check for property name conflicts before merging.
   const seen = new Set<string>();
   for (const s of schemas) {
     if (s.properties) {
       for (const prop of Object.keys(s.properties)) {
         if (seen.has(prop)) {
-          // Conflicting property — fall back to allOf to preserve both definitions.
-          return { allOf: schemas };
+          return null;
         }
         seen.add(prop);
       }
