@@ -87,6 +87,46 @@ describe('intersections', () => {
     }>();
   });
 
+  it('keeps a record open when it comes before the object in an intersection', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure
+          .input(
+            z.intersection(
+              z.record(z.string(), z.unknown()),
+              z.object({ id: z.string() }),
+            ),
+          )
+          .mutation(({ input }) => input),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "POST /procedure": {
+          "input": {
+            "type": "object",
+            "properties": { "id": { "type": "string" } },
+            "required": ["id"],
+            "additionalProperties": {},
+          },
+          "output": {
+            "type": "object",
+            "properties": { "id": { "type": "string" } },
+            "required": ["id"],
+            "additionalProperties": {},
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: { id: string; [key: string]: unknown };
+        output: { id: string; [key: string]: unknown };
+      };
+    }>();
+  });
+
   it('uses allOf for an intersection with conflicting property types', async () => {
     const doc = await generateOpenApiDoc(
       t.router({
