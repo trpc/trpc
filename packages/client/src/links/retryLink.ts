@@ -55,7 +55,7 @@ export function retryLink<TInferrable extends InferrableClientTypes>(
 
         function opWithLastEventId() {
           const op = callOpts.op;
-          if (!lastEventId) {
+          if (lastEventId === undefined) {
             return op;
           }
 
@@ -94,7 +94,7 @@ export function retryLink<TInferrable extends InferrableClientTypes>(
               //
               if (
                 (!envelope.result.type || envelope.result.type === 'data') &&
-                envelope.result.id
+                envelope.result.id !== undefined
               ) {
                 //
                 lastEventId = envelope.result.id;
