@@ -7,6 +7,12 @@ type ConflictingIntersection = { id: string; label: string } & {
   id: number;
   extra: boolean;
 };
+type NestedRecords<TDepth extends unknown[]> = TDepth extends [
+  unknown,
+  ...infer TRest,
+]
+  ? Record<string, NestedRecords<TRest>> & Record<string, unknown>
+  : { leaf: string };
 interface User {
   id: string;
 }
@@ -224,6 +230,30 @@ describe('intersections', () => {
       };
       primitives: { input: void; output: { [key: string]: number } };
     }>();
+  });
+
+  it('converts each level of nested record intersections once', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure.query(
+          (): NestedRecords<
+            [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+          > => ({}),
+        ),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    let data: object = { required: ['leaf'] };
+    for (let level = 0; level < 14; level++) {
+      data = { type: 'object', additionalProperties: data };
+    }
+    expect(doc.paths?.['/procedure']?.get?.responses?.['200']).toMatchObject({
+      content: {
+        'application/json': {
+          schema: { properties: { result: { properties: { data } } } },
+        },
+      },
+    });
   });
 
   it('uses allOf for an intersection with conflicting property types', async () => {
