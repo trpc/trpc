@@ -16,7 +16,7 @@ import {
   type AnyRouter,
 } from '../../@trpc/server';
 import type { ResolveHTTPRequestOptionsContextFn } from '../../@trpc/server/http';
-import { resolveResponse } from '../../@trpc/server/http';
+import { getHTTPStatusCode, resolveResponse } from '../../@trpc/server/http';
 // oxlint-disable-next-line no-restricted-imports
 import {
   getErrorShape,
@@ -91,7 +91,7 @@ export function internal_exceptionHandler<
       error: shape,
     });
 
-    res.statusCode = shape.data.httpStatus;
+    res.statusCode = getHTTPStatusCode({ error: shape }, [error]);
     res.end(JSON.stringify(transformed));
   };
 }
