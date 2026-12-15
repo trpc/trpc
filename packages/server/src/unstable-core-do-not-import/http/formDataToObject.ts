@@ -72,7 +72,7 @@ export function formDataToObject(formData: FormData) {
 
   for (const [key, value] of formData.entries()) {
     const parts = key.split(/[\.\[\]]/).filter(Boolean);
-    set(obj, parts, value);
+    set(obj, parts.length > 0 ? parts : [key], value);
   }
 
   return obj;
