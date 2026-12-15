@@ -211,9 +211,11 @@ export function configureTRPCHeyApiClient(
   if (transformer) {
     const previous = errorInterceptors.get(client);
     const next = createTRPCErrorInterceptor(transformer);
-    const { error } = client.interceptors;
-    if (!previous || error.update(previous, next) === false) {
-      error.use(next);
+    if (
+      !previous ||
+      client.interceptors.error.update(previous, next) === false
+    ) {
+      client.interceptors.error.use(next);
     }
     errorInterceptors.set(client, next);
   }

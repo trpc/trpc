@@ -215,6 +215,24 @@ describe('superjson', () => {
     expect(errors).toEqual([result.error]);
   });
 
+  it('decodes errors after clearing interceptors and configuring again', async () => {
+    const router = t.router({
+      getEvent: t.procedure.input(z.string()).query(({ input }) => input),
+    });
+    await using ctx = await createHeyApiClient({
+      router,
+      transformer: superjson,
+    });
+    ctx.client.interceptors.error.clear();
+    configureTRPCHeyApiClient(ctx.client, { transformer: superjson });
+
+    const result = await ctx.sdk.getEvent({ query: { input: 123 } });
+
+    expect(result.error).toMatchObject({
+      error: { data: { code: 'BAD_REQUEST' } },
+    });
+  });
+
   it('deserializes the error object through the error interceptor', async () => {
     const router = t.router({
       getEvent: t.procedure
