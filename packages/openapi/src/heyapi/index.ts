@@ -208,8 +208,8 @@ export function configureTRPCHeyApiClient(
     client.interceptors.request.use(setBodylessPostContentType);
   }
 
+  const previous = errorInterceptors.get(client);
   if (transformer) {
-    const previous = errorInterceptors.get(client);
     const next = createTRPCErrorInterceptor(transformer);
     if (
       !previous ||
@@ -218,5 +218,8 @@ export function configureTRPCHeyApiClient(
       client.interceptors.error.use(next);
     }
     errorInterceptors.set(client, next);
+  } else if (previous) {
+    client.interceptors.error.eject(previous);
+    errorInterceptors.delete(client);
   }
 }

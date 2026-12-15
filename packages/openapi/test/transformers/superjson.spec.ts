@@ -233,6 +233,24 @@ describe('superjson', () => {
     });
   });
 
+  it('stops decoding errors after configuring again without a transformer', async () => {
+    const json = initTRPC.create();
+    const router = json.router({
+      getEvent: json.procedure.input(z.string()).query(({ input }) => input),
+    });
+    await using ctx = await createHeyApiClient({
+      router,
+      transformer: superjson,
+    });
+    configureTRPCHeyApiClient(ctx.client, {});
+
+    const result = await ctx.sdk.getEvent({ query: { input: 123 } });
+
+    expect(result.error).toMatchObject({
+      error: { data: { code: 'BAD_REQUEST' } },
+    });
+  });
+
   it('deserializes the error object through the error interceptor', async () => {
     const router = t.router({
       getEvent: t.procedure
