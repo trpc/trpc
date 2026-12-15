@@ -1248,12 +1248,20 @@ function convertIntersectionType(
     ? mergeObjectSchemas(objects)
     : null;
 
-  // A value has to satisfy every index signature, not just the last one
-  const hasManyIndexes =
-    objects.filter((s) => s.additionalProperties).length > 1;
-  const indexType = hasManyIndexes ? type.getStringIndexType() : undefined;
-  if (merged && indexType) {
-    merged.additionalProperties = typeToJsonSchema(indexType, ctx, depth + 1);
+  // A value has to satisfy every index signature, not just the last one. An
+  // unconstrained `{}` adds nothing, so a single constraint is reused rather
+  // than converting the combined value type again.
+  const [constraint, ...others] = objects.flatMap((s) =>
+    typeof s.additionalProperties === 'object' &&
+    isNonEmptySchema(s.additionalProperties)
+      ? [s.additionalProperties]
+      : [],
+  );
+  const indexType = others.length > 0 ? type.getStringIndexType() : undefined;
+  if (merged && constraint) {
+    merged.additionalProperties = indexType
+      ? typeToJsonSchema(indexType, ctx, depth + 1)
+      : constraint;
   }
 
   return merged ?? { allOf: schemas };
