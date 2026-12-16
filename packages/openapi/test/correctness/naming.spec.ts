@@ -686,7 +686,7 @@ describe('naming', () => {
     }>();
   });
 
-  it.fails('allocates the same Input name whichever procedure registers first (known failure: the second one gets a 2 suffix)', async () => {
+  it('allocates the same Input name whichever procedure registers first', async () => {
     type Foo = { id: string; anything: any };
     const directionalFirst = await generateOpenApiDoc(
       t.router({
@@ -705,5 +705,9 @@ describe('naming', () => {
       }),
     );
     expect(fallbackFirst).toEqual(directionalFirst);
+    expect(directionalFirst.components?.schemas?.['FooInput']).toMatchObject({
+      required: ['id', 'anything'],
+    });
+    expect(directionalFirst.components?.schemas?.['FooInput2']).toEqual({});
   });
 });

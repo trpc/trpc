@@ -239,7 +239,7 @@ interface PendingUnion {
   members: SchemaObject[];
 }
 
-type TypeToRef = Pick<Map<Type, string>, 'get' | 'has' | 'set'>;
+type TypeToRef = Pick<Map<Type, string>, 'get' | 'has' | 'set' | 'delete'>;
 
 function createInputTypeToRef(shared: TypeToRef, checker: Checker): TypeToRef {
   const own = new Map<Type, string>();
@@ -258,6 +258,7 @@ function createInputTypeToRef(shared: TypeToRef, checker: Checker): TypeToRef {
     get: (type) => refsFor(type).get(type),
     has: (type) => refsFor(type).has(type),
     set: (type, name) => refsFor(type).set(type, name),
+    delete: (type) => refsFor(type).delete(type),
   };
 }
 
@@ -1642,6 +1643,8 @@ interface WalkCtx {
   runtimeDescriptions: Map<string, RuntimeDescriptions>;
   /** The router-wide error shape, used to spot procedures that differ from it. */
   routerErrorType: Type | null;
+  /** Component names registered from a procedure path, because the input type has no name. */
+  pathInputNames: Set<string>;
 }
 
 /**
@@ -1710,10 +1713,10 @@ function shouldIncludeProcedureInOpenAPI(type: ProcedureInfo['type']): boolean {
   return type !== 'subscription';
 }
 
-function getProcedureInputTypeName(type: Type, path: string): string {
+function getProcedureInputTypeName(type: Type, path: string) {
   const directName = getTypeName(type);
   if (directName) {
-    return directName;
+    return { name: directName, fromPath: false };
   }
 
   for (const sym of [type.getAliasSymbol(), type.getSymbol()].filter(
@@ -1726,12 +1729,15 @@ function getProcedureInputTypeName(type: Type, path: string): string {
         !ANONYMOUS_NAMES.has(declarationName) &&
         !declarationName.startsWith('__')
       ) {
-        return declarationName;
+        return { name: declarationName, fromPath: false };
       }
     }
   }
 
-  return `${pascalCasePath(path) || 'Procedure'}Input`;
+  return {
+    name: `${pascalCasePath(path) || 'Procedure'}Input`,
+    fromPath: true,
+  };
 }
 
 /** `user.getById` → `UserGetById`, for naming components after a procedure. */
@@ -1940,11 +1946,11 @@ function extractProcedure(def: ProcedureDef, ctx: WalkCtx): void {
         return;
       }
 
-      registerSchemaName(
-        type,
-        getProcedureInputTypeName(type, def.path),
-        inputCtx,
-      );
+      const { name, fromPath } = getProcedureInputTypeName(type, def.path);
+      const registered = registerSchemaName(type, name, inputCtx);
+      if (fromPath) {
+        ctx.pathInputNames.add(registered);
+      }
     };
 
     if (resolvedInputType !== inputType) {
@@ -1958,6 +1964,11 @@ function extractProcedure(def: ProcedureDef, ctx: WalkCtx): void {
     ) {
       ensureRecoveredInputRegistration(resolvedInputType);
       inputSchema = typeToJsonSchema(resolvedInputType, inputCtx);
+      // `any` and `unknown` are shared types: left registered, every later
+      // `any` property would point at this procedure's component.
+      if (isUnknownLikeType(resolvedInputType)) {
+        inputCtx.typeToRef.delete(resolvedInputType);
+      }
     } else {
       inputSchema = initialSchema;
     }
@@ -2556,6 +2567,78 @@ function buildOpenAPIDocument(
 // ---------------------------------------------------------------------------
 
 /**
+ * A name made from a procedure path (`FooInput` for `foo`) and a declared
+ * type's `Input` name can be the same. Whichever registered first kept it, so
+ * the names depended on the order of the procedures. Give the declared types
+ * the unsuffixed names, then the path names, and rewrite the references.
+ */
+function yieldPathInputNames(doc: Document, pathNames: Set<string>) {
+  const schemas = doc.components?.schemas;
+  if (!schemas || !pathNames.size) {
+    return doc;
+  }
+  const names = Object.keys(schemas);
+  const renames = new Map<string, string>();
+  const bases = new Set(
+    [...pathNames].map((name) => name.replace(/(?<=Input)\d+$/, '')),
+  );
+  for (const base of bases) {
+    const group = names
+      .filter(
+        (name) =>
+          name === base ||
+          (name.startsWith(base) && /^\d+$/.test(name.slice(base.length))),
+      )
+      .sort(
+        (a, b) =>
+          Number(a.slice(base.length) || 1) - Number(b.slice(base.length) || 1),
+      );
+    const ordered = [
+      ...group.filter((name) => !pathNames.has(name)),
+      ...group.filter((name) => pathNames.has(name)),
+    ];
+    ordered.forEach((name, index) => {
+      const target = index === 0 ? base : `${base}${index + 1}`;
+      if (name !== target) {
+        renames.set(name, target);
+      }
+    });
+  }
+  if (!renames.size) {
+    return doc;
+  }
+  const prefix = '#/components/schemas/';
+  const rewrite = (value: unknown): unknown => {
+    if (typeof value === 'string') {
+      const target = value.startsWith(prefix)
+        ? renames.get(value.slice(prefix.length))
+        : undefined;
+      return target ? prefix + target : value;
+    }
+    if (Array.isArray(value)) {
+      return value.map(rewrite);
+    }
+    if (value && typeof value === 'object') {
+      return Object.fromEntries(
+        Object.entries(value).map(([key, entry]) => [key, rewrite(entry)]),
+      );
+    }
+    return value;
+  };
+  const rewritten = rewrite(doc) as Document;
+  const rewrittenSchemas = rewritten.components?.schemas;
+  if (rewritten.components && rewrittenSchemas) {
+    rewritten.components.schemas = Object.fromEntries(
+      Object.entries(rewrittenSchemas).map(([name, schema]) => [
+        renames.get(name) ?? name,
+        schema,
+      ]),
+    );
+  }
+  return rewritten;
+}
+
+/**
  * Reads your router file with the TypeScript compiler and returns an OpenAPI
  * 3.1 document for its queries and mutations.
  *
@@ -2644,6 +2727,7 @@ export async function generateOpenAPIDocument(
     },
     runtimeDescriptions,
     routerErrorType: getRouterErrorType(routerType, checker),
+    pathInputNames: new Set(),
   };
   walkType({ type: routerType, ctx: walkCtx, currentPath: '' });
 
@@ -2651,7 +2735,7 @@ export async function generateOpenAPIDocument(
   resolvePendingUnions(schemaCtx.pendingUnions, schemaCtx.schemas);
   const pathSeparator =
     options.pathSeparator ?? router?._def._config.pathSeparator ?? '.';
-  return buildOpenAPIDocument(
+  const doc = buildOpenAPIDocument(
     walkCtx.procedures,
     {
       ...options,
@@ -2662,4 +2746,5 @@ export async function generateOpenAPIDocument(
       schemas: schemaCtx.schemas,
     },
   );
+  return yieldPathInputNames(doc, walkCtx.pathInputNames);
 }
