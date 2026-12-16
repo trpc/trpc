@@ -710,4 +710,63 @@ describe('naming', () => {
     });
     expect(directionalFirst.components?.schemas?.['FooInput2']).toEqual({});
   });
+
+  it('keeps a literal that looks like a reference when Input names are reordered', async () => {
+    type Foo = { id: string; anything: any };
+    const doc = await generateOpenApiDoc(
+      t.router({
+        foo: baseProcedure.input(z.any()).mutation(() => 1),
+        named: baseProcedure
+          .input(z.custom<Foo>())
+          .mutation(({ input }) => input.id),
+        refLike: baseProcedure.query(
+          () => '#/components/schemas/FooInput' as const,
+        ),
+      }),
+    );
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "POST /foo": {
+          "input?": { "$ref": "#/components/schemas/FooInput2" },
+          "output": { "type": "number" },
+        },
+        "POST /named": {
+          "input": { "$ref": "#/components/schemas/FooInput" },
+          "output": { "type": "string" },
+        },
+        "GET /refLike": {
+          "output": { "type": "string", "const": "#/components/schemas/FooInput" },
+        },
+        "#/components/schemas": {
+          "FooInput2": {},
+          "FooInput": {
+            "type": "object",
+            "properties": { "id": { "type": "string" }, "anything": {} },
+            "required": ["id", "anything"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+  });
+
+  it('keeps the data of a procedure whose input and output are the same any', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        echo: baseProcedure
+          .input(z.any())
+          .output(z.any())
+          .mutation(({ input }) => input),
+      }),
+    );
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "POST /echo": {
+          "input?": { "$ref": "#/components/schemas/EchoInput" },
+          "output?": { "$ref": "#/components/schemas/EchoInput" },
+        },
+        "#/components/schemas": { "EchoInput": {} },
+      }
+    `);
+  });
 });

@@ -1932,6 +1932,7 @@ function extractProcedure(def: ProcedureDef, ctx: WalkCtx): void {
   const inputCtx = ctx.inputSchemaCtx;
   const inputContentType = getInputContentType(resolvedInputType);
   let inputSchema: SchemaObject | null = null;
+  let unknownLikeInput: Type | null = null;
   if (!resolvedInputType || isVoidLikeInput(resolvedInputType)) {
     // null is fine
   } else if (inputContentType === 'multipart/form-data') {
@@ -1964,10 +1965,8 @@ function extractProcedure(def: ProcedureDef, ctx: WalkCtx): void {
     ) {
       ensureRecoveredInputRegistration(resolvedInputType);
       inputSchema = typeToJsonSchema(resolvedInputType, inputCtx);
-      // `any` and `unknown` are shared types: left registered, every later
-      // `any` property would point at this procedure's component.
       if (isUnknownLikeType(resolvedInputType)) {
-        inputCtx.typeToRef.delete(resolvedInputType);
+        unknownLikeInput = resolvedInputType;
       }
     } else {
       inputSchema = initialSchema;
@@ -1977,6 +1976,12 @@ function extractProcedure(def: ProcedureDef, ctx: WalkCtx): void {
   const outputSchema: SchemaObject | null = outputType
     ? typeToJsonSchema(outputType, schemaCtx)
     : null;
+  // `any` and `unknown` are shared types: left registered, every later `any`
+  // property would point at this procedure's component. Release it once this
+  // procedure's output, which may be the same type, has been converted.
+  if (unknownLikeInput) {
+    inputCtx.typeToRef.delete(unknownLikeInput);
+  }
 
   // Overlay extracted schema descriptions onto the type-checker-generated schemas.
   const runtimeDescs = ctx.runtimeDescriptions.get(def.path);
@@ -2608,19 +2613,26 @@ function yieldPathInputNames(doc: Document, pathNames: Set<string>) {
     return doc;
   }
   const prefix = '#/components/schemas/';
+  // Only `$ref` values are rewritten: a `const`, `enum` or description that
+  // happens to look like a reference keeps its literal value.
+  const renameRef = (ref: string): string => {
+    const target = ref.startsWith(prefix)
+      ? renames.get(ref.slice(prefix.length))
+      : undefined;
+    return target ? prefix + target : ref;
+  };
   const rewrite = (value: unknown): unknown => {
-    if (typeof value === 'string') {
-      const target = value.startsWith(prefix)
-        ? renames.get(value.slice(prefix.length))
-        : undefined;
-      return target ? prefix + target : value;
-    }
     if (Array.isArray(value)) {
       return value.map(rewrite);
     }
     if (value && typeof value === 'object') {
       return Object.fromEntries(
-        Object.entries(value).map(([key, entry]) => [key, rewrite(entry)]),
+        Object.entries(value).map(([key, entry]) => [
+          key,
+          key === '$ref' && typeof entry === 'string'
+            ? renameRef(entry)
+            : rewrite(entry),
+        ]),
       );
     }
     return value;
