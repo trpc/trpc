@@ -705,10 +705,32 @@ describe('naming', () => {
       }),
     );
     expect(fallbackFirst).toEqual(directionalFirst);
-    expect(directionalFirst.components?.schemas?.['FooInput']).toMatchObject({
-      required: ['id', 'anything'],
-    });
-    expect(directionalFirst.components?.schemas?.['FooInput2']).toEqual({});
+    await expect(directionalFirst).toBeValidOpenApiDoc();
+    expect(directionalFirst).toMatchInlineSnapshot(`
+      {
+        "POST /named": {
+          "input": { "$ref": "#/components/schemas/FooInput" },
+          "output": { "type": "string" },
+        },
+        "POST /foo": {
+          "input?": { "$ref": "#/components/schemas/FooInput2" },
+          "output": { "type": "number" },
+        },
+        "#/components/schemas": {
+          "FooInput": {
+            "type": "object",
+            "properties": { "id": { "type": "string" }, "anything": {} },
+            "required": ["id", "anything"],
+            "additionalProperties": false,
+          },
+          "FooInput2": {},
+        },
+      }
+    `);
+    await expect(directionalFirst).toGenerateHeyApiTypes<{
+      named: { input: { id: string; anything: unknown }; output: string };
+      foo: { input: unknown; output: number };
+    }>();
   });
 
   it('keeps a literal that looks like a reference when Input names are reordered', async () => {
@@ -724,6 +746,7 @@ describe('naming', () => {
         ),
       }),
     );
+    await expect(doc).toBeValidOpenApiDoc();
     expect(doc).toMatchInlineSnapshot(`
       {
         "POST /foo": {
@@ -748,6 +771,11 @@ describe('naming', () => {
         },
       }
     `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      foo: { input: unknown; output: number };
+      named: { input: { id: string; anything: unknown }; output: string };
+      refLike: { input: void; output: '#/components/schemas/FooInput' };
+    }>();
   });
 
   it('keeps a declared name that only looks like a numbered Input name', async () => {
@@ -758,10 +786,29 @@ describe('naming', () => {
         numbered: baseProcedure.query((): FooInput42 => ({ id: 'a' })),
       }),
     );
-    expect(doc.components?.schemas?.['FooInput']).toEqual({});
-    expect(doc.components?.schemas?.['FooInput42']).toMatchObject({
-      properties: { id: { type: 'string' } },
-    });
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "POST /foo": {
+          "input?": { "$ref": "#/components/schemas/FooInput" },
+          "output": { "type": "number" },
+        },
+        "GET /numbered": { "output": { "$ref": "#/components/schemas/FooInput42" } },
+        "#/components/schemas": {
+          "FooInput": {},
+          "FooInput42": {
+            "type": "object",
+            "properties": { "id": { "type": "string" } },
+            "required": ["id"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      foo: { input: unknown; output: number };
+      numbered: { input: void; output: FooInput42 };
+    }>();
   });
 
   it('keeps the data of a procedure whose input and output are the same any', async () => {
@@ -773,6 +820,7 @@ describe('naming', () => {
           .mutation(({ input }) => input),
       }),
     );
+    await expect(doc).toBeValidOpenApiDoc();
     expect(doc).toMatchInlineSnapshot(`
       {
         "POST /echo": {
@@ -782,5 +830,8 @@ describe('naming', () => {
         "#/components/schemas": { "EchoInput": {} },
       }
     `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      echo: { input: unknown; output: unknown };
+    }>();
   });
 });
