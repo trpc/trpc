@@ -811,6 +811,45 @@ describe('naming', () => {
     }>();
   });
 
+  it('shares one Input component between any inputs whose paths give the same name', async () => {
+    type FooBarInput2 = { id: string };
+    const doc = await generateOpenApiDoc(
+      t.router({
+        fooBar: baseProcedure.input(z.any()).mutation(() => 1),
+        foo_bar: baseProcedure.input(z.any()).mutation(() => 1),
+        model: baseProcedure.query((): FooBarInput2 => ({ id: 'a' })),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "POST /fooBar": {
+          "input?": { "$ref": "#/components/schemas/FooBarInput" },
+          "output": { "type": "number" },
+        },
+        "POST /foo_bar": {
+          "input?": { "$ref": "#/components/schemas/FooBarInput" },
+          "output": { "type": "number" },
+        },
+        "GET /model": { "output": { "$ref": "#/components/schemas/FooBarInput2" } },
+        "#/components/schemas": {
+          "FooBarInput": {},
+          "FooBarInput2": {
+            "type": "object",
+            "properties": { "id": { "type": "string" } },
+            "required": ["id"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      fooBar: { input: unknown; output: number };
+      foo_bar: { input: unknown; output: number };
+      model: { input: void; output: FooBarInput2 };
+    }>();
+  });
+
   it('keeps the data of a procedure whose input and output are the same any', async () => {
     const doc = await generateOpenApiDoc(
       t.router({

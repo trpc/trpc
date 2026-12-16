@@ -1646,6 +1646,8 @@ interface WalkCtx {
   routerErrorType: Type | null;
   /** Component names registered from a procedure path, because the input type has no name. */
   pathInputNames: Set<string>;
+  /** The component given to an `any`/`unknown` input, by the path-based name it asked for. */
+  unknownInputsByPathName: Map<string, string>;
 }
 
 /**
@@ -1949,9 +1951,23 @@ function extractProcedure(def: ProcedureDef, ctx: WalkCtx): void {
       }
 
       const { name, fromPath } = getProcedureInputTypeName(type, def.path);
+      // Procedures whose paths give the same name and whose input is `any` or
+      // `unknown` share one component, so they do not take numbered names
+      // that a declared type would otherwise get.
+      const shared =
+        fromPath && isUnknownLikeType(type)
+          ? ctx.unknownInputsByPathName.get(name)
+          : undefined;
+      if (shared) {
+        inputCtx.typeToRef.set(type, shared);
+        return;
+      }
       const registered = registerSchemaName(type, name, inputCtx);
       if (fromPath) {
         ctx.pathInputNames.add(registered);
+        if (isUnknownLikeType(type)) {
+          ctx.unknownInputsByPathName.set(name, registered);
+        }
       }
     };
 
@@ -2744,6 +2760,7 @@ export async function generateOpenAPIDocument(
     runtimeDescriptions,
     routerErrorType: getRouterErrorType(routerType, checker),
     pathInputNames: new Set(),
+    unknownInputsByPathName: new Map(),
   };
   walkType({ type: routerType, ctx: walkCtx, currentPath: '' });
 
