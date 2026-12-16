@@ -850,6 +850,33 @@ describe('naming', () => {
     }>();
   });
 
+  it('keeps any and unknown inputs whose paths give the same name apart', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        fooBar: baseProcedure.input(z.any()).mutation(() => 1),
+        foo_bar: baseProcedure.input(z.unknown()).mutation(() => 1),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "POST /fooBar": {
+          "input?": { "$ref": "#/components/schemas/FooBarInput" },
+          "output": { "type": "number" },
+        },
+        "POST /foo_bar": {
+          "input?": { "$ref": "#/components/schemas/FooBarInput2" },
+          "output": { "type": "number" },
+        },
+        "#/components/schemas": { "FooBarInput": {}, "FooBarInput2": {} },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      fooBar: { input: unknown; output: number };
+      foo_bar: { input: unknown; output: number };
+    }>();
+  });
+
   it('keeps the data of a procedure whose input and output are the same any', async () => {
     const doc = await generateOpenApiDoc(
       t.router({
