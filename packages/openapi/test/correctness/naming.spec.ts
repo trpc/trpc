@@ -750,6 +750,20 @@ describe('naming', () => {
     `);
   });
 
+  it('keeps a declared name that only looks like a numbered Input name', async () => {
+    type FooInput42 = { id: string };
+    const doc = await generateOpenApiDoc(
+      t.router({
+        foo: baseProcedure.input(z.any()).mutation(() => 1),
+        numbered: baseProcedure.query((): FooInput42 => ({ id: 'a' })),
+      }),
+    );
+    expect(doc.components?.schemas?.['FooInput']).toEqual({});
+    expect(doc.components?.schemas?.['FooInput42']).toMatchObject({
+      properties: { id: { type: 'string' } },
+    });
+  });
+
   it('keeps the data of a procedure whose input and output are the same any', async () => {
     const doc = await generateOpenApiDoc(
       t.router({

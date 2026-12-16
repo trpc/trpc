@@ -232,6 +232,8 @@ interface SchemaCtx {
   direction: 'input' | 'output';
   /** Unions whose oneOf/anyOf choice waits for referenced components to finish. */
   pendingUnions: PendingUnion[];
+  /** The name each registered component asked for, before a numeric suffix. */
+  requestedNames: Map<string, string>;
 }
 
 interface PendingUnion {
@@ -479,10 +481,9 @@ function registerSchemaName(
 ): string {
   const needsInputSuffix =
     ctx.direction === 'input' && reachesUnknownLikeProperty(type, ctx.checker);
-  const name = ensureUniqueName(
-    needsInputSuffix ? `${baseName}Input` : baseName,
-    ctx.schemas,
-  );
+  const requested = needsInputSuffix ? `${baseName}Input` : baseName;
+  const name = ensureUniqueName(requested, ctx.schemas);
+  ctx.requestedNames.set(name, requested);
   ctx.typeToRef.set(type, name);
   ctx.schemas[name] = {};
   return name;
@@ -2096,6 +2097,7 @@ function getShapeKey(type: Type, checker: Checker): string {
     typeToRef: new Map(),
     direction: 'output',
     pendingUnions: [],
+    requestedNames: new Map(),
   };
   const inline = (
     schema: SchemaObject | boolean,
@@ -2577,34 +2579,35 @@ function buildOpenAPIDocument(
  * the names depended on the order of the procedures. Give the declared types
  * the unsuffixed names, then the path names, and rewrite the references.
  */
-function yieldPathInputNames(doc: Document, pathNames: Set<string>) {
+function yieldPathInputNames(
+  doc: Document,
+  pathNames: Set<string>,
+  requestedNames: Map<string, string>,
+) {
   const schemas = doc.components?.schemas;
   if (!schemas || !pathNames.size) {
     return doc;
   }
-  const names = Object.keys(schemas);
   const renames = new Map<string, string>();
-  const bases = new Set(
-    [...pathNames].map((name) => name.replace(/(?<=Input)\d+$/, '')),
-  );
+  const bases = new Set([...pathNames].map((name) => requestedNames.get(name)));
   for (const base of bases) {
-    const group = names
-      .filter(
-        (name) =>
-          name === base ||
-          (name.startsWith(base) && /^\d+$/.test(name.slice(base.length))),
-      )
+    // Only the components that asked for this exact name compete for it, so
+    // a declared `FooInput42` is not part of the `FooInput` group. They swap
+    // the names they were given, declared types first.
+    const group = Object.keys(schemas)
+      .filter((name) => base !== undefined && requestedNames.get(name) === base)
       .sort(
         (a, b) =>
-          Number(a.slice(base.length) || 1) - Number(b.slice(base.length) || 1),
+          Number(a.slice(base?.length) || 1) -
+          Number(b.slice(base?.length) || 1),
       );
     const ordered = [
       ...group.filter((name) => !pathNames.has(name)),
       ...group.filter((name) => pathNames.has(name)),
     ];
     ordered.forEach((name, index) => {
-      const target = index === 0 ? base : `${base}${index + 1}`;
-      if (name !== target) {
+      const target = group[index];
+      if (target && name !== target) {
         renames.set(name, target);
       }
     });
@@ -2719,6 +2722,7 @@ export async function generateOpenAPIDocument(
     typeToRef: new Map(),
     direction: 'output',
     pendingUnions: [],
+    requestedNames: new Map(),
   };
 
   // Try to dynamically import the router to extract schema descriptions
@@ -2758,5 +2762,9 @@ export async function generateOpenAPIDocument(
       schemas: schemaCtx.schemas,
     },
   );
-  return yieldPathInputNames(doc, walkCtx.pathInputNames);
+  return yieldPathInputNames(
+    doc,
+    walkCtx.pathInputNames,
+    schemaCtx.requestedNames,
+  );
 }
