@@ -222,6 +222,60 @@ describe('procedures', () => {
     }>();
   });
 
+  it('keeps an optional result.data for a procedure whose output is any', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure.query((): any => JSON.parse('1')),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(
+      `{ "GET /procedure": { "output?": {} } }`,
+    );
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: void;
+        output: unknown;
+      };
+    }>();
+  });
+
+  it('keeps an optional result.data for a procedure whose output is unknown', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure.query((): unknown => JSON.parse('1')),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(
+      `{ "GET /procedure": { "output?": {} } }`,
+    );
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: void;
+        output: unknown;
+      };
+    }>();
+  });
+
+  it('keeps an optional result.data for a procedure whose output is z.any()', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure.output(z.any()).query(() => 1),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(
+      `{ "GET /procedure": { "output?": {} } }`,
+    );
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: void;
+        output: unknown;
+      };
+    }>();
+  });
+
   it('excludes subscriptions and their types from the document', async () => {
     const router = t.router({
       procedure: baseProcedure.subscription(async function* () {
