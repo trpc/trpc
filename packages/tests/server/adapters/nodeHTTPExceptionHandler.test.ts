@@ -1,4 +1,5 @@
 // @vitest-environment node
+import http from 'node:http';
 import { testServerAndClientResource } from '@trpc/client/__tests__/testClientResource';
 import { waitError } from '@trpc/server/__tests__/waitError';
 import { TRPCClientError } from '@trpc/client';
@@ -62,6 +63,42 @@ test('a throwing errorFormatter gets an error response', async () => {
   expect(error.data).toEqual({
     code: 'INTERNAL_SERVER_ERROR',
     httpStatus: 500,
+  });
+  expect(uncaught.errors).toEqual([]);
+});
+
+/** A raw request, so the test can send a `Host` header that `fetch` won't */
+function rawGet(url: string, headers: http.OutgoingHttpHeaders) {
+  return new Promise<{ status: number | undefined; body: string }>(
+    (resolve, reject) => {
+      const req = http.get(url, { headers }, (res) => {
+        let body = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk: string) => (body += chunk));
+        res.on('end', () => resolve({ status: res.statusCode, body }));
+      });
+      req.setTimeout(1000, () => req.destroy(new Error('No response')));
+      req.on('error', reject);
+    },
+  );
+}
+
+test('an errorFormatter that leaves out data.httpStatus gets an error response', async () => {
+  using uncaught = uncaughtErrors();
+  const t = initTRPC.create({
+    errorFormatter: ({ shape }) => ({ ...shape, data: {} }),
+  });
+  const router = t.router({
+    hello: t.procedure.query(() => 'world'),
+  });
+  await using ctx = testServerAndClientResource(router);
+
+  // an invalid `Host` makes the request fail before `resolveResponse`
+  const res = await rawGet(`${ctx.httpUrl}/hello`, { host: 'bad host' });
+
+  expect(res.status).toBe(400);
+  expect(JSON.parse(res.body)).toMatchObject({
+    error: { message: expect.any(String), data: {} },
   });
   expect(uncaught.errors).toEqual([]);
 });
