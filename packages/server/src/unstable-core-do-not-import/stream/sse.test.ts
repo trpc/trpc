@@ -362,6 +362,90 @@ test('SSE on serverless - emit and disconnect early', async () => {
   `);
 });
 
+test.each(['stays pending', 'resolves later'])(
+  'abort ends the first SSE read when the URL %s',
+  async (state) => {
+    await using server = fetchServerResource(() => {
+      return new Response(null, { headers: sseHeaders });
+    });
+    const ac = new AbortController();
+    const pending = createDeferred<string>();
+    const url = vi.fn(() => pending.promise);
+    const opened = vi.fn();
+    class Source extends EventSourcePolyfill {
+      constructor(url: string) {
+        super(url);
+        opened();
+      }
+    }
+
+    const stream = sseStreamConsumer<{
+      data: unknown;
+      error: unknown;
+      EventSource: typeof Source;
+    }>({
+      url,
+      init: () => undefined,
+      signal: ac.signal,
+      EventSource: Source,
+    });
+    const iterator = stream[Symbol.asyncIterator]();
+    const read = vi.fn();
+    using _cleanup = makeResource(ac, () => {
+      ac.abort();
+      pending.resolve(server.url);
+      void iterator.return?.();
+    });
+    void iterator.next().then(read);
+    await vi.waitFor(() => expect(url).toHaveBeenCalledOnce());
+    ac.abort();
+    if (state === 'resolves later') {
+      pending.resolve(server.url);
+    }
+
+    await vi.waitFor(() => expect(read).toHaveBeenCalledOnce());
+    expect.soft(read).toHaveBeenCalledWith({ done: true, value: undefined });
+    expect(opened).not.toHaveBeenCalled();
+    expect(getEventListeners(ac.signal, 'abort')).toHaveLength(0);
+  },
+);
+
+test('abort during EventSource construction closes the new source', async () => {
+  await using server = fetchServerResource(() => {
+    return new Response(null, { headers: sseHeaders });
+  });
+  const ac = new AbortController();
+  const sources: EventSourcePolyfill[] = [];
+  using _cleanup = makeResource(sources, () => {
+    for (const source of sources) {
+      source.close();
+    }
+  });
+  class Source extends EventSourcePolyfill {
+    constructor(url: string) {
+      super(url);
+      sources.push(this);
+      ac.abort();
+    }
+  }
+
+  const stream = sseStreamConsumer<{
+    data: unknown;
+    error: unknown;
+    EventSource: typeof Source;
+  }>({
+    url: () => server.url,
+    init: () => undefined,
+    signal: ac.signal,
+    EventSource: Source,
+  });
+
+  const first = await stream[Symbol.asyncIterator]().next();
+  expect(first.done).toBe(true);
+  expect(sources.map((source) => source.readyState)).toEqual([Source.CLOSED]);
+  expect(getEventListeners(ac.signal, 'abort')).toHaveLength(0);
+});
+
 test('a cancelled SSE reconnect does not open a late EventSource', async () => {
   await using server = fetchServerResource(() => {
     return new Response(
