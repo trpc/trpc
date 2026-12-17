@@ -235,6 +235,32 @@ test('share does not repeat a value for a replacement subscription', () => {
   subscription.unsubscribe();
 });
 
+test.each(['complete', 'error'] as const)(
+  'share ignores late values and %s from an unsubscribed source',
+  (event) => {
+    const teardown = vi.fn();
+    const source = createControlledSource(teardown);
+    const shared = source.observable.pipe(share());
+
+    const first = shared.subscribe({});
+    const previous = source.observer;
+    first.unsubscribe();
+
+    const next = vi.fn();
+    const ended = vi.fn();
+    const second = shared.subscribe({ next, complete: ended, error: ended });
+    previous.next(1);
+    terminate(previous, event, new Error('late error'));
+    source.observer.next(2);
+
+    expect.soft(next.mock.calls).toEqual([[2]]);
+    expect.soft(ended).not.toHaveBeenCalled();
+    expect(teardown).toHaveBeenCalledTimes(1);
+    second.unsubscribe();
+    expect(teardown).toHaveBeenCalledTimes(2);
+  },
+);
+
 test('share skips a subscriber cancelled by an earlier subscriber', () => {
   const source = createControlledSource();
   const shared = source.observable.pipe(share());

@@ -56,13 +56,22 @@ export function share<TValue, TError>(
       try {
         sourceSubscription = source.subscribe({
           next(value) {
+            if (isDone) {
+              return;
+            }
             notify(observers, (observer) => observer.next?.(value));
           },
           error(error) {
+            if (isDone) {
+              return;
+            }
             isDone = true;
             terminate((observer) => observer.error?.(error));
           },
           complete() {
+            if (isDone) {
+              return;
+            }
             isDone = true;
             terminate((observer) => observer.complete?.());
           },
@@ -75,7 +84,13 @@ export function share<TValue, TError>(
       if (isDone) {
         sourceSubscription.unsubscribe();
       } else {
-        subscription = sourceSubscription;
+        subscription = {
+          unsubscribe() {
+            // Teardown can itself emit or leave callbacks in flight.
+            isDone = true;
+            sourceSubscription.unsubscribe();
+          },
+        };
       }
     }
     function notify(
