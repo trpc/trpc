@@ -60,6 +60,10 @@ pnpm lint-fix
 
 If you get any cryptic errors you can usually get past them by doing `pnpm clean && pnpm install`; if this doesn't work, feel free to open an issue.
 
+### Contributing to the documentation
+
+The docs are in [`www/v11/docs`](./www/v11/docs/); `<path>.md` is served at `/docs/<path>`. Run `pnpm --filter www dev` to preview, and `pnpm --filter www check-twoslash` to check code blocks.
+
 ## Project overview
 
 This project is a monorepo of packages with well-defined purposes. All of the following are packages are located in the [packages/\*](packages/) directory.
