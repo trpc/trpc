@@ -143,7 +143,6 @@ export function createHydrationHelpers<TRouter extends AnyRouter>(
       });
     }
 
-    const promise = proc(input);
     if (helper === 'prefetch') {
       const args1 = args[1] as Maybe<
         TRPCFetchInfiniteQueryOptions<any, any, any>
@@ -152,11 +151,11 @@ export function createHydrationHelpers<TRouter extends AnyRouter>(
       return getQueryClient().prefetchQuery({
         ...args1,
         queryKey: getQueryKeyInternal(path, input, 'query'),
-        queryFn: () => promise,
+        queryFn: () => proc(input),
       });
     }
 
-    return promise;
+    return proc(input);
   });
 
   function HydrateClient(props: { children: React.ReactNode }) {
