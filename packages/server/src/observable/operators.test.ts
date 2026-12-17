@@ -618,6 +618,33 @@ test('share joins a source that is still starting for a subscriber added during 
   expect(teardown).toHaveBeenCalledTimes(1);
 });
 
+test('share removes a subscriber when starting the source throws', () => {
+  const events = new EventEmitter();
+  const failure = new Error('failed to start');
+  let starts = 0;
+  const shared = observable<number>((observer) => {
+    if (++starts === 1) {
+      throw failure;
+    }
+    events.on('data', observer.next);
+    return () => {
+      events.off('data', observer.next);
+    };
+  }).pipe(share());
+
+  const failedNext = vi.fn();
+  expect(() => shared.subscribe({ next: failedNext })).toThrow(failure);
+
+  const next = vi.fn();
+  const subscription = shared.subscribe({ next });
+  events.emit('data', 42);
+  subscription.unsubscribe();
+
+  expect(next).toHaveBeenCalledExactlyOnceWith(42);
+  expect.soft(failedNext).not.toHaveBeenCalled();
+  expect(events.listenerCount('data')).toBe(0);
+});
+
 test('share starts the source again after a synchronous next callback throws', () => {
   let starts = 0;
   const shared = observable<number, Error>((observer) => {

@@ -123,15 +123,20 @@ export function share<TValue, TError>(
 
       const subscriberObservers = observers;
       subscriberObservers.add(subscriber);
-      startIfNeeded();
-      return {
-        unsubscribe() {
-          refCount--;
-          resetIfNeeded();
+      function unsubscribe() {
+        refCount--;
+        resetIfNeeded();
+        subscriberObservers.delete(subscriber);
+      }
 
-          subscriberObservers.delete(subscriber);
-        },
-      };
+      try {
+        startIfNeeded();
+      } catch (cause) {
+        // The caller never gets a subscription to unsubscribe from.
+        unsubscribe();
+        throw cause;
+      }
+      return unsubscribe;
     });
   };
 }
