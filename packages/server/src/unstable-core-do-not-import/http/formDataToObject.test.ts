@@ -35,6 +35,20 @@ test('basic', () => {
   });
 });
 
+test('empty and delimiter-only keys', () => {
+  const formData = new FormData();
+
+  formData.append('', 'empty');
+  formData.append('.', 'dot');
+  formData.append('[]', 'brackets');
+
+  expect(formDataToObject(formData)).toEqual({
+    '': 'empty',
+    '.': 'dot',
+    '[]': 'brackets',
+  });
+});
+
 test('multiple values on the same key', () => {
   const formData = new FormData();
 
