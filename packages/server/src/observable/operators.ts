@@ -133,7 +133,11 @@ export function share<TValue, TError>(
         startIfNeeded();
       } catch (cause) {
         // The caller never gets a subscription to unsubscribe from.
-        unsubscribe();
+        try {
+          unsubscribe();
+        } catch {
+          // A replacement source's teardown must not mask the startup error.
+        }
         throw cause;
       }
       return unsubscribe;

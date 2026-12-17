@@ -645,6 +645,30 @@ test('share removes a subscriber when starting the source throws', () => {
   expect(events.listenerCount('data')).toBe(0);
 });
 
+test('share preserves the startup error if a replacement teardown throws', () => {
+  const failure = new Error('startup failed');
+  const teardown = vi.fn(() => {
+    throw new Error('cleanup failed');
+  });
+  let starts = 0;
+  const shared = observable<number>((observer) => {
+    if (++starts === 1) {
+      observer.complete();
+      throw failure;
+    }
+    return teardown;
+  }).pipe(share());
+
+  expect(() =>
+    shared.subscribe({
+      complete() {
+        shared.subscribe({}).unsubscribe();
+      },
+    }),
+  ).toThrow(failure);
+  expect(teardown).toHaveBeenCalledOnce();
+});
+
 test('share starts the source again after a synchronous next callback throws', () => {
   let starts = 0;
   const shared = observable<number, Error>((observer) => {
