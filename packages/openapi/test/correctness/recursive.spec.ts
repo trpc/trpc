@@ -496,6 +496,7 @@ describe('recursive types', () => {
     await expect(doc).toGenerateHeyApiTypes<{
       procedure: {
         input: void;
+        // `PrismaJsonValue` as sent: JSON drops the `undefined` that `?` adds
         output: { data: JsonValue };
       };
     }>();

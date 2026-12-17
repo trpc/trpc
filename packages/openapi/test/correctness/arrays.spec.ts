@@ -355,6 +355,19 @@ describe('arrays', () => {
     }>();
   });
 
+  it.fails('documents an interface that extends a tuple as a tuple (known failure: an array of its element types)', async () => {
+    type Pair = [string, number];
+    interface NamedPair extends Pair {}
+    const doc = await generateOpenApiDoc(
+      t.router({
+        pair: baseProcedure.query((): NamedPair => ['a', 1]),
+      }),
+    );
+    await expect(doc).toGenerateHeyApiTypes<{
+      pair: { input: void; output: [string, number] };
+    }>();
+  });
+
   it('uses anyOf for two array branches', async () => {
     type ArrayUnion = { x: string }[] | { y: number }[];
     const doc = await generateOpenApiDoc(
