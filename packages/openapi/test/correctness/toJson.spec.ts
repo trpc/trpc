@@ -509,4 +509,103 @@ describe('toJSON()', () => {
       };
     }>();
   });
+
+  it('reads toJSON() before the elements of a class that extends an array', async () => {
+    class Slots extends Array<string> {
+      toJSON(): (string | undefined)[] {
+        return [undefined, ...this];
+      }
+    }
+    interface Day {
+      slots: Slots;
+    }
+    class Cells extends Array<string> {
+      toJSON(): { value: unknown }[] {
+        return this.map((value) => ({ value }));
+      }
+    }
+    interface Row {
+      cells: Cells;
+    }
+    const doc = await generateOpenApiDoc(
+      t.router({
+        day: baseProcedure
+          .input((value) => value as Day)
+          .query(({ input }) => input),
+        row: baseProcedure
+          .input((value) => value as Row)
+          .query(({ input }) => input),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /day": {
+          "input": { "$ref": "#/components/schemas/Day" },
+          "output": { "$ref": "#/components/schemas/Day2" },
+        },
+        "GET /row": {
+          "input": { "$ref": "#/components/schemas/RowInput" },
+          "output": { "$ref": "#/components/schemas/Row" },
+        },
+        "#/components/schemas": {
+          "Day": {
+            "type": "object",
+            "properties": { "slots": { "type": "array", "items": { "type": "string" } } },
+            "required": ["slots"],
+            "additionalProperties": false,
+          },
+          "Day2": {
+            "type": "object",
+            "properties": {
+              "slots": { "type": "array", "items": { "type": ["string", "null"] } },
+            },
+            "required": ["slots"],
+            "additionalProperties": false,
+          },
+          "RowInput": {
+            "type": "object",
+            "properties": {
+              "cells": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": { "value": {} },
+                  "required": ["value"],
+                  "additionalProperties": false,
+                },
+              },
+            },
+            "required": ["cells"],
+            "additionalProperties": false,
+          },
+          "Row": {
+            "type": "object",
+            "properties": {
+              "cells": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": { "value": {} },
+                  "additionalProperties": false,
+                },
+              },
+            },
+            "required": ["cells"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      day: {
+        input: { slots: Array<string> };
+        output: { slots: Array<string | null> };
+      };
+      row: {
+        input: { cells: Array<{ value: unknown }> };
+        output: { cells: Array<{ value?: unknown }> };
+      };
+    }>();
+  });
 });

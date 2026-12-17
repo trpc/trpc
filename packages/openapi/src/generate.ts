@@ -307,12 +307,6 @@ function reachesUndefinedElement(
   if (isPureFunctionType(type) || !isObjectType(type)) {
     return false;
   }
-  const elementTypes = getElementTypes(type, checker);
-  if (elementTypes) {
-    return elementTypes.some(
-      (elem) => includesUndefined(elem, checker) || reaches(elem),
-    );
-  }
   if (type.getSymbol()?.name === 'Promise') {
     return checker.getTypeArguments(type as TypeReference).some(reaches);
   }
@@ -320,6 +314,12 @@ function reachesUndefinedElement(
   const jsonType = getToJSONReturnType(type, checker);
   if (jsonType && jsonType !== type) {
     return getToJSONReturnType(jsonType, checker) ? false : reaches(jsonType);
+  }
+  const elementTypes = getElementTypes(type, checker);
+  if (elementTypes) {
+    return elementTypes.some(
+      (elem) => includesUndefined(elem, checker) || reaches(elem),
+    );
   }
   const stringIndexType = type.getStringIndexType();
   return (
@@ -369,11 +369,6 @@ function reachesUnknownLikeProperty(type: Type, checker: Checker): boolean {
     if (isPureFunctionType(current) || !isObjectType(current)) {
       continue;
     }
-    const elementTypes = getElementTypes(current, checker);
-    if (elementTypes) {
-      stack.push(...elementTypes);
-      continue;
-    }
     if (current.getSymbol()?.name === 'Promise') {
       stack.push(...checker.getTypeArguments(current as TypeReference));
       continue;
@@ -383,6 +378,11 @@ function reachesUnknownLikeProperty(type: Type, checker: Checker): boolean {
       if (!getToJSONReturnType(jsonType, checker)) {
         stack.push(jsonType);
       }
+      continue;
+    }
+    const elementTypes = getElementTypes(current, checker);
+    if (elementTypes) {
+      stack.push(...elementTypes);
       continue;
     }
     const stringIndexType = current.getStringIndexType();
