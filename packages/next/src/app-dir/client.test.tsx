@@ -152,6 +152,47 @@ describe('without transformer', () => {
     assert(lastState?.status === 'success');
     expect(lastState.data).toMatchInlineSnapshot(`"hello world"`);
   });
+
+  test('mutateAsync resolves with the output', async () => {
+    const action = createAction(
+      procedure
+        .input(
+          z.object({
+            text: z.string(),
+          }),
+        )
+        .mutation((opts) => `hello ${opts.input.text}` as const),
+    );
+
+    let promise: Promise<string> | undefined;
+
+    function MyComponent() {
+      const mutation = useAction(action);
+
+      return (
+        <button
+          role="trigger"
+          onClick={() => {
+            promise = mutation.mutateAsync({
+              text: 'world',
+            });
+          }}
+        >
+          click me
+        </button>
+      );
+    }
+
+    const utils = render(<MyComponent />);
+
+    userEvent.click(utils.getByRole('trigger'));
+
+    await vi.waitFor(() => {
+      assert(promise);
+    });
+
+    expect(await promise).toBe('hello world');
+  });
 });
 
 describe('with transformer', () => {

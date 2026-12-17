@@ -221,13 +221,13 @@ export function experimental_createActionHook<
           })
           .then(async (data) => {
             await actionOptsRef.current?.onSuccess?.(data);
-            if (idx !== count.current) {
-              return;
+            if (idx === count.current) {
+              setState({
+                status: 'success',
+                data,
+              });
             }
-            setState({
-              status: 'success',
-              data,
-            });
+            return data;
           })
           .catch(async (error) => {
             await actionOptsRef.current?.onError?.(error);
