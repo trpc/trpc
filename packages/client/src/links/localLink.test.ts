@@ -126,6 +126,64 @@ describe.each(['query', 'mutation'] as const)('%s cancellation', (type) => {
     expect(ctx.onError).not.toHaveBeenCalled();
   });
 
+  test('does not format the abort as a procedure error', async () => {
+    const errorFormatter = vi.fn(({ shape }) => shape);
+    const t = initTRPC.create({ errorFormatter });
+    const started = createDeferred();
+    const result = createDeferred<string>();
+    using _cleanup = makeResource({}, () => result.resolve('hello'));
+    const resolver = () => {
+      started.resolve();
+      return result.promise;
+    };
+    const router = t.router({
+      query: t.procedure.query(resolver),
+      mutation: t.procedure.mutation(resolver),
+    });
+    const ctx = localLinkClient({
+      router,
+      createContext: async () => ({}),
+    });
+    const ac = new AbortController();
+    const request =
+      type === 'query'
+        ? ctx.client.query.query(undefined, { signal: ac.signal })
+        : ctx.client.mutation.mutate(undefined, { signal: ac.signal });
+
+    await started.promise;
+    ac.abort();
+    const error = await waitError(request);
+    assert(isTRPCClientError(error));
+    expect(error.cause).toMatchObject({ name: 'AbortError' });
+    // as with `httpLink`, an aborted call has no error shape
+    expect(error.shape).toBeUndefined();
+    expect(errorFormatter).not.toHaveBeenCalled();
+  });
+
+  test('formats an AbortError that createContext throws while the call is live', async () => {
+    const errorFormatter = vi.fn(({ shape }) => shape);
+    const t = initTRPC.create({ errorFormatter });
+    const router = t.router({
+      query: t.procedure.query(() => 'hello'),
+      mutation: t.procedure.mutation(() => 'hello'),
+    });
+    const ctx = localLinkClient({
+      router,
+      createContext: async () => {
+        throw new DOMException('context aborted', 'AbortError');
+      },
+    });
+    const request =
+      type === 'query'
+        ? ctx.client.query.query()
+        : ctx.client.mutation.mutate();
+
+    const error = await waitError(request);
+    assert(isTRPCClientError(error));
+    expect(error.shape).toBeDefined();
+    expect(errorFormatter).toHaveBeenCalled();
+  });
+
   test('rejects while context creation is pending', async () => {
     const t = initTRPC.create();
     const started = createDeferred();
