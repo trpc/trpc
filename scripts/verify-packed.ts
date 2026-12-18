@@ -193,7 +193,6 @@ const scenarios = [
     packages: ['@trpc/server', '@trpc/client'],
     extraDeps: [] as string[],
     typescript: ['5.7.2', '6', '7'],
-    legacyPeerDeps: false,
     skipEntry: (name: string, subpath: string) =>
       name === '@trpc/server' && ADAPTERS_WITH_OPTIONAL_PEERS.includes(subpath),
     assertions: ASSERTIONS,
@@ -208,7 +207,6 @@ const scenarios = [
       (dep) => !dep.startsWith('@hey-api/openapi-ts@'),
     ),
     typescript: ['5.8.2', '6'],
-    legacyPeerDeps: false,
     skipEntry: () => false,
     assertions: ASSERTIONS,
   },
@@ -218,9 +216,7 @@ const scenarios = [
     extraDeps: OPTIONAL_PEERS.filter(
       (dep) => dep.startsWith('@hey-api/openapi-ts@') || dep.startsWith('zod@'),
     ),
-    typescript: ['7.1.0-beta'],
-    // @trpc/server's typescript peer (`>=5.7.2`) doesn't match a prerelease
-    legacyPeerDeps: true,
+    typescript: ['7.1.2'],
     skipEntry: (name: string, subpath: string) =>
       name === '@trpc/server' && ADAPTERS_WITH_OPTIONAL_PEERS.includes(subpath),
     assertions: ASSERTIONS + OPENAPI_ASSERTIONS,
@@ -258,7 +254,6 @@ for (const scenario of scenarios) {
         '--no-fund',
         '--ignore-scripts',
         '--loglevel=error',
-        ...(scenario.legacyPeerDeps ? ['--legacy-peer-deps'] : []),
         ...tarballs,
         ...scenario.extraDeps,
         '@types/node@^24',
