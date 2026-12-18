@@ -128,6 +128,10 @@ Your endpoints are now available via HTTP!
 
 `createContext` receives Express's `req` and `res`, so you can, for example, read `req.headers.authorization` to [authorize the user](../authorization.md). The middleware accepts the [options every adapter takes](../adapters.md#common-options), like `onError` and `maxBatchSize`, plus `middleware` and `maxBodySize`.
 
+## WebSockets
+
+To serve subscriptions over WebSockets next to this HTTP middleware, attach `applyWSSHandler` to the same Node HTTP server (or a second port) and use a separate `createContext` typed as `CreateWSSContextFnOptions`. See [Using HTTP and WebSockets together](../websockets.md#http-and-websockets) and [`createContext` typing](../websockets.md#create-context).
+
 ## Body parsers
 
 tRPC parses request bodies itself, so tRPC routes don't need `express.json()`. If a body parser runs before tRPC anyway, tRPC uses the `req.body` it parsed, which works for JSON. For [FormData and binary inputs](../non-json-content-types.md) it depends on your Express version:
