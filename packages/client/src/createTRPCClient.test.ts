@@ -6,9 +6,11 @@ import { createTRPCClient } from './createTRPCClient';
 import type { TRPCProcedureOptions } from './internals/types';
 import { httpBatchLink } from './links/httpBatchLink';
 import { httpLink } from './links/httpLink';
+import { httpSSELink } from './links/httpSSELink';
 import { localLink } from './links/localLink';
 import { loggerLink } from './links/loggerLink';
 import { retryLink } from './links/retryLink';
+import { splitLink } from './links/splitLink';
 import type {
   NoLinkReadsContext,
   OperationContext,
@@ -151,7 +153,7 @@ test('a terminating link that reads no context takes none', () => {
 });
 
 test('links that give the operation to a callback take the fields added to `OperationContext`', () => {
-  // `headers({ op })`, `eventSourceOptions({ op })`, `enabled(op)` and
+  // `headers({ op })`, `enabled(op)` and
   // `retry({ op })` read what the app added to `OperationContext`
   const client = createTRPCClient({
     router: routerType<AppRouter>(),
@@ -217,6 +219,36 @@ test('a link that declares nothing may read any context', () => {
   void (() => {
     void fromArray.flaky.query('a', { context: { anything: 1 } });
     fromArray.onEvent.subscribe(undefined, {});
+  });
+});
+
+test('`httpSSELink` takes the fields added to `OperationContext`', () => {
+  // its `headers({ op })` reads them
+  const client = createTRPCClient({
+    router: routerType<AppRouter>(),
+    links: [
+      splitLink({
+        condition: (op) => op.type === 'subscription',
+        true: httpSSELink({
+          url: 'http://localhost',
+          headers: ({ op }) => {
+            expectTypeOf(op.context.token).toEqualTypeOf<string | undefined>();
+            return { authorization: op.context.token ?? '' };
+          },
+        }),
+        false: endLink,
+      }),
+    ],
+  });
+  expectTypeOf<
+    keyof ContextOf<typeof client.onEvent.subscribe>
+  >().toEqualTypeOf<'token' | 'skipLog'>();
+  void (() => {
+    client.onEvent.subscribe(undefined, { context: { token: 't' } });
+    // @ts-expect-error -- nothing declares `nope`
+    client.onEvent.subscribe(undefined, { context: { nope: 1 } });
+    // @ts-expect-error -- declared fields stay typed
+    client.onEvent.subscribe(undefined, { context: { token: 1 } });
   });
 });
 
