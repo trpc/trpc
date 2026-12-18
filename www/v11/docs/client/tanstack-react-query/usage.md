@@ -237,8 +237,7 @@ A query that returns an async generator streams with [`httpBatchStreamLink`](/do
 
 - The query is `pending` until the first chunk, then `success`, and `fetching` until the last chunk.
 - When a refetch's response arrives, `data` is cleared and the query is `pending` until its first chunk.
-- A refetch replaces the older stream when the query already has data, including cached data, unless `cancelRefetch` is `false`. The default replaces it. Later chunks do not reach the cache. A stream with no chunks is reused only when the query has nothing cached.
-- `queryClient.cancelQueries()` stops further chunks the same way, and chunks already written stay. With `abortOnUnmount` off, the request aborts after the current read finishes. If no further chunk arrives, the request can stay open.
+- A refetch or `queryClient.cancelQueries()` stops the older stream: its chunks no longer reach the cache, and its request is aborted at its next chunk.
 - Unmounting doesn't stop the stream, unless you set `trpc: { abortOnUnmount: true }`.
 
 ```tsx twoslash
@@ -277,11 +276,11 @@ export function Numbers() {
 
 ### Cancellation {#cancellation}
 
-Without `trpc: { abortOnUnmount: true }`, unmount and a query-key change do not cancel a query that is not a stream. `queryClient.cancelQueries()` still cancels it and drops the result still in flight. A `queryOptions` call gets a private signal, not [React Query's](https://tanstack.com/query/v5/docs/framework/react/guides/query-cancellation), and that signal is not aborted, so the request keeps running. The flag passes React Query's signal through, so the request aborts too.
+Without `trpc: { abortOnUnmount: true }`, tRPC does not forward [React Query's signal](https://tanstack.com/query/v5/docs/framework/react/guides/query-cancellation). Unmount and a query-key change do not abort the request. `queryClient.cancelQueries()` still cancels the query and drops the result still in flight, but the request keeps running. A `queryOptions` call gets a private signal in that case, not React Query's. The flag forwards React Query's signal, so the request aborts too.
 
-Unmount and a query-key change abort that request only when no other observer is still using the query. `queryClient.cancelQueries()` cancels the query even if observers remain. `cancelQueries(undefined, { revert: false })` keeps the current data. Otherwise `cancelQueries()` restores the data from before the fetch, unless the cache was written during the fetch, as with `setQueryData`. That write stays.
+Unmount and a query-key change abort that request only when no other observer is still using the query. `cancelQueries()` cancels the query even if observers remain. `cancelQueries(undefined, { revert: false })` keeps the current data. Otherwise `cancelQueries()` restores the data from before the fetch, unless `setQueryData` wrote the cache during the fetch. That write stays.
 
-`cancelQueries()` stops a streamed query from writing further chunks even when the flag is off. A refetch replaces that stream when the query already has data, including cached data, unless `cancelRefetch` is `false`. `refetch({ cancelRefetch: false })` reuses the active stream. A stream with no chunks is reused only when the query has nothing cached, and chunks already written stay. With the flag off, the request aborts after the current read finishes, so it can stay open if no further chunk arrives. See [Streaming responses](#streaming).
+`cancelQueries()`, `refetch()`, `refetchQueries()`, and `invalidateQueries()` stop a stream from writing further chunks even when the flag is off. Unmount and a query-key change do not. Chunks already written stay. See [Streaming responses](#streaming).
 
 With [`httpBatchLink`](/docs/client/links/httpBatchLink), the request stops only when every call's signal aborts. A call whose signal never aborts keeps it running. With [`httpBatchStreamLink`](/docs/client/links/httpBatchStreamLink), a finished call aborts its own link signal, so it does not hold the request open. Cancelling a stream that is still going can then stop the request. Cancelling one query drops its result and leaves the request running for the rest of the batch.
 
