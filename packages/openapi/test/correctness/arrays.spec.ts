@@ -228,6 +228,146 @@ describe('arrays', () => {
     }>();
   });
 
+  it('documents an interface or a class that extends an array as an array', async () => {
+    interface Page extends Array<{ id: number }> {
+      total: number;
+    }
+    class Stack extends Array<number> {}
+    const doc = await generateOpenApiDoc(
+      t.router({
+        page: baseProcedure.query(
+          () => Object.assign([], { total: 0 }) as Page,
+        ),
+        stack: baseProcedure.query(() => new Stack()),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /page": {
+          "output": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": { "id": { "type": "number" } },
+              "required": ["id"],
+              "additionalProperties": false,
+            },
+          },
+        },
+        "GET /stack": { "output": { "type": "array", "items": { "type": "number" } } },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      page: { input: void; output: Array<{ id: number }> };
+      stack: { input: void; output: Array<number> };
+    }>();
+  });
+
+  it('keeps input and output apart for the elements of an array interface', async () => {
+    interface Slots extends ReadonlyArray<string | undefined> {}
+    interface Day {
+      slots: Slots;
+    }
+    interface Cells extends Array<{ value: unknown }> {}
+    interface Row {
+      cells: Cells;
+    }
+    const doc = await generateOpenApiDoc(
+      t.router({
+        day: baseProcedure
+          .input((value) => value as Day)
+          .query(({ input }) => input),
+        row: baseProcedure
+          .input((value) => value as Row)
+          .query(({ input }) => input),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /day": {
+          "input": { "$ref": "#/components/schemas/Day" },
+          "output": { "$ref": "#/components/schemas/Day2" },
+        },
+        "GET /row": {
+          "input": { "$ref": "#/components/schemas/RowInput" },
+          "output": { "$ref": "#/components/schemas/Row" },
+        },
+        "#/components/schemas": {
+          "Day": {
+            "type": "object",
+            "properties": { "slots": { "type": "array", "items": { "type": "string" } } },
+            "required": ["slots"],
+            "additionalProperties": false,
+          },
+          "Day2": {
+            "type": "object",
+            "properties": {
+              "slots": { "type": "array", "items": { "type": ["string", "null"] } },
+            },
+            "required": ["slots"],
+            "additionalProperties": false,
+          },
+          "RowInput": {
+            "type": "object",
+            "properties": {
+              "cells": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": { "value": {} },
+                  "required": ["value"],
+                  "additionalProperties": false,
+                },
+              },
+            },
+            "required": ["cells"],
+            "additionalProperties": false,
+          },
+          "Row": {
+            "type": "object",
+            "properties": {
+              "cells": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": { "value": {} },
+                  "additionalProperties": false,
+                },
+              },
+            },
+            "required": ["cells"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      day: {
+        input: { slots: Array<string> };
+        output: { slots: Array<string | null> };
+      };
+      row: {
+        input: { cells: Array<{ value: unknown }> };
+        output: { cells: Array<{ value?: unknown }> };
+      };
+    }>();
+  });
+
+  it.fails('documents an interface that extends a tuple as a tuple (known failure: an array of its element types)', async () => {
+    type Pair = [string, number];
+    interface NamedPair extends Pair {}
+    const doc = await generateOpenApiDoc(
+      t.router({
+        pair: baseProcedure.query((): NamedPair => ['a', 1]),
+      }),
+    );
+    await expect(doc).toGenerateHeyApiTypes<{
+      pair: { input: void; output: [string, number] };
+    }>();
+  });
+
   it('uses anyOf for two array branches', async () => {
     type ArrayUnion = { x: string }[] | { y: number }[];
     const doc = await generateOpenApiDoc(

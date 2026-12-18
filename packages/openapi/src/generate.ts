@@ -217,6 +217,22 @@ function includesUndefined(type: Type, checker: Checker): boolean {
   });
 }
 
+/**
+ * The element types of an array, a tuple, or an interface or class that
+ * extends an array, such as the `JsonArray` of a Prisma `Json` column:
+ * `JSON.stringify` sends them all as arrays. Returns null for other types.
+ */
+function getElementTypes(type: Type, checker: Checker): readonly Type[] | null {
+  if (checker.isArrayType(type) || checker.isTupleType(type)) {
+    return checker.getTypeArguments(type as TypeReference);
+  }
+  if (!checker.isArrayLikeType(type)) {
+    return null;
+  }
+  const elem = type.getNumberIndexType();
+  return elem ? [elem] : [];
+}
+
 // ---------------------------------------------------------------------------
 // JSON Schema conversion — shared state
 // ---------------------------------------------------------------------------
@@ -291,11 +307,6 @@ function reachesUndefinedElement(
   if (isPureFunctionType(type) || !isObjectType(type)) {
     return false;
   }
-  if (checker.isArrayType(type) || checker.isTupleType(type)) {
-    return checker
-      .getTypeArguments(type as TypeReference)
-      .some((elem) => includesUndefined(elem, checker) || reaches(elem));
-  }
   if (type.getSymbol()?.name === 'Promise') {
     return checker.getTypeArguments(type as TypeReference).some(reaches);
   }
@@ -303,6 +314,12 @@ function reachesUndefinedElement(
   const jsonType = getToJSONReturnType(type, checker);
   if (jsonType && jsonType !== type) {
     return getToJSONReturnType(jsonType, checker) ? false : reaches(jsonType);
+  }
+  const elementTypes = getElementTypes(type, checker);
+  if (elementTypes) {
+    return elementTypes.some(
+      (elem) => includesUndefined(elem, checker) || reaches(elem),
+    );
   }
   const stringIndexType = type.getStringIndexType();
   return (
@@ -352,10 +369,6 @@ function reachesUnknownLikeProperty(type: Type, checker: Checker): boolean {
     if (isPureFunctionType(current) || !isObjectType(current)) {
       continue;
     }
-    if (checker.isArrayType(current) || checker.isTupleType(current)) {
-      stack.push(...checker.getTypeArguments(current as TypeReference));
-      continue;
-    }
     if (current.getSymbol()?.name === 'Promise') {
       stack.push(...checker.getTypeArguments(current as TypeReference));
       continue;
@@ -365,6 +378,11 @@ function reachesUnknownLikeProperty(type: Type, checker: Checker): boolean {
       if (!getToJSONReturnType(jsonType, checker)) {
         stack.push(jsonType);
       }
+      continue;
+    }
+    const elementTypes = getElementTypes(current, checker);
+    if (elementTypes) {
+      stack.push(...elementTypes);
       continue;
     }
     const stringIndexType = current.getStringIndexType();
@@ -1375,7 +1393,7 @@ function convertArrayType(
   ctx: SchemaCtx,
   depth: number,
 ): SchemaObject {
-  const [elem] = ctx.checker.getTypeArguments(type as TypeReference);
+  const [elem] = getElementTypes(type, ctx.checker) ?? [];
   const schema: SchemaObject = { type: 'array' };
   if (elem) {
     schema.items = convertElementType(elem, ctx, depth);
@@ -1580,6 +1598,13 @@ function convertObjectType(
   }
   if (ctx.checker.isTupleType(type)) {
     return convertTupleType(type, ctx, depth);
+  }
+  if (ctx.checker.isArrayLikeType(type)) {
+    // unlike `T[]`, an interface can name itself as its element
+    ctx.visited.add(type);
+    const schema = convertArrayType(type, ctx, depth);
+    ctx.visited.delete(type);
+    return schema;
   }
 
   return convertPlainObject(type, ctx, depth);
