@@ -7,6 +7,18 @@ type ConflictingIntersection = { id: string; label: string } & {
   id: number;
   extra: boolean;
 };
+type NestedRecords<TDepth extends unknown[]> = TDepth extends [
+  unknown,
+  ...infer TRest,
+]
+  ? Record<string, NestedRecords<TRest>> & Record<string, unknown>
+  : { leaf: string };
+interface User {
+  id: string;
+}
+interface Timestamps {
+  createdAt: string;
+}
 
 describe('intersections', () => {
   it('documents a zod intersection of objects', async () => {
@@ -85,6 +97,163 @@ describe('intersections', () => {
         output: { name: string; age: number };
       };
     }>();
+  });
+
+  it('keeps a record open when it comes before the object in an intersection', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure
+          .input(
+            z.intersection(
+              z.record(z.string(), z.unknown()),
+              z.object({ id: z.string() }),
+            ),
+          )
+          .mutation(({ input }) => input),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "POST /procedure": {
+          "input": {
+            "type": "object",
+            "properties": { "id": { "type": "string" } },
+            "required": ["id"],
+            "additionalProperties": {},
+          },
+          "output": {
+            "type": "object",
+            "properties": { "id": { "type": "string" } },
+            "required": ["id"],
+            "additionalProperties": {},
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: { id: string; [key: string]: unknown };
+        output: { id: string; [key: string]: unknown };
+      };
+    }>();
+  });
+
+  it('merges named types, whose closed components would reject each other', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        interfaces: baseProcedure.query((): User & Timestamps => ({
+          id: '1',
+          createdAt: 'now',
+        })),
+        record: baseProcedure.query((): User & Record<string, unknown> => ({
+          id: '1',
+        })),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /interfaces": {
+          "output": {
+            "type": "object",
+            "properties": { "id": { "type": "string" }, "createdAt": { "type": "string" } },
+            "required": ["id", "createdAt"],
+            "additionalProperties": false,
+          },
+        },
+        "GET /record": {
+          "output": {
+            "type": "object",
+            "properties": { "id": { "type": "string" } },
+            "required": ["id"],
+            "additionalProperties": {},
+          },
+        },
+        "#/components/schemas": {
+          "User": {
+            "type": "object",
+            "properties": { "id": { "type": "string" } },
+            "required": ["id"],
+            "additionalProperties": false,
+          },
+          "Timestamps": {
+            "type": "object",
+            "properties": { "createdAt": { "type": "string" } },
+            "required": ["createdAt"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      interfaces: { input: void; output: { id: string; createdAt: string } };
+      record: { input: void; output: { id: string; [key: string]: unknown } };
+    }>();
+  });
+
+  it('combines the value types of two records', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        objects: baseProcedure.query(
+          (): Record<string, { a: string }> &
+            Record<string, { b: number }> => ({}),
+        ),
+        primitives: baseProcedure.query(
+          (): Record<string, number> & Record<string, unknown> => ({}),
+        ),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /objects": {
+          "output": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": { "a": { "type": "string" }, "b": { "type": "number" } },
+              "required": ["a", "b"],
+              "additionalProperties": false,
+            },
+          },
+        },
+        "GET /primitives": {
+          "output": { "type": "object", "additionalProperties": { "type": "number" } },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      objects: {
+        input: void;
+        output: { [key: string]: { a: string; b: number } };
+      };
+      primitives: { input: void; output: { [key: string]: number } };
+    }>();
+  });
+
+  it('converts each level of nested record intersections once', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure.query(
+          (): NestedRecords<
+            [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+          > => ({}),
+        ),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    let data: object = { required: ['leaf'] };
+    for (let level = 0; level < 14; level++) {
+      data = { type: 'object', additionalProperties: data };
+    }
+    expect(doc.paths?.['/procedure']?.get?.responses?.['200']).toMatchObject({
+      content: {
+        'application/json': {
+          schema: { properties: { result: { properties: { data } } } },
+        },
+      },
+    });
   });
 
   it('uses allOf for an intersection with conflicting property types', async () => {
