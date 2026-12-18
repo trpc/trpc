@@ -309,7 +309,7 @@ catalogs:
       specifier: ^5.0.5
       version: 5.1.0
     ws:
-      specifier: ^8.22.1
+      specifier: ^8.23.0
       version: 8.23.0
     yaml:
       specifier: 2.9.1
@@ -1000,7 +1000,7 @@ importers:
         specifier: ^2.9.1
         version: 2.9.1
       ws:
-        specifier: ^8.22.1
+        specifier: ^8.23.0
         version: 8.23.0
       zod:
         specifier: ^4.2.1
@@ -1832,7 +1832,7 @@ importers:
         specifier: ^4.23.15
         version: 4.23.15
       ws:
-        specifier: ^8.22.1
+        specifier: ^8.23.0
         version: 8.23.0
       zod:
         specifier: ^4.2.1
@@ -1923,7 +1923,7 @@ importers:
         specifier: ^4.23.15
         version: 4.23.15
       ws:
-        specifier: ^8.22.1
+        specifier: ^8.23.0
         version: 8.23.0
       zod:
         specifier: ^4.2.1
@@ -2069,7 +2069,7 @@ importers:
         specifier: npm:@trpc/server
         version: link:../../packages/server
       ws:
-        specifier: ^8.22.1
+        specifier: ^8.23.0
         version: 8.23.0
       zod:
         specifier: ^4.2.1
