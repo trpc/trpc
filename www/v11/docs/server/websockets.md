@@ -230,7 +230,7 @@ const client = createTRPCClient({
         client: wsClient,
       }),
       false: httpBatchLink({
-        url: 'http://localhost:3000/trpc',
+        url: 'http://localhost:3000',
       }),
     }),
   ],
@@ -258,7 +258,15 @@ function getCookie(cookieHeader: string | undefined, name: string) {
     .split(';')
     .map((part) => part.trim())
     .find((part) => part.startsWith(`${name}=`));
-  return match?.slice(name.length + 1);
+  if (!match) {
+    return undefined;
+  }
+  const rawValue = match.slice(name.length + 1);
+  try {
+    return decodeURIComponent(rawValue);
+  } catch {
+    return rawValue;
+  }
 }
 
 export function createExpressContext({
