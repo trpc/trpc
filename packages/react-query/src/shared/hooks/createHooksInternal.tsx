@@ -437,32 +437,33 @@ export function createRootHooks<
         return;
       }
       updateState(() => ({ ...initialStateConnecting, reset }));
+      // Update state before calling user callbacks so a reset() inside them wins.
       const subscription = client.subscription(path.join('.'), input, {
         context: optsRef.current?.trpc?.context,
         onStarted: () => {
-          optsRef.current.onStarted?.();
           updateState((prev) => ({
             ...prev,
             status: 'pending',
             error: null,
           }));
+          optsRef.current.onStarted?.();
         },
         onData: (data) => {
-          optsRef.current.onData?.(data);
           updateState((prev) => ({
             ...prev,
             status: 'pending',
             data,
             error: null,
           }));
+          optsRef.current.onData?.(data);
         },
         onError: (error) => {
-          optsRef.current.onError?.(error);
           updateState((prev) => ({
             ...prev,
             status: 'error',
             error,
           }));
+          optsRef.current.onError?.(error);
         },
         onConnectionStateChange: (result) => {
           updateState((prev) => {
@@ -488,8 +489,6 @@ export function createRootHooks<
           });
         },
         onComplete: () => {
-          optsRef.current.onComplete?.();
-
           // In the case of WebSockets, the connection might not be idle so `onConnectionStateChange` will not be called until the connection is closed.
           // In this case, we need to set the state to idle manually.
           updateState((prev) => ({
@@ -500,6 +499,8 @@ export function createRootHooks<
           }));
 
           // (We might want to add a `connectionState` to the state to track the connection state separately)
+
+          optsRef.current.onComplete?.();
         },
       });
 

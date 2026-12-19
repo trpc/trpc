@@ -6,8 +6,9 @@ import {
 } from '@trpc/server/__tests__/suppressLogs';
 import { fireEvent, render } from '@testing-library/react';
 import type { TRPCSubscriptionResult } from '@trpc/react-query/shared';
-import { initTRPC } from '@trpc/server';
+import { initTRPC, TRPCError } from '@trpc/server';
 import { observable } from '@trpc/server/observable';
+import { createDeferred } from '@trpc/server/unstable-core-do-not-import/stream/utils/createDeferred';
 import React, { useState } from 'react';
 import { z } from 'zod';
 
@@ -36,6 +37,11 @@ function diff(list: any[]) {
 }
 function setup(protocol: 'http' | 'ws') {
   const ee = new IterableEventEmitter<MyEvents>();
+  const gate = {
+    calls: 0,
+    failFirst: false,
+    wait: Promise.resolve(),
+  };
   const t = initTRPC.create({
     errorFormatter({ shape }) {
       return {
@@ -64,6 +70,29 @@ function setup(protocol: 'http' | 'ws') {
           yield data + opts.input;
         }
       }),
+    yieldOnceThenListen: t.procedure
+      .use(async (opts) => {
+        const call = ++gate.calls;
+        await gate.wait;
+        return opts.next({ ctx: { call } });
+      })
+      .input(z.number())
+      .subscription(async function* (opts) {
+        if (opts.ctx.call === 1) {
+          if (gate.failFirst) {
+            throw new TRPCError({ code: 'UNAUTHORIZED' });
+          }
+          yield opts.input;
+          return;
+        }
+        for await (const [data] of ee.toIterable('data', {
+          signal: opts.signal,
+        })) {
+          if (typeof data === 'number') {
+            yield data + opts.input;
+          }
+        }
+      }),
     /**
      * @deprecated delete in v12
      */
@@ -90,6 +119,7 @@ function setup(protocol: 'http' | 'ws') {
       subscriptions: protocol,
     }),
     ee,
+    gate,
   };
 }
 describe.each([
@@ -342,6 +372,59 @@ describe.each([
       expect(ctx.ee.listenerCount('data')).toBe(0);
     });
   });
+
+  test.each(['onError', 'onData', 'onStarted', 'onComplete'] as const)(
+    'reset() inside %s restarts the subscription',
+    async (callback) => {
+      await using ctx = setup(protocol);
+      ctx.gate.failFirst = callback === 'onError';
+      const restart = createDeferred();
+      let didReset = false;
+
+      function MyComponent() {
+        const result = ctx.client.yieldOnceThenListen.useSubscription(10, {
+          [callback]: () => {
+            if (!didReset) {
+              didReset = true;
+              ctx.gate.wait = restart.promise;
+              result.reset();
+            }
+          },
+        });
+
+        return (
+          <>
+            <div>status:{result.status}</div>
+            <div>error:{result.error?.message ?? 'NO_ERROR'}</div>
+            <div>data:{result.data ?? 'NO_DATA'}</div>
+          </>
+        );
+      }
+
+      const utils = render(
+        <ctx.App>
+          <MyComponent />
+        </ctx.App>,
+      );
+      await vi.waitFor(() => {
+        expect(ctx.gate.calls).toBe(2);
+        expect(utils.container).toHaveTextContent('status:connecting');
+        expect(utils.container).toHaveTextContent('error:NO_ERROR');
+        expect(utils.container).toHaveTextContent('data:NO_DATA');
+      });
+
+      restart.resolve();
+      await vi.waitFor(() => {
+        expect(utils.container).toHaveTextContent('status:pending');
+      });
+      ctx.ee.emit('data', 20);
+      await vi.waitFor(() => {
+        expect(utils.container).toHaveTextContent('data:30');
+      });
+
+      utils.unmount();
+    },
+  );
 });
 
 describe('connection state - http', () => {
