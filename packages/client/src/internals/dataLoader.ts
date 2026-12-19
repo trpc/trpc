@@ -104,15 +104,22 @@ export function dataLoader<TKey, TValue>(
     const dispatched = pendingItems!;
     const groupedItems = groupItems(dispatched);
     destroyTimerAndPendingItems();
-    // Watched until now: `validate` runs the transformer, which can abort a
-    // signal of an item already grouped.
+    // Signals stay watched until each group is sent: `validate` runs the
+    // transformer and an earlier group's `fetch` runs `headers`, and either
+    // can abort a call already grouped.
+    const grouped = new Set(groupedItems.flat());
     for (const item of dispatched) {
-      item.release();
+      if (!grouped.has(item)) {
+        item.release();
+      }
     }
 
     // Create batches for each group of items
     for (const group of groupedItems) {
       const items = group.filter((item) => !rejectIfAborted(item));
+      for (const item of group) {
+        item.release();
+      }
       if (!items.length) {
         continue;
       }

@@ -179,3 +179,25 @@ test('leaves out an item whose signal aborts while its batch is validated', asyn
   await expect(kept).resolves.toBe(2);
   expect(fetch.mock.calls).toEqual([[[2]]]);
 });
+
+test('leaves out an item of a later batch whose signal aborts while an earlier batch is fetched', async () => {
+  const ac = new AbortController();
+  const fetch = vi.fn(async (keys: number[]) => {
+    // like a `headers` callback that aborts a call of the next batch
+    if (keys.includes(1)) {
+      ac.abort();
+    }
+    return keys;
+  });
+  const loader = dataLoader<number, number>({
+    validate: (keys) => keys.length <= 1,
+    fetch,
+  });
+
+  const first = loader.load(1, null);
+  const aborted = loader.load(2, ac.signal);
+
+  await expect(first).resolves.toBe(1);
+  await expect(aborted).rejects.toMatchObject({ name: 'AbortError' });
+  expect(fetch.mock.calls).toEqual([[[1]]]);
+});
