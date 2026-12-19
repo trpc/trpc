@@ -111,7 +111,7 @@ export function createServerSideHelpers<TRouter extends AnyRouter>(
     if ('router' in opts) {
       const { ctx, router } = opts;
       return {
-        serialize: (obj) => transformer.output.serialize(obj),
+        serialize: (obj) => transformer.input.serialize(obj),
         query: (queryOpts) => {
           return callProcedure({
             router,
