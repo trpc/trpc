@@ -261,7 +261,10 @@ function getCookie(cookieHeader: string | undefined, name: string) {
   if (!match) {
     return undefined;
   }
-  const rawValue = match.slice(name.length + 1);
+  let rawValue = match.slice(name.length + 1);
+  if (rawValue.length >= 2 && rawValue.startsWith('"') && rawValue.endsWith('"')) {
+    rawValue = rawValue.slice(1, -1);
+  }
   try {
     return decodeURIComponent(rawValue);
   } catch {
