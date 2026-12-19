@@ -38,10 +38,11 @@ export async function* withPing<TValue>(
       return result.value;
     }
 
-    nextPromise = iterator.next();
     yield result.value;
 
     // free up reference for garbage collection
     result = null;
+    // Only read again if the consumer asks for another value.
+    nextPromise = iterator.next();
   }
 }

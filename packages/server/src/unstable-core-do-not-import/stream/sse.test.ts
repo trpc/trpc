@@ -55,6 +55,34 @@ test.each(['connected', 'message', 'serialized-error'])(
   },
 );
 
+test('SSE pings preserve the last value before a synchronous next error', async () => {
+  let first = true;
+  const data: AsyncIterable<string> = {
+    [Symbol.asyncIterator]() {
+      return {
+        next() {
+          if (!first) {
+            throw new Error('read failed');
+          }
+          first = false;
+          return Promise.resolve({ done: false, value: 'ready' });
+        },
+      };
+    },
+  };
+  await using server = fetchServerResource(() => {
+    const stream = sseStreamProducer({ data, ping: { enabled: true } });
+    return new Response(stream, { headers: sseHeaders });
+  });
+  const response = await fetch(server.url);
+  const body = await response.text();
+
+  expect(body).toContain('data: "ready"');
+  expect(body.indexOf('event: serialized-error')).toBeGreaterThan(
+    body.indexOf('data: "ready"'),
+  );
+});
+
 test('e2e, server-sent events (SSE)', async () => {
   async function* data(lastEventId: string | undefined) {
     let i = lastEventId ? Number(lastEventId) : 0;
