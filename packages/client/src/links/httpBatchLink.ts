@@ -114,10 +114,13 @@ export function httpBatchLink<TRouter extends AnyRouter>(
           ac.signal,
         );
         const loader = loaders[op.type];
-        const promise = loader.load({
-          ...op,
+        const promise = loader.load(
+          {
+            ...op,
+            signal,
+          },
           signal,
-        });
+        );
 
         let isDone = false;
         let _res = undefined as HTTPResult | undefined;

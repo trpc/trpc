@@ -63,6 +63,36 @@ describe.each([
   );
 });
 
+describe.each([
+  { name: 'httpBatchLink', link: httpBatchLink },
+  { name: 'httpBatchStreamLink', link: httpBatchStreamLink },
+])('$name cancellation before dispatch', (scenario) => {
+  test('leaves a query cancelled before its batch is sent out of the batch', async () => {
+    const t = initTRPC.create();
+    const called = vi.fn();
+    const router = t.router({
+      echo: t.procedure.input(z.string()).query((opts) => {
+        called(opts.input);
+        return opts.input;
+      }),
+    });
+    await using ctx = testServerAndClientResource(router, {
+      client: (opts) => ({
+        links: [scenario.link({ url: opts.httpUrl })],
+      }),
+    });
+
+    const ac = new AbortController();
+    const cancelled = ctx.client.echo.query('cancelled', { signal: ac.signal });
+    const kept = ctx.client.echo.query('kept');
+    ac.abort();
+
+    await expect(cancelled).rejects.toBeInstanceOf(TRPCClientError);
+    await expect(kept).resolves.toBe('kept');
+    expect(called.mock.calls).toEqual([['kept']]);
+  });
+});
+
 describe.each(scenarios)(
   'Server support for $clientLink (transformer: $transformer)',
   ({ clientLink, transformer }) => {

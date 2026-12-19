@@ -1,7 +1,10 @@
 /* oxlint-disable typescript/no-non-null-assertion */
 
 type BatchItem<TKey, TValue> = {
-  aborted: boolean;
+  /** Why the item's signal aborted before its batch was sent, or `null`. */
+  abortReason: { reason: unknown } | null;
+  /** Stops watching the signal once the item has been dispatched. */
+  release: () => void;
   key: TKey;
   resolve: ((value: TValue) => void) | null;
   reject: ((error: Error) => void) | null;
@@ -55,9 +58,10 @@ export function dataLoader<TKey, TValue>(
       }
       const lastGroup = groupedItems[groupedItems.length - 1]!;
 
-      if (item.aborted) {
-        // Item was aborted before it was dispatched
-        item.reject?.(new Error('Aborted'));
+      item.release();
+      if (item.abortReason) {
+        // Aborted before it was dispatched: it's left out of the request
+        item.reject?.(item.abortReason.reason as Error);
         index++;
         continue;
       }
@@ -139,9 +143,12 @@ export function dataLoader<TKey, TValue>(
         });
     }
   }
-  function load(key: TKey): Promise<TValue> {
+  function load(key: TKey, signal: AbortSignal | null): Promise<TValue> {
     const item: BatchItem<TKey, TValue> = {
-      aborted: false,
+      abortReason: null,
+      release: () => {
+        // nothing to release without a signal
+      },
       key,
       batch: null,
       resolve: throwFatalError,
@@ -155,6 +162,16 @@ export function dataLoader<TKey, TValue>(
       pendingItems ??= [];
       pendingItems.push(item);
     });
+
+    if (signal?.aborted) {
+      item.abortReason = { reason: signal.reason };
+    } else if (signal) {
+      const onAbort = () => {
+        item.abortReason = { reason: signal.reason };
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
+      item.release = () => signal.removeEventListener('abort', onAbort);
+    }
 
     dispatchTimer ??= setTimeout(dispatch);
 
