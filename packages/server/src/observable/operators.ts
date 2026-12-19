@@ -44,25 +44,37 @@ export function share<TValue, TError>(
     // True while `source.subscribe` runs, so subscribers added by a synchronous
     // `next` join the starting source instead of starting another one
     let isConnecting = false;
+    let sourceId = 0;
     let observers = new Set<Partial<Observer<TValue, TError>>>();
 
     function startIfNeeded() {
       if (subscription || isConnecting) {
         return;
       }
+      // Teardown can complete synchronously. Ignore old events only once a new source starts.
+      const id = ++sourceId;
       isConnecting = true;
       let isDone = false;
       let sourceSubscription: Unsubscribable;
       try {
         sourceSubscription = source.subscribe({
           next(value) {
+            if (id !== sourceId) {
+              return;
+            }
             notify(observers, (observer) => observer.next?.(value));
           },
           error(error) {
+            if (id !== sourceId) {
+              return;
+            }
             isDone = true;
             terminate((observer) => observer.error?.(error));
           },
           complete() {
+            if (id !== sourceId) {
+              return;
+            }
             isDone = true;
             terminate((observer) => observer.complete?.());
           },
