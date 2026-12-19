@@ -157,3 +157,25 @@ describe('validation', () => {
     );
   });
 });
+
+test('leaves out an item whose signal aborts while its batch is validated', async () => {
+  const ac = new AbortController();
+  const fetch = vi.fn(async (keys: number[]) => keys);
+  const loader = dataLoader<number, number>({
+    validate: (keys) => {
+      // like a transformer that aborts a call while it serializes the batch
+      if (keys.length === 2) {
+        ac.abort();
+      }
+      return true;
+    },
+    fetch,
+  });
+
+  const aborted = loader.load(1, ac.signal);
+  const kept = loader.load(2, null);
+
+  await expect(aborted).rejects.toMatchObject({ name: 'AbortError' });
+  await expect(kept).resolves.toBe(2);
+  expect(fetch.mock.calls).toEqual([[[2]]]);
+});

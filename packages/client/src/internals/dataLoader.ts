@@ -44,6 +44,15 @@ export function dataLoader<TKey, TValue>(
     pendingItems = null;
   };
 
+  /** Rejects an item aborted before its batch was sent, which leaves it out of the request. */
+  function rejectIfAborted(item: BatchItem<TKey, TValue>) {
+    if (!item.abortReason) {
+      return false;
+    }
+    item.reject?.(item.abortReason.reason as Error);
+    return true;
+  }
+
   /**
    * Iterate through the items and split them into groups based on the `batchLoader`'s validate function
    */
@@ -58,10 +67,7 @@ export function dataLoader<TKey, TValue>(
       }
       const lastGroup = groupedItems[groupedItems.length - 1]!;
 
-      item.release();
-      if (item.abortReason) {
-        // Aborted before it was dispatched: it's left out of the request
-        item.reject?.(item.abortReason.reason as Error);
+      if (rejectIfAborted(item)) {
         index++;
         continue;
       }
@@ -95,11 +101,18 @@ export function dataLoader<TKey, TValue>(
   }
 
   function dispatch() {
-    const groupedItems = groupItems(pendingItems!);
+    const dispatched = pendingItems!;
+    const groupedItems = groupItems(dispatched);
     destroyTimerAndPendingItems();
+    // Watched until now: `validate` runs the transformer, which can abort a
+    // signal of an item already grouped.
+    for (const item of dispatched) {
+      item.release();
+    }
 
     // Create batches for each group of items
-    for (const items of groupedItems) {
+    for (const group of groupedItems) {
+      const items = group.filter((item) => !rejectIfAborted(item));
       if (!items.length) {
         continue;
       }
