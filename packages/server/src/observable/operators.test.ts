@@ -501,6 +501,24 @@ test('distinctUntilDeepChanged', () => {
   ]);
 });
 
+test('distinctUntilDeepChanged emits when an undefined field changes keys', () => {
+  const queued = { queued: undefined };
+  const completed = { completed: undefined };
+  const results: Record<string, undefined>[] = [];
+  const source = observable<Record<string, undefined>, never>((observer) => {
+    observer.next(queued);
+    observer.next(completed);
+    observer.next({ ...completed });
+    observer.complete();
+  });
+
+  source.pipe(distinctUntilDeepChanged()).subscribe({
+    next: (value) => results.push(value),
+  });
+
+  expect(results).toStrictEqual([queued, completed]);
+});
+
 /**
  * The first `terminatingStarts` source subscriptions emit `event` synchronously,
  * later ones synchronously emit their start number and stay open

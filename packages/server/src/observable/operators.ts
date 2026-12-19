@@ -195,10 +195,18 @@ const isDeepEqual = <T>(a: T, b: T): boolean => {
   const bothAreObjects =
     a && b && typeof a === 'object' && typeof b === 'object';
 
-  return (
-    !!bothAreObjects &&
-    Object.keys(a).length === Object.keys(b).length &&
-    Object.entries(a).every(([k, v]) => isDeepEqual(v, b[k as keyof T]))
+  if (!bothAreObjects) {
+    return false;
+  }
+
+  const keys = Object.keys(b);
+  if (Object.keys(a).length !== keys.length) {
+    return false;
+  }
+
+  const keySet = new Set(keys);
+  return Object.entries(a).every(
+    ([k, v]) => keySet.has(k) && isDeepEqual(v, b[k as keyof T]),
   );
 };
 /**
