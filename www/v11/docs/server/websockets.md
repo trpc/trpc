@@ -71,6 +71,32 @@ process.on('SIGTERM', () => {
 
 `wss` can be any object with `clients` and `on('connection')`, as described by the `WSServer` and `WSClient` types from `@trpc/server/adapters/ws`.
 
+### Using WebSockets with nested routers
+
+`applyWSSHandler` takes your root `appRouter`, including any nested sub-routers. You do not need a separate WebSocket handler per sub-router: subscriptions inside nested routers are automatically served under their dot-delimited path (for example, `chat.onMessage`).
+
+```ts twoslash title='server/wsServer.ts'
+// @types: node
+import { initTRPC } from '@trpc/server';
+import { applyWSSHandler } from '@trpc/server/adapters/ws';
+import { WebSocketServer } from 'ws';
+
+const t = initTRPC.create();
+
+const chatRouter = t.router({
+  onMessage: t.procedure.subscription(async function* () {
+    yield 'hello';
+  }),
+});
+
+export const appRouter = t.router({
+  chat: chatRouter,
+});
+
+const wss = new WebSocketServer({ port: 3001 });
+applyWSSHandler({ wss, router: appRouter });
+```
+
 ### Sharing a port with your HTTP server
 
 To serve HTTP and WebSockets on the same port, pass your HTTP server to `WebSocketServer`. `ws` then handles the upgrade requests, and your adapter handles the rest.
@@ -167,6 +193,91 @@ const client = createTRPCClient({
   ],
 });
 ```
+
+#### Using WebSockets alongside HTTP
+
+To send subscriptions over WebSockets while keeping queries and mutations on HTTP, combine `wsLink` and `httpBatchLink` with [`splitLink`](../client/links/splitLink.md):
+
+```ts twoslash title='client.ts'
+// @filename: server.ts
+import { initTRPC } from '@trpc/server';
+const t = initTRPC.create();
+export const appRouter = t.router({});
+export type AppRouter = typeof appRouter;
+
+// @filename: client.ts
+// ---cut---
+import {
+  createTRPCClient,
+  createWSClient,
+  httpBatchLink,
+  routerType,
+  splitLink,
+  wsLink,
+} from '@trpc/client';
+import type { AppRouter } from './server';
+
+const wsClient = createWSClient({
+  url: 'ws://localhost:3001',
+});
+
+const client = createTRPCClient({
+  router: routerType<AppRouter>(),
+  links: [
+    splitLink({
+      condition: (op) => op.type === 'subscription',
+      true: wsLink({
+        client: wsClient,
+      }),
+      false: httpBatchLink({
+        url: 'http://localhost:3000/trpc',
+      }),
+    }),
+  ],
+});
+```
+
+### Sharing context with an HTTP adapter
+
+Express middleware (such as `cookie-parser`) does not run on WebSocket upgrade requests, so properties like `req.cookies` exist on `CreateExpressContextOptions` but not on `CreateWSSContextFnOptions`. Rather than narrowing a union type inside one function, define a shared `Context` type and write one `createContext` function per adapter:
+
+```ts twoslash title='server/context.ts'
+// @types: node
+import type { CreateExpressContextOptions } from '@trpc/server/adapters/express';
+import type { CreateWSSContextFnOptions } from '@trpc/server/adapters/ws';
+
+export interface Context {
+  token: string | undefined;
+}
+
+function getCookie(cookieHeader: string | undefined, name: string) {
+  if (!cookieHeader) {
+    return undefined;
+  }
+  const match = cookieHeader
+    .split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(`${name}=`));
+  return match?.slice(name.length + 1);
+}
+
+export function createExpressContext({
+  req,
+}: CreateExpressContextOptions): Context {
+  // If you use cookie-parser, you can read `req.cookies.token` here instead
+  const token = getCookie(req.headers.cookie, 'token');
+  return { token };
+}
+
+export function createWSSContext({
+  req,
+}: CreateWSSContextFnOptions): Context {
+  const token = getCookie(req.headers.cookie, 'token');
+  return { token };
+}
+```
+
+Pass `Context` to `initTRPC.context<Context>().create()`, then wire `createExpressContext` into `createExpressMiddleware` and `createWSSContext` into `applyWSSHandler`.
 
 ## Authentication / connection params {#connectionParams}
 
