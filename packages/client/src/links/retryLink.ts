@@ -140,13 +140,13 @@ export function retryLink<TInferrable extends InferrableClientTypes>(
                 return;
               }
 
-              if (delayMs <= 0) {
-                attempt(attempts + 1);
-                return;
-              }
               // No transport is listening for cancellation between attempts.
               if (signal?.aborted) {
                 abortRetry();
+                return;
+              }
+              if (delayMs <= 0) {
+                attempt(attempts + 1);
                 return;
               }
               signal?.addEventListener('abort', abortRetry, { once: true });

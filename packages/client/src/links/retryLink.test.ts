@@ -267,6 +267,26 @@ function factory() {
 }
 type AppRouter = ReturnType<typeof factory>['appRouter'];
 
+test('aborting in retry prevents an immediate retry', async () => {
+  const { appRouter } = factory();
+  await using ctx = testServerAndClientResource(appRouter);
+  const ac = new AbortController();
+  const retry = vi.fn(({ attempts }: { attempts: number }) => {
+    ac.abort();
+    return attempts < 2;
+  });
+  const client = createTRPCClient<AppRouter>({
+    links: [retryLink({ retry }), httpBatchLink({ url: ctx.httpUrl })],
+  });
+
+  await expect(
+    client.flaky.query('a', { signal: ac.signal }),
+  ).rejects.toMatchObject({
+    cause: { name: 'AbortError' },
+  });
+  expect(retry).toHaveBeenCalledOnce();
+});
+
 test('aborting a query during the retry delay rejects without another attempt', async () => {
   const { appRouter, flakyCalls } = factory();
   await using ctx = testServerAndClientResource(appRouter);
