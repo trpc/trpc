@@ -113,6 +113,29 @@ describe.each(scenarios)(
       expect(ctx.onRequestSpy).toHaveBeenCalledTimes(1);
     });
 
+    test('error response not sent by tRPC', async () => {
+      await using ctx = testServerAndClientResource(router, {
+        server: {
+          // e.g. an auth gateway in front of tRPC
+          middleware: (_req, res) => {
+            res.statusCode = 401;
+            res.setHeader('content-type', 'application/json');
+            res.end(JSON.stringify({ message: 'Unauthorized' }));
+          },
+        },
+        clientLink,
+      });
+
+      const err = await waitError(
+        Promise.all([ctx.client.hello.query('1'), ctx.client.hello.query('2')]),
+        TRPCClientError<typeof router>,
+      );
+
+      expect(err.message).toBe('Unable to transform response from server');
+      expect((err.meta?.['response'] as Response).status).toBe(401);
+      expect(err.meta?.['responseJSON']).toEqual({ message: 'Unauthorized' });
+    });
+
     test('error on 2nd call returns correct error path', async () => {
       const failingRouter = t.router({
         ok: t.procedure
