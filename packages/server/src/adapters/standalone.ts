@@ -80,7 +80,15 @@ function createHandler<
       const url = createURL(req);
 
       // get procedure(s) path and remove the slashes around it
-      path = trimSlashes(trimSlashes(url.pathname).slice(basePath.length));
+      const pathname = trimSlashes(url.pathname);
+      // requests outside of `basePath` resolve to an empty path -> NOT_FOUND
+      const isInsideBasePath =
+        basePath === '' ||
+        pathname === basePath ||
+        pathname.startsWith(`${basePath}/`);
+      path = isInsideBasePath
+        ? trimSlashes(pathname.slice(basePath.length))
+        : '';
 
       await nodeHTTPRequestHandler({
         ...opts,

@@ -439,3 +439,29 @@ test.each([
     ).toEqual([]);
   },
 );
+
+describe('endpoint boundary', () => {
+  const router = createAppRouter();
+  const call = (path: string) =>
+    fetchRequestHandler({
+      endpoint: '/api/trpc',
+      req: new Request(`http://localhost${path}`),
+      router,
+      createContext,
+    });
+
+  test('serves requests inside endpoint', async () => {
+    for (const path of ['/api/trpc/foo', '/api/trpc/foo/']) {
+      const res = await call(path);
+      expect(res.status).toBe(200);
+    }
+  });
+
+  test('does not serve requests outside endpoint', async () => {
+    // `/zzzzzzzz` has the same length as `/api/trpc`
+    for (const path of ['/zzzzzzzz/foo', '/foo', '/api/trpcx/foo']) {
+      const res = await call(path);
+      expect(res.status).toBe(404);
+    }
+  });
+});
