@@ -44,7 +44,7 @@
     "@vercel/functions": "^3.10.5",
     "clsx": "^2.0.0",
     "cookie": "^1.1.1",
-    "lucide-react": "1.70.0",
+    "lucide-react": "1.91.0",
     "next": "^15.5.29",
     "next-auth": "npm:next-auth@^4.24.15",
     "postgres": "^4.1.0",
