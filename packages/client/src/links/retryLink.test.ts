@@ -4,6 +4,7 @@ import { testServerAndClientResource } from '../__tests__/testClientResource';
 import { fakeTimersResource } from '@trpc/server/__tests__/fakeTimersResource';
 import { initTRPC, TRPCError } from '@trpc/server';
 import { observable } from '@trpc/server/observable';
+import { createDeferred } from '@trpc/server/unstable-core-do-not-import';
 import { z } from 'zod';
 import { createTRPCClient } from '../createTRPCClient';
 import { createTRPCUntypedClient } from '../createTRPCUntypedClient';
@@ -142,6 +143,33 @@ test('unsubscribing during the retry delay cancels the next attempt', () => {
   expect(cleanup).toHaveBeenCalledTimes(1);
 });
 
+test('aborting a callback subscription during the retry delay completes it', () => {
+  using timers = fakeTimersResource();
+  const ac = new AbortController();
+  const onComplete = vi.fn();
+  const retry = vi.fn(() => true);
+  const client = createTRPCUntypedClient({
+    links: [
+      retryLink({ retry, retryDelayMs: () => 100 }),
+      () => () =>
+        observable((observer) => {
+          observer.error(new TRPCClientError('retry'));
+        }),
+    ],
+  });
+
+  const sub = client.subscription('messages', undefined, {
+    signal: ac.signal,
+    onComplete,
+  });
+  expect(timers.getTimerCount()).toBe(1);
+  ac.abort();
+  expect.soft(timers.getTimerCount()).toBe(0);
+  expect(onComplete).toHaveBeenCalledOnce();
+  expect(retry).toHaveBeenCalledOnce();
+  sub.unsubscribe();
+});
+
 test('unsubscribing from a synchronous retried result cleans up that attempt', () => {
   const events = new EventEmitter();
   const cleanup = vi.fn<(attempt: number) => void>();
@@ -238,6 +266,40 @@ function factory() {
   return { appRouter, flakyCalls };
 }
 type AppRouter = ReturnType<typeof factory>['appRouter'];
+
+test('aborting a query during the retry delay rejects without another attempt', async () => {
+  const { appRouter, flakyCalls } = factory();
+  await using ctx = testServerAndClientResource(appRouter);
+  const ac = new AbortController();
+  const delay = createDeferred();
+  const retry = vi.fn(({ attempts }: { attempts: number }) => attempts < 2);
+  const client = createTRPCClient<AppRouter>({
+    links: [
+      retryLink({
+        retry,
+        retryDelayMs() {
+          delay.resolve();
+          return 1000;
+        },
+      }),
+      httpBatchLink({ url: ctx.httpUrl }),
+    ],
+  });
+
+  const onError = vi.fn();
+  const request = client.flaky.query('a', { signal: ac.signal }).catch(onError);
+  await delay.promise;
+  ac.abort();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+
+  expect.soft(onError).toHaveBeenCalledOnce();
+  await request;
+  expect(onError.mock.calls[0]?.[0]).toMatchObject({
+    cause: { name: 'AbortError' },
+  });
+  expect(retry).toHaveBeenCalledOnce();
+  expect(flakyCalls).toHaveBeenCalledOnce();
+});
 
 test('`context.retry` replaces the link’s `retry` for that call', async () => {
   const { appRouter, flakyCalls } = factory();

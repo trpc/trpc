@@ -4,7 +4,7 @@ import type { Unsubscribable } from '@trpc/server/observable';
 import { observable } from '@trpc/server/observable';
 import type { InferrableClientTypes } from '@trpc/server/unstable-core-do-not-import';
 import { inputWithTrackedEventId } from '../internals/inputWithTrackedEventId';
-import type { TRPCClientError } from '../TRPCClientError';
+import { TRPCClientError } from '../TRPCClientError';
 import type { AugmentedOperationContext, Operation, TRPCLink } from './types';
 
 type RetryFn<TInferrable extends InferrableClientTypes> = (
@@ -85,6 +85,15 @@ export function retryLink<TInferrable extends InferrableClientTypes>(
 
         let lastEventId: string | undefined = undefined;
 
+        const { signal } = callOpts.op;
+        function abortRetry() {
+          if (callOpts.op.type === 'subscription') {
+            observer.complete();
+          } else {
+            observer.error(TRPCClientError.from(signal?.reason));
+          }
+        }
+
         attempt(1);
 
         function opWithLastEventId() {
@@ -135,10 +144,16 @@ export function retryLink<TInferrable extends InferrableClientTypes>(
                 attempt(attempts + 1);
                 return;
               }
-              callNextTimeout = setTimeout(
-                () => attempt(attempts + 1),
-                delayMs,
-              );
+              // No transport is listening for cancellation between attempts.
+              if (signal?.aborted) {
+                abortRetry();
+                return;
+              }
+              signal?.addEventListener('abort', abortRetry, { once: true });
+              callNextTimeout = setTimeout(() => {
+                signal?.removeEventListener('abort', abortRetry);
+                attempt(attempts + 1);
+              }, delayMs);
             },
             next(envelope) {
               //
@@ -166,8 +181,9 @@ export function retryLink<TInferrable extends InferrableClientTypes>(
         }
         return () => {
           disposed = true;
-          next$.unsubscribe();
           clearTimeout(callNextTimeout);
+          signal?.removeEventListener('abort', abortRetry);
+          next$.unsubscribe();
         };
       });
     };
