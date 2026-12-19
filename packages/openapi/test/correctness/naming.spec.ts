@@ -686,7 +686,7 @@ describe('naming', () => {
     }>();
   });
 
-  it.fails('allocates the same Input name whichever procedure registers first (known failure: the second one gets a 2 suffix)', async () => {
+  it('allocates the same Input name whichever procedure registers first', async () => {
     type Foo = { id: string; anything: any };
     const directionalFirst = await generateOpenApiDoc(
       t.router({
@@ -705,5 +705,346 @@ describe('naming', () => {
       }),
     );
     expect(fallbackFirst).toEqual(directionalFirst);
+    await expect(directionalFirst).toBeValidOpenApiDoc();
+    expect(directionalFirst).toMatchInlineSnapshot(`
+      {
+        "POST /named": {
+          "input": { "$ref": "#/components/schemas/FooInput" },
+          "output": { "type": "string" },
+        },
+        "POST /foo": {
+          "input?": { "$ref": "#/components/schemas/FooInput2" },
+          "output": { "type": "number" },
+        },
+        "#/components/schemas": {
+          "FooInput": {
+            "type": "object",
+            "properties": { "id": { "type": "string" }, "anything": {} },
+            "required": ["id", "anything"],
+            "additionalProperties": false,
+          },
+          "FooInput2": {},
+        },
+      }
+    `);
+    await expect(directionalFirst).toGenerateHeyApiTypes<{
+      named: { input: { id: string; anything: unknown }; output: string };
+      foo: { input: unknown; output: number };
+    }>();
+  });
+
+  it('keeps a literal that looks like a reference when Input names are reordered', async () => {
+    type Foo = { id: string; anything: any };
+    const doc = await generateOpenApiDoc(
+      t.router({
+        foo: baseProcedure.input(z.any()).mutation(() => 1),
+        named: baseProcedure
+          .input(z.custom<Foo>())
+          .mutation(({ input }) => input.id),
+        refLike: baseProcedure.query(
+          () => '#/components/schemas/FooInput' as const,
+        ),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "POST /foo": {
+          "input?": { "$ref": "#/components/schemas/FooInput2" },
+          "output": { "type": "number" },
+        },
+        "POST /named": {
+          "input": { "$ref": "#/components/schemas/FooInput" },
+          "output": { "type": "string" },
+        },
+        "GET /refLike": {
+          "output": { "type": "string", "const": "#/components/schemas/FooInput" },
+        },
+        "#/components/schemas": {
+          "FooInput2": {},
+          "FooInput": {
+            "type": "object",
+            "properties": { "id": { "type": "string" }, "anything": {} },
+            "required": ["id", "anything"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      foo: { input: unknown; output: number };
+      named: { input: { id: string; anything: unknown }; output: string };
+      refLike: { input: void; output: '#/components/schemas/FooInput' };
+    }>();
+  });
+
+  it('keeps a declared name that only looks like a numbered Input name', async () => {
+    type FooInput42 = { id: string };
+    const doc = await generateOpenApiDoc(
+      t.router({
+        foo: baseProcedure.input(z.any()).mutation(() => 1),
+        numbered: baseProcedure.query((): FooInput42 => ({ id: 'a' })),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "POST /foo": {
+          "input?": { "$ref": "#/components/schemas/FooInput" },
+          "output": { "type": "number" },
+        },
+        "GET /numbered": { "output": { "$ref": "#/components/schemas/FooInput42" } },
+        "#/components/schemas": {
+          "FooInput": {},
+          "FooInput42": {
+            "type": "object",
+            "properties": { "id": { "type": "string" } },
+            "required": ["id"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      foo: { input: unknown; output: number };
+      numbered: { input: void; output: FooInput42 };
+    }>();
+  });
+
+  it('shares one Input component between any inputs whose paths give the same name', async () => {
+    type FooBarInput2 = { id: string };
+    const doc = await generateOpenApiDoc(
+      t.router({
+        fooBar: baseProcedure.input(z.any()).mutation(() => 1),
+        foo_bar: baseProcedure.input(z.any()).mutation(() => 1),
+        model: baseProcedure.query((): FooBarInput2 => ({ id: 'a' })),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "POST /fooBar": {
+          "input?": { "$ref": "#/components/schemas/FooBarInput" },
+          "output": { "type": "number" },
+        },
+        "POST /foo_bar": {
+          "input?": { "$ref": "#/components/schemas/FooBarInput" },
+          "output": { "type": "number" },
+        },
+        "GET /model": { "output": { "$ref": "#/components/schemas/FooBarInput2" } },
+        "#/components/schemas": {
+          "FooBarInput": {},
+          "FooBarInput2": {
+            "type": "object",
+            "properties": { "id": { "type": "string" } },
+            "required": ["id"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      fooBar: { input: unknown; output: number };
+      foo_bar: { input: unknown; output: number };
+      model: { input: void; output: FooBarInput2 };
+    }>();
+  });
+
+  it('keeps any and unknown inputs whose paths give the same name apart', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        fooBar: baseProcedure.input(z.any()).mutation(() => 1),
+        foo_bar: baseProcedure.input(z.unknown()).mutation(() => 1),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "POST /fooBar": {
+          "input?": { "$ref": "#/components/schemas/FooBarInput" },
+          "output": { "type": "number" },
+        },
+        "POST /foo_bar": {
+          "input?": { "$ref": "#/components/schemas/FooBarInput2" },
+          "output": { "type": "number" },
+        },
+        "#/components/schemas": { "FooBarInput": {}, "FooBarInput2": {} },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      fooBar: { input: unknown; output: number };
+      foo_bar: { input: unknown; output: number };
+    }>();
+  });
+
+  it('keeps the data of an any output after an any input', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        foo: baseProcedure.input(z.any()).mutation(() => 1),
+        parsed: baseProcedure.query((): any => JSON.parse('1')),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "POST /foo": {
+          "input?": { "$ref": "#/components/schemas/FooInput" },
+          "output": { "type": "number" },
+        },
+        "GET /parsed": { "output?": {} },
+        "#/components/schemas": { "FooInput": {} },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      foo: { input: unknown; output: number };
+      parsed: { input: void; output: unknown };
+    }>();
+  });
+
+  it('keeps the data of an any output before an any input', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        parsed: baseProcedure.query((): any => JSON.parse('1')),
+        foo: baseProcedure.input(z.any()).mutation(() => 1),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /parsed": { "output?": {} },
+        "POST /foo": {
+          "input?": { "$ref": "#/components/schemas/FooInput" },
+          "output": { "type": "number" },
+        },
+        "#/components/schemas": { "FooInput": {} },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      foo: { input: unknown; output: number };
+      parsed: { input: void; output: unknown };
+    }>();
+  });
+
+  it('gives any inputs on different paths their own Input components', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        foo: baseProcedure.input(z.any()).mutation(() => 1),
+        bar: baseProcedure.input(z.any()).mutation(() => 1),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "POST /foo": {
+          "input?": { "$ref": "#/components/schemas/FooInput" },
+          "output": { "type": "number" },
+        },
+        "POST /bar": {
+          "input?": { "$ref": "#/components/schemas/BarInput" },
+          "output": { "type": "number" },
+        },
+        "#/components/schemas": { "FooInput": {}, "BarInput": {} },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      foo: { input: unknown; output: number };
+      bar: { input: unknown; output: number };
+    }>();
+  });
+
+  it('does not point an any property of a later output at an any Input component', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        foo: baseProcedure.input(z.any()).mutation(() => 1),
+        out: baseProcedure.query((): { label: string; extra: any } => ({
+          label: 'a',
+          extra: 1,
+        })),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "POST /foo": {
+          "input?": { "$ref": "#/components/schemas/FooInput" },
+          "output": { "type": "number" },
+        },
+        "GET /out": {
+          "output": {
+            "type": "object",
+            "properties": { "label": { "type": "string" }, "extra": {} },
+            "required": ["label"],
+            "additionalProperties": false,
+          },
+        },
+        "#/components/schemas": { "FooInput": {} },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      foo: { input: unknown; output: number };
+      out: { input: void; output: { label: string; extra?: unknown } };
+    }>();
+  });
+
+  it('gives a declared type named like an Input name priority over a path name', async () => {
+    type FooInput = { id: string };
+    const doc = await generateOpenApiDoc(
+      t.router({
+        foo: baseProcedure.input(z.any()).mutation(() => 1),
+        declared: baseProcedure
+          .input(z.custom<FooInput>())
+          .mutation(({ input }) => input.id),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "POST /foo": {
+          "input?": { "$ref": "#/components/schemas/FooInput2" },
+          "output": { "type": "number" },
+        },
+        "POST /declared": {
+          "input": { "$ref": "#/components/schemas/FooInput" },
+          "output": { "type": "string" },
+        },
+        "#/components/schemas": {
+          "FooInput2": {},
+          "FooInput": {
+            "type": "object",
+            "properties": { "id": { "type": "string" } },
+            "required": ["id"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      foo: { input: unknown; output: number };
+      declared: { input: FooInput; output: string };
+    }>();
+  });
+
+  it('keeps the data of a procedure whose input and output are the same any', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        echo: baseProcedure
+          .input(z.any())
+          .output(z.any())
+          .mutation(({ input }) => input),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "POST /echo": {
+          "input?": { "$ref": "#/components/schemas/EchoInput" },
+          "output?": { "$ref": "#/components/schemas/EchoInput" },
+        },
+        "#/components/schemas": { "EchoInput": {} },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      echo: { input: unknown; output: unknown };
+    }>();
   });
 });

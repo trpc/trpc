@@ -54,6 +54,8 @@ interface ProcedureInfo {
   outputSchema: SchemaObject | null;
   /** `undefined` is a valid output, so the response may leave `data` out. */
   outputOptional: boolean;
+  /** The output is `any` or `unknown`, which converts to the empty schema `{}`. */
+  outputUnknown: boolean;
   errorSchema: SchemaObject | null;
   description?: string;
 }
@@ -232,6 +234,8 @@ interface SchemaCtx {
   direction: 'input' | 'output';
   /** Unions whose oneOf/anyOf choice waits for referenced components to finish. */
   pendingUnions: PendingUnion[];
+  /** The name each registered component asked for, before a numeric suffix. */
+  requestedNames: Map<string, string>;
 }
 
 interface PendingUnion {
@@ -239,7 +243,7 @@ interface PendingUnion {
   members: SchemaObject[];
 }
 
-type TypeToRef = Pick<Map<Type, string>, 'get' | 'has' | 'set'>;
+type TypeToRef = Pick<Map<Type, string>, 'get' | 'has' | 'set' | 'delete'>;
 
 function createInputTypeToRef(shared: TypeToRef, checker: Checker): TypeToRef {
   const own = new Map<Type, string>();
@@ -258,6 +262,7 @@ function createInputTypeToRef(shared: TypeToRef, checker: Checker): TypeToRef {
     get: (type) => refsFor(type).get(type),
     has: (type) => refsFor(type).has(type),
     set: (type, name) => refsFor(type).set(type, name),
+    delete: (type) => refsFor(type).delete(type),
   };
 }
 
@@ -478,10 +483,9 @@ function registerSchemaName(
 ): string {
   const needsInputSuffix =
     ctx.direction === 'input' && reachesUnknownLikeProperty(type, ctx.checker);
-  const name = ensureUniqueName(
-    needsInputSuffix ? `${baseName}Input` : baseName,
-    ctx.schemas,
-  );
+  const requested = needsInputSuffix ? `${baseName}Input` : baseName;
+  const name = ensureUniqueName(requested, ctx.schemas);
+  ctx.requestedNames.set(name, requested);
   ctx.typeToRef.set(type, name);
   ctx.schemas[name] = {};
   return name;
@@ -1642,6 +1646,10 @@ interface WalkCtx {
   runtimeDescriptions: Map<string, RuntimeDescriptions>;
   /** The router-wide error shape, used to spot procedures that differ from it. */
   routerErrorType: Type | null;
+  /** Component names registered from a procedure path, because the input type has no name. */
+  pathInputNames: Set<string>;
+  /** The component given to an `any`/`unknown` input type, by the path-based name it asked for. */
+  unknownInputsByPathName: Map<Type, Map<string, string>>;
 }
 
 /**
@@ -1710,10 +1718,10 @@ function shouldIncludeProcedureInOpenAPI(type: ProcedureInfo['type']): boolean {
   return type !== 'subscription';
 }
 
-function getProcedureInputTypeName(type: Type, path: string): string {
+function getProcedureInputTypeName(type: Type, path: string) {
   const directName = getTypeName(type);
   if (directName) {
-    return directName;
+    return { name: directName, fromPath: false };
   }
 
   for (const sym of [type.getAliasSymbol(), type.getSymbol()].filter(
@@ -1726,12 +1734,15 @@ function getProcedureInputTypeName(type: Type, path: string): string {
         !ANONYMOUS_NAMES.has(declarationName) &&
         !declarationName.startsWith('__')
       ) {
-        return declarationName;
+        return { name: declarationName, fromPath: false };
       }
     }
   }
 
-  return `${pascalCasePath(path) || 'Procedure'}Input`;
+  return {
+    name: `${pascalCasePath(path) || 'Procedure'}Input`,
+    fromPath: true,
+  };
 }
 
 /** `user.getById` → `UserGetById`, for naming components after a procedure. */
@@ -1926,6 +1937,7 @@ function extractProcedure(def: ProcedureDef, ctx: WalkCtx): void {
   const inputCtx = ctx.inputSchemaCtx;
   const inputContentType = getInputContentType(resolvedInputType);
   let inputSchema: SchemaObject | null = null;
+  let unknownLikeInput: Type | null = null;
   if (!resolvedInputType || isVoidLikeInput(resolvedInputType)) {
     // null is fine
   } else if (inputContentType === 'multipart/form-data') {
@@ -1940,11 +1952,29 @@ function extractProcedure(def: ProcedureDef, ctx: WalkCtx): void {
         return;
       }
 
-      registerSchemaName(
-        type,
-        getProcedureInputTypeName(type, def.path),
-        inputCtx,
-      );
+      const { name, fromPath } = getProcedureInputTypeName(type, def.path);
+      // Procedures whose paths give the same name and whose input is the same
+      // `any` or `unknown` type share one component, as they did before the
+      // type was released, so they do not take numbered names that a
+      // declared type would otherwise get.
+      const shared =
+        fromPath && isUnknownLikeType(type)
+          ? ctx.unknownInputsByPathName.get(type)?.get(name)
+          : undefined;
+      if (shared) {
+        inputCtx.typeToRef.set(type, shared);
+        return;
+      }
+      const registered = registerSchemaName(type, name, inputCtx);
+      if (fromPath) {
+        ctx.pathInputNames.add(registered);
+        if (isUnknownLikeType(type)) {
+          const byName =
+            ctx.unknownInputsByPathName.get(type) ?? new Map<string, string>();
+          byName.set(name, registered);
+          ctx.unknownInputsByPathName.set(type, byName);
+        }
+      }
     };
 
     if (resolvedInputType !== inputType) {
@@ -1958,6 +1988,9 @@ function extractProcedure(def: ProcedureDef, ctx: WalkCtx): void {
     ) {
       ensureRecoveredInputRegistration(resolvedInputType);
       inputSchema = typeToJsonSchema(resolvedInputType, inputCtx);
+      if (isUnknownLikeType(resolvedInputType)) {
+        unknownLikeInput = resolvedInputType;
+      }
     } else {
       inputSchema = initialSchema;
     }
@@ -1966,6 +1999,12 @@ function extractProcedure(def: ProcedureDef, ctx: WalkCtx): void {
   const outputSchema: SchemaObject | null = outputType
     ? typeToJsonSchema(outputType, schemaCtx)
     : null;
+  // `any` and `unknown` are shared types: left registered, every later `any`
+  // property would point at this procedure's component. Release it once this
+  // procedure's output, which may be the same type, has been converted.
+  if (unknownLikeInput) {
+    inputCtx.typeToRef.delete(unknownLikeInput);
+  }
 
   // Overlay extracted schema descriptions onto the type-checker-generated schemas.
   const runtimeDescs = ctx.runtimeDescriptions.get(def.path);
@@ -2003,6 +2042,7 @@ function extractProcedure(def: ProcedureDef, ctx: WalkCtx): void {
     inputOptional: acceptsUndefined(resolvedInputType, checker),
     outputSchema,
     outputOptional: acceptsUndefined(outputType, checker),
+    outputUnknown: outputType !== null && isUnknownLikeType(outputType),
     errorSchema: extractProcedureErrorSchema($typesType, ctx),
     description: def.description,
   });
@@ -2080,6 +2120,7 @@ function getShapeKey(type: Type, checker: Checker): string {
     typeToRef: new Map(),
     direction: 'output',
     pendingUnions: [],
+    requestedNames: new Map(),
   };
   const inline = (
     schema: SchemaObject | boolean,
@@ -2365,11 +2406,14 @@ const DEFAULT_ERROR_SCHEMA: SchemaObject = {
  * When the procedure has no output the envelope is still present but
  * the `data` property is omitted. It is omitted too when the procedure
  * returns `undefined`, so `data` is only required when its type rules
- * that out.
+ * that out. An `any` or `unknown` output converts to the same empty schema
+ * as no output, so it is told apart by its type and keeps an optional `data`.
  */
 function wrapInSuccessEnvelope(proc: ProcedureInfo): SchemaObject {
   const { outputSchema } = proc;
-  const hasOutput = outputSchema !== null && isNonEmptySchema(outputSchema);
+  const hasOutput =
+    outputSchema !== null &&
+    (isNonEmptySchema(outputSchema) || proc.outputUnknown);
   const resultSchema: SchemaObject = {
     type: 'object',
     properties: {
@@ -2556,6 +2600,86 @@ function buildOpenAPIDocument(
 // ---------------------------------------------------------------------------
 
 /**
+ * A name made from a procedure path (`FooInput` for `foo`) and a declared
+ * type's `Input` name can be the same. Whichever registered first kept it, so
+ * the names depended on the order of the procedures. Give the declared types
+ * the unsuffixed names, then the path names, and rewrite the references.
+ */
+function yieldPathInputNames(
+  doc: Document,
+  pathNames: Set<string>,
+  requestedNames: Map<string, string>,
+) {
+  const schemas = doc.components?.schemas;
+  if (!schemas || !pathNames.size) {
+    return doc;
+  }
+  const renames = new Map<string, string>();
+  const bases = new Set([...pathNames].map((name) => requestedNames.get(name)));
+  for (const base of bases) {
+    // Only the components that asked for this exact name compete for it, so
+    // a declared `FooInput42` is not part of the `FooInput` group. They swap
+    // the names they were given, declared types first.
+    const group = Object.keys(schemas)
+      .filter((name) => base !== undefined && requestedNames.get(name) === base)
+      .sort(
+        (a, b) =>
+          Number(a.slice(base?.length) || 1) -
+          Number(b.slice(base?.length) || 1),
+      );
+    const ordered = [
+      ...group.filter((name) => !pathNames.has(name)),
+      ...group.filter((name) => pathNames.has(name)),
+    ];
+    ordered.forEach((name, index) => {
+      const target = group[index];
+      if (target && name !== target) {
+        renames.set(name, target);
+      }
+    });
+  }
+  if (!renames.size) {
+    return doc;
+  }
+  const prefix = '#/components/schemas/';
+  // Only `$ref` values are rewritten: a `const`, `enum` or description that
+  // happens to look like a reference keeps its literal value.
+  const renameRef = (ref: string): string => {
+    const target = ref.startsWith(prefix)
+      ? renames.get(ref.slice(prefix.length))
+      : undefined;
+    return target ? prefix + target : ref;
+  };
+  const rewrite = (value: unknown): unknown => {
+    if (Array.isArray(value)) {
+      return value.map(rewrite);
+    }
+    if (value && typeof value === 'object') {
+      return Object.fromEntries(
+        Object.entries(value).map(([key, entry]) => [
+          key,
+          key === '$ref' && typeof entry === 'string'
+            ? renameRef(entry)
+            : rewrite(entry),
+        ]),
+      );
+    }
+    return value;
+  };
+  const rewritten = rewrite(doc) as Document;
+  const rewrittenSchemas = rewritten.components?.schemas;
+  if (rewritten.components && rewrittenSchemas) {
+    rewritten.components.schemas = Object.fromEntries(
+      Object.entries(rewrittenSchemas).map(([name, schema]) => [
+        renames.get(name) ?? name,
+        schema,
+      ]),
+    );
+  }
+  return rewritten;
+}
+
+/**
  * Reads your router file with the TypeScript compiler and returns an OpenAPI
  * 3.1 document for its queries and mutations.
  *
@@ -2624,6 +2748,7 @@ export async function generateOpenAPIDocument(
     typeToRef: new Map(),
     direction: 'output',
     pendingUnions: [],
+    requestedNames: new Map(),
   };
 
   // Try to dynamically import the router to extract schema descriptions
@@ -2644,6 +2769,8 @@ export async function generateOpenAPIDocument(
     },
     runtimeDescriptions,
     routerErrorType: getRouterErrorType(routerType, checker),
+    pathInputNames: new Set(),
+    unknownInputsByPathName: new Map(),
   };
   walkType({ type: routerType, ctx: walkCtx, currentPath: '' });
 
@@ -2651,7 +2778,7 @@ export async function generateOpenAPIDocument(
   resolvePendingUnions(schemaCtx.pendingUnions, schemaCtx.schemas);
   const pathSeparator =
     options.pathSeparator ?? router?._def._config.pathSeparator ?? '.';
-  return buildOpenAPIDocument(
+  const doc = buildOpenAPIDocument(
     walkCtx.procedures,
     {
       ...options,
@@ -2661,5 +2788,10 @@ export async function generateOpenAPIDocument(
       errorSchema,
       schemas: schemaCtx.schemas,
     },
+  );
+  return yieldPathInputNames(
+    doc,
+    walkCtx.pathInputNames,
+    schemaCtx.requestedNames,
   );
 }
