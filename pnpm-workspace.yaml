@@ -64,7 +64,7 @@ overrides:
   # Exact pins: @remix-run/server-runtime (docs samples, types only),
   # satori (docs OG images) and @hey-api/json-schema-ref-parser.
   turbo-stream@2: ^3.0.0
-  fflate@0.7: ^0.7.5
+  fflate@0.7: ^0.8.0
   js-yaml@5: ^5.4.1
   # eslint, ts-morph, swagger's apidom and @vercel/nft (nuxt example). Not
   # minimatch 9: typedoc 0.27 calls Minimatch#matchOne, which 11 removed.
@@ -89,12 +89,12 @@ allowBuilds:
 
 catalog:
   '@types/node': ^24.19.2
-  tsdown: 0.23.7
+  tsdown: 0.23.10
   typescript: 7.1.2
   oxlint: ^1.92.0
   oxlint-tsgolint: ^7.0.2006
   '@oxlint/plugins': ^1.92.0
-  oxfmt: ^0.77.0
+  oxfmt: ^0.82.0
   vitest: ^5.0.5
   '@vitest/coverage-istanbul': ^5.0.5
   '@vitest/ui': ^5.0.5
@@ -110,9 +110,9 @@ catalog:
   '@fastify/websocket': ^11.3.7
   fastify-plugin: ^6.0.1
   next: ^16.4.5
-  '@effect/platform-node': 4.1.2
-  effect: 4.1.2
-  '@tanstack/intent': 0.5.6
+  '@effect/platform-node': 4.2.1
+  effect: 4.2.1
+  '@tanstack/intent': 0.5.7
   '@testing-library/dom': ^10.4.2
   '@testing-library/jest-dom': ^7.0.1
   '@testing-library/react': ^16.3.3
@@ -143,36 +143,36 @@ catalog:
 
 catalogs:
   www:
-    '@fastify/websocket': 11.3.7
-    lucide-react: 1.70.0
+    '@fastify/websocket': 11.3.8
+    lucide-react: 1.91.0
     next-themes: 0.4.6
     sonner: 2.0.8
-    shiki: 4.6.0
+    shiki: 4.6.1
     '@resvg/resvg-wasm': 2.6.2
-    '@tanstack/react-router': 1.170.46
-    '@tanstack/react-start': 1.169.5
-    '@types/aws-lambda': 8.10.164
+    '@tanstack/react-router': 1.171.0
+    '@tanstack/react-start': 1.170.1
+    '@types/aws-lambda': 8.10.165
     '@types/cors': 2.8.19
     '@types/event-source-polyfill': 1.0.5
     '@types/express': 5.0.6
-    '@types/react': 19.3.0
+    '@types/react': 19.3.3
     '@types/react-dom': 19.3.0
     '@types/ws': 8.18.2
-    '@vitejs/plugin-react': 6.2.1
-    arktype: 2.2.9
+    '@vitejs/plugin-react': 6.3.1
+    arktype: 2.2.10
     class-variance-authority: 0.7.1
     cors: 2.8.6
     date-fns: 4.4.0
-    effect: 4.1.2
+    effect: 4.2.1
     event-source-polyfill: 1.0.31
     express: 5.3.0
-    fastify: 5.12.8
+    fastify: 5.12.9
     react-dom: 19.3.1
     react: 19.3.1
     runtypes: 7.0.5
     scale-codec: 0.13.0
     server-only: 0.0.1
-    superjson: 2.2.6
+    superjson: 2.2.7
     superstruct: 2.0.2
     tailwindcss: 4.3.5
     typescript: 5.9.3

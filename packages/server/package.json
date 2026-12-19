@@ -196,7 +196,7 @@
   },
   "devDependencies": {
     "@fastify/websocket": "catalog:",
-    "@oxc-project/runtime": "0.157.0",
+    "@oxc-project/runtime": "0.162.0",
     "@tanstack/intent": "catalog:",
     "@tanstack/react-query": "catalog:",
     "@types/aws-lambda": "^8.10.164",
