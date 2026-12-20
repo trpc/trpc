@@ -3,10 +3,12 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "node ../../_env_check.cjs && next build",
     "start": "next start",
     "lint": "oxlint src",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "prebuild": "node ../../_env_check.cjs",
+    "postinstall": "node ../../_env_check.cjs"
   },
   "dependencies": {
     "@shared/ui": "workspace:*",
