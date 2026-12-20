@@ -8,7 +8,7 @@
     "./site": "./src/site.ts"
   },
   "scripts": {
-    "build": "pnpm typedoc && vite build && node build/vercel-output.ts && node build/legacy-urls-check.ts",
+    "build": "node ../_env_check.cjs && pnpm typedoc && vite build && node build/vercel-output.ts && node build/legacy-urls-check.ts",
     "dev": "pnpm typedoc && vite dev --port 3000",
     "start": "vite preview --port 3000",
     "lint": "oxlint src build",
@@ -19,7 +19,9 @@
     "check-twoslash": "node build/twoslash-check.ts",
     "not-found:check": "node not-found-check.ts",
     "sponsors:sync": "node build/sponsors-sync.ts",
-    "sponsors:readme": "node build/sponsors-sync.ts --readme-only"
+    "sponsors:readme": "node build/sponsors-sync.ts --readme-only",
+    "prebuild": "node ../_env_check.cjs",
+    "postinstall": "node ../_env_check.cjs"
   },
   "dependencies": {
     "@fontsource/inter": "5.3.0",
