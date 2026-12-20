@@ -55,9 +55,6 @@ jobs:
       cancel-in-progress: true
     timeout-minutes: 30
     runs-on: ubuntu-latest
-    env:
-      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-      TURBO_TEAM: ${{ vars.TURBO_TEAM }}
     outputs:
       packed: ${{ steps.pack.outputs.packed }}
 
