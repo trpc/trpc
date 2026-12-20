@@ -843,6 +843,17 @@ export default function transform(
         [],
       );
     } else if (util.kind === 'filter' || util.kind === 'filterNoFilters') {
+      // A spread hides which argument holds the options
+      if (
+        util.kind === 'filterNoFilters' &&
+        args.some((arg) => j.SpreadElement.check(arg))
+      ) {
+        todo(
+          reference,
+          `\`${['utils', ...names].join('.')}\` with a spread argument has no automatic replacement, see ${docs}`,
+        );
+        return none;
+      }
       // `cancel(input, options)` and `reset(input, options)` have no filters
       const [input, filters, queryOptions] =
         util.kind === 'filter' ? args : [args[0], undefined, args[1]];

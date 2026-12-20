@@ -16,3 +16,9 @@ export function Component2() {
   makeInvalidator(utils);
   return null;
 }
+
+// A spread hides which argument holds the options
+export function useCancel(args: [undefined, { revert: boolean }]) {
+  const utils = trpc.useUtils();
+  return () => utils.post.list.cancel(...args);
+}
