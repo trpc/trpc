@@ -8,15 +8,15 @@
     "dx:prisma-studio": "pnpm prisma-studio",
     "dx": "run-p dx:* --print-label",
     "dev": "pnpm dx:next",
-    "prebuild": "run-s generate migrate",
-    "build": "next build",
+    "prebuild": "node ../../_env_check.cjs",
+    "build": "node ../../_env_check.cjs && next build",
     "lint": "oxlint src",
     "start": "next start",
     "studio": "prisma studio",
     "migrate-dev": "prisma migrate dev",
     "migrate": "prisma migrate deploy",
     "typecheck": "tsc --noEmit",
-    "postinstall": "prisma generate"
+    "postinstall": "node ../../_env_check.cjs"
   },
   "dependencies": {
     "@prisma/client": "^6.7.0",
