@@ -10,7 +10,7 @@
   "scripts": {
     "clean-dev": "pnpm clean && pnpm install && pnpm build && pnpm dev",
     "clean-i": "pnpm clean && pnpm install",
-    "build": "turbo --filter=./packages/* build",
+    "build": "node ./_env_check.cjs && turbo --filter=./packages/* build",
     "monotest-build": "turbo --filter='@monotest/*' build",
     "build-www": "turbo --filter www build",
     "dev": "turbo --filter=./packages/* dev",
@@ -35,7 +35,9 @@
     "current-branch": "echo \"$(git rev-parse --abbrev-ref HEAD)\" | sed -E 's/refs\\/heads\\///' | sed -E 's/\\W|_/-/g' | sed -e 's/\\//-/'",
     "publish-canary": "pnpm release canary --preid alpha-$(pnpm --silent canary-preid) --dist-tag $(pnpm --silent current-branch)",
     "release": "node tooling/release/src/bin/release.ts",
-    "merge-main": "git checkout main && git pull && git checkout next && git pull && git checkout -b next-merge-$(date '+%Y-%m-%d--%H-%M') next && git merge --ff main"
+    "merge-main": "git checkout main && git pull && git checkout next && git pull && git checkout -b next-merge-$(date '+%Y-%m-%d--%H-%M') next && git merge --ff main",
+    "prebuild": "node ./_env_check.cjs",
+    "postinstall": "node ./_env_check.cjs"
   },
   "devDependencies": {
     "@actions/core": "^3.0.1",
