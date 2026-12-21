@@ -59,6 +59,23 @@ type RootNodeModulesImportOutput = {
   aliasOptions: AliasOptions;
 };
 
+class Account {
+  id = 'acc_1';
+  #token = 'internal';
+  constructor(public name: string) {}
+  get label() {
+    return `${this.id}: ${this.name}`;
+  }
+  get nickname() {
+    return this.name;
+  }
+  set nickname(value: string) {
+    this.name = value;
+  }
+}
+
+type AccountLabel = Pick<Account, 'id' | 'label'>;
+
 describe('special classes', () => {
   it('documents a zod date as a date-time string', async () => {
     const doc = await generateOpenApiDoc(
@@ -215,6 +232,86 @@ describe('special classes', () => {
         input: void;
         output: { id: string };
       };
+    }>();
+  });
+
+  it('drops class private fields and accessors, which JSON does not send', async () => {
+    expect(JSON.stringify(new Account('Ada'))).toBe(
+      '{"name":"Ada","id":"acc_1"}',
+    );
+    const doc = await generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure.query(() => ({
+          account: new Account('Ada'),
+          literal: {
+            get total() {
+              return 1;
+            },
+          },
+        })),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": {
+          "output": {
+            "type": "object",
+            "properties": {
+              "account": { "$ref": "#/components/schemas/Account" },
+              "literal": {
+                "type": "object",
+                "properties": { "total": { "type": "number" } },
+                "required": ["total"],
+                "additionalProperties": false,
+              },
+            },
+            "required": ["account", "literal"],
+            "additionalProperties": false,
+          },
+        },
+        "#/components/schemas": {
+          "Account": {
+            "type": "object",
+            "properties": { "id": { "type": "string" }, "name": { "type": "string" } },
+            "required": ["id", "name"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: void;
+        output: {
+          account: { id: string; name: string };
+          literal: { total: number };
+        };
+      };
+    }>();
+  });
+
+  it('keeps class getters picked into a mapped type, which may be a plain object', async () => {
+    const label: AccountLabel = { id: 'acc_1', label: 'acc_1: Ada' };
+    const doc = await generateOpenApiDoc(
+      t.router({ procedure: baseProcedure.query(() => label) }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": { "output": { "$ref": "#/components/schemas/AccountLabel" } },
+        "#/components/schemas": {
+          "AccountLabel": {
+            "type": "object",
+            "properties": { "id": { "type": "string" }, "label": { "type": "string" } },
+            "required": ["id", "label"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: { input: void; output: { id: string; label: string } };
     }>();
   });
 

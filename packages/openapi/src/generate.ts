@@ -3,8 +3,11 @@ import * as path from 'node:path';
 import type { TRPCPathSeparator } from '@trpc/server';
 import {
   getNameOfDeclaration,
+  isAccessorDeclaration,
   isCallExpression,
+  isClassLikeDeclaration,
   isComputedPropertyName,
+  isPrivateIdentifier,
   isPropertyAccessExpression,
   isPropertyAssignment,
   isVariableDeclaration,
@@ -436,6 +439,27 @@ function shouldSkipPropertySymbol(prop: TsSymbol): boolean {
   return getDeclarations(prop).some((declaration) => {
     const declarationName = getNameOfDeclaration(declaration);
     return !!declarationName && isComputedPropertyName(declarationName);
+  });
+}
+
+// `JSON.stringify` sends own properties only. A class's `#private` fields are
+// not properties, and its accessors live on the prototype. Getters in an
+// object literal are own properties, so they stay. So does a member of a
+// mapped type such as `Pick<Account, 'label'>`, which may be a plain object.
+function isNonJsonClassMember(type: Type, prop: TsSymbol): boolean {
+  const typeSymbol = type.getSymbol();
+  if (!typeSymbol || (typeSymbol.flags & SymbolFlags.Class) === 0) {
+    return false;
+  }
+  return getDeclarations(prop).some((declaration) => {
+    if (!isClassLikeDeclaration(declaration.parent)) {
+      return false;
+    }
+    const declarationName = getNameOfDeclaration(declaration);
+    return (
+      (!!declarationName && isPrivateIdentifier(declarationName)) ||
+      isAccessorDeclaration(declaration)
+    );
   });
 }
 
@@ -1502,7 +1526,7 @@ function convertPlainObject(
   const required: string[] = [];
 
   for (const prop of typeProps) {
-    if (shouldSkipPropertySymbol(prop)) {
+    if (shouldSkipPropertySymbol(prop) || isNonJsonClassMember(type, prop)) {
       continue;
     }
 
