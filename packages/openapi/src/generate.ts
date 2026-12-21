@@ -1710,6 +1710,43 @@ function shouldIncludeProcedureInOpenAPI(type: ProcedureInfo['type']): boolean {
   return type !== 'subscription';
 }
 
+function isAsyncIterableType(type: Type): boolean {
+  return type
+    .getProperties()
+    .some((prop) => prop.name.startsWith('__@asyncIterator'));
+}
+
+/**
+ * Whether a query or mutation output is a stream, as `isDataStream` in
+ * `resolveResponse` decides: an async iterable, or an object with a promise or
+ * async iterable property. A plain GET or POST for one gets a 415, so only
+ * `httpBatchStreamLink` can call it.
+ */
+function isStreamOutputType(type: Type, checker: Checker): boolean {
+  if (type.isUnionType()) {
+    return type
+      .getTypes()
+      .every((member) => isStreamOutputType(member, checker));
+  }
+  if (
+    !isObjectType(type) ||
+    checker.isArrayType(type) ||
+    checker.isTupleType(type)
+  ) {
+    return false;
+  }
+  return (
+    isAsyncIterableType(type) ||
+    type.getProperties().some((prop) => {
+      const propType = checker.getTypeOfSymbol(prop);
+      return (
+        propType.getSymbol()?.name === 'Promise' ||
+        isAsyncIterableType(propType)
+      );
+    })
+  );
+}
+
 function getProcedureInputTypeName(type: Type, path: string): string {
   const directName = getTypeName(type);
   if (directName) {
@@ -1918,6 +1955,9 @@ function extractProcedure(def: ProcedureDef, ctx: WalkCtx): void {
 
   const inputType = inputSym ? checker.getTypeOfSymbol(inputSym) : null;
   const outputType = outputSym ? checker.getTypeOfSymbol(outputSym) : null;
+  if (outputType && isStreamOutputType(outputType, checker)) {
+    return;
+  }
   const resolvedInputType =
     inputType && isCollapsedProcedureInputType(inputType)
       ? (recoverProcedureInputType(def, checker) ?? inputType)

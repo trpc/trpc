@@ -240,4 +240,37 @@ describe('procedures', () => {
       ),
     ).toEqual([]);
   });
+
+  it('excludes procedures whose output streams, which only httpBatchStreamLink can call', async () => {
+    const router = t.router({
+      numbers: baseProcedure.query(async function* () {
+        yield 1;
+      }),
+      report: baseProcedure.query(() => ({ total: Promise.resolve(42) })),
+      feed: baseProcedure.mutation(() => ({
+        items: (async function* () {
+          yield 'item';
+        })(),
+      })),
+      total: baseProcedure.query(async () => ({ total: 42 })),
+    });
+
+    const doc = await generateOpenApiDoc(router);
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /total": {
+          "output": {
+            "type": "object",
+            "properties": { "total": { "type": "number" } },
+            "required": ["total"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      total: { input: void; output: { total: number } };
+    }>();
+  });
 });
