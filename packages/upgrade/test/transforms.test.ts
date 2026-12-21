@@ -308,4 +308,22 @@ describe('both transforms on a consumer', () => {
     expect(output.match(/more than one import/g)).toHaveLength(2);
     expect(output).toContain('api as trpc');
   });
+
+  it('flags `createHydrationHelpers` once, however often it runs', () => {
+    const source = [
+      "import { createHydrationHelpers } from '@trpc/react-query/rsc';",
+      "import { caller, getQueryClient } from './caller';",
+      "import type { AppRouter } from './router';",
+      'export const { trpc: api, HydrateClient } =',
+      '  createHydrationHelpers<AppRouter>(caller, getQueryClient);',
+    ].join('\n');
+    const output = run(run(source, 'trpc/server.ts'), 'trpc/server.ts');
+
+    expect(output.match(/TODO\(@trpc\/upgrade\)/g)).toHaveLength(1);
+    expect(output).toContain('instead of `createHydrationHelpers`');
+    // The helpers stay as they were, for the user to rewrite
+    expect(output).toContain(
+      "import { createHydrationHelpers } from '@trpc/react-query/rsc';",
+    );
+  });
 });
