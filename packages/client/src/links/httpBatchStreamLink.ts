@@ -10,7 +10,11 @@ import {
   raceAbortSignals,
   raceAbortSignalsWithCleanup,
 } from '../internals/signals';
-import type { NonEmptyArray, WebReadableStreamEsque } from '../internals/types';
+import type {
+  NodeJSReadableStreamEsque,
+  NonEmptyArray,
+  WebReadableStreamEsque,
+} from '../internals/types';
 import { TRPCClientError } from '../TRPCClientError';
 import type { HTTPBatchLinkOptions } from './HTTPBatchLinkOptions';
 import type { HTTPResult } from './internals/httpUtils';
@@ -44,6 +48,32 @@ type BatchStreamOperation = Operation & {
   /** Aborts the op's signal once its response has nothing left to stream */
   settle: () => void;
 };
+
+function toWebReadableStream(
+  body: NodeJSReadableStreamEsque | WebReadableStreamEsque,
+): WebReadableStreamEsque {
+  if ('getReader' in body) {
+    return body;
+  }
+  const encoder = new TextEncoder();
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      body.on('data', (chunk: Uint8Array | string) => {
+        controller.enqueue(
+          typeof chunk === 'string'
+            ? encoder.encode(chunk)
+            : new Uint8Array(chunk),
+        );
+      });
+      body.on('end', () => {
+        controller.close();
+      });
+      body.on('error', (error: unknown) => {
+        controller.error(error);
+      });
+    },
+  });
+}
 
 function isBatchStreamHead(opts: {
   line: string;
@@ -262,9 +292,9 @@ export function httpBatchStreamLink<TRouter extends AnyRouter>(
             let plainJson: unknown;
             let isJsonlStream = false;
 
-            if (res.body && 'getReader' in res.body) {
+            if (res.body) {
               const inspected = await inspectNonOkBody({
-                body: res.body,
+                body: toWebReadableStream(res.body),
                 batchLength: batchOps.length,
                 deserialize: (data) =>
                   resolvedOpts.transformer.output.deserialize(data) as unknown,

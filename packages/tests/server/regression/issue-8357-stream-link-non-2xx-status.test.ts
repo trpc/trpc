@@ -1,6 +1,7 @@
+import { Readable } from 'node:stream';
 import { testServerAndClientResource } from '@trpc/client/__tests__/testClientResource';
 import { waitError } from '@trpc/server/__tests__/waitError';
-import { TRPCClientError } from '@trpc/client';
+import { httpBatchStreamLink, TRPCClientError } from '@trpc/client';
 import { initTRPC, TRPCError } from '@trpc/server';
 import { createDeferred } from '@trpc/server/unstable-core-do-not-import';
 import superjson from 'superjson';
@@ -137,4 +138,37 @@ describe.each([
     expect(err.message).toBe('Gateway denied');
     expect(err.data?.code).toBe('UNAUTHORIZED');
   });
+});
+
+test('streams non-2xx JSONL responses with a Node-readable stream body', async () => {
+  const t = initTRPC.create();
+  const router = t.router({
+    greeting: t.procedure.query(() => 'hello'),
+  });
+
+  await using ctx = testServerAndClientResource(router, {
+    server: {
+      responseMeta: () => ({ status: 401 }),
+    },
+    client: (opts) => ({
+      links: [
+        httpBatchStreamLink({
+          url: opts.httpUrl,
+          fetch: async (url, init) => {
+            const res = await fetch(url, init);
+            const nodeBody = res.body
+              ? Readable.fromWeb(res.body as never)
+              : null;
+            return {
+              ok: res.ok,
+              body: nodeBody,
+              json: () => res.json(),
+            };
+          },
+        }),
+      ],
+    }),
+  });
+
+  await expect(ctx.client.greeting.query()).resolves.toBe('hello');
 });
