@@ -691,11 +691,9 @@ describe('client transformer throws while decoding a response', () => {
 
   test('wsLink keeps the transformer error as the cause', async () => {
     await using ctx = testServerAndClientResource(router, {
-      client({ wssUrl }) {
+      client({ wsClient }) {
         return {
-          links: [
-            wsLink({ client: createWSClient({ url: wssUrl }), transformer }),
-          ],
+          links: [wsLink({ client: wsClient, transformer })],
         };
       },
     });
