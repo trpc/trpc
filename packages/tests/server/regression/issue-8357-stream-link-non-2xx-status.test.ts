@@ -1,0 +1,140 @@
+import { testServerAndClientResource } from '@trpc/client/__tests__/testClientResource';
+import { waitError } from '@trpc/server/__tests__/waitError';
+import { TRPCClientError } from '@trpc/client';
+import { initTRPC, TRPCError } from '@trpc/server';
+import { createDeferred } from '@trpc/server/unstable-core-do-not-import';
+import superjson from 'superjson';
+
+describe.each([
+  { name: 'no transformer', transformer: undefined },
+  { name: 'superjson', transformer: superjson },
+])('httpBatchStreamLink with non-2xx responseMeta ($name)', (scenario) => {
+  const t = initTRPC.create({
+    transformer: scenario.transformer,
+  });
+
+  test.each(['httpBatchLink', 'httpBatchStreamLink'] as const)(
+    '%s reads body when responseMeta sets status 401',
+    async (clientLink) => {
+      const router = t.router({
+        greeting: t.procedure.query(() => 'hello'),
+        denied: t.procedure.query(() => {
+          throw new TRPCError({
+            code: 'UNAUTHORIZED',
+            message: 'not signed in',
+          });
+        }),
+      });
+
+      await using ctx = testServerAndClientResource(router, {
+        server: {
+          responseMeta: () => ({ status: 401 }),
+        },
+        clientLink,
+      });
+
+      const [greeting, denied] = await Promise.allSettled([
+        ctx.client.greeting.query(),
+        ctx.client.denied.query(),
+      ]);
+
+      expect(greeting).toEqual({ status: 'fulfilled', value: 'hello' });
+      expect(denied.status).toBe('rejected');
+      const err = (denied as PromiseRejectedResult).reason as TRPCClientError<
+        typeof router
+      >;
+      expect(err).toBeInstanceOf(TRPCClientError);
+      expect(err.message).toBe('not signed in');
+      expect(err.data?.code).toBe('UNAUTHORIZED');
+    },
+  );
+
+  test('streams async iterable incrementally when responseMeta sets status 401', async () => {
+    const gate = createDeferred<void>();
+
+    const router = t.router({
+      items: t.procedure.query(async function* () {
+        yield 'first';
+        await gate.promise;
+        yield 'second';
+      }),
+    });
+
+    await using ctx = testServerAndClientResource(router, {
+      server: {
+        responseMeta: () => ({ status: 401 }),
+      },
+      clientLink: 'httpBatchStreamLink',
+    });
+
+    const iterable = await ctx.client.items.query();
+    const iterator = iterable[Symbol.asyncIterator]();
+
+    const first = await iterator.next();
+    expect(first).toEqual({ done: false, value: 'first' });
+
+    gate.resolve();
+
+    const second = await iterator.next();
+    expect(second).toEqual({ done: false, value: 'second' });
+
+    const done = await iterator.next();
+    expect(done).toEqual({ done: true, value: undefined });
+  });
+
+  test('still propagates plain JSON errors when batching is disabled', async () => {
+    const router = t.router({
+      greeting: t.procedure.query(() => 'hello'),
+    });
+
+    await using ctx = testServerAndClientResource(router, {
+      server: {
+        allowBatching: false,
+      },
+      clientLink: 'httpBatchStreamLink',
+    });
+
+    const err = await waitError(
+      Promise.all([ctx.client.greeting.query(), ctx.client.greeting.query()]),
+      TRPCClientError<typeof router>,
+    );
+
+    expect(err.data?.code).toBe('BAD_REQUEST');
+    expect(err.message).toBe('Batching is not enabled on the server');
+  });
+
+  test('still parses pretty-printed multi-line plain JSON errors', async () => {
+    const router = t.router({
+      greeting: t.procedure.query(() => 'hello'),
+    });
+
+    await using ctx = testServerAndClientResource(router, {
+      server: {
+        middleware: (_req, res) => {
+          res.statusCode = 401;
+          res.setHeader('content-type', 'application/json');
+          const shape = {
+            message: 'Gateway denied',
+            code: -32001,
+            data: { code: 'UNAUTHORIZED', httpStatus: 401 },
+          };
+          const payload = {
+            error: scenario.transformer
+              ? scenario.transformer.serialize(shape)
+              : shape,
+          };
+          res.end(JSON.stringify(payload, null, 2));
+        },
+      },
+      clientLink: 'httpBatchStreamLink',
+    });
+
+    const err = await waitError(
+      ctx.client.greeting.query(),
+      TRPCClientError<typeof router>,
+    );
+
+    expect(err.message).toBe('Gateway denied');
+    expect(err.data?.code).toBe('UNAUTHORIZED');
+  });
+});
