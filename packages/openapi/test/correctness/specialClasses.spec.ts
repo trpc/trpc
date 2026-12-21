@@ -1,6 +1,8 @@
 /* oxlint-disable typescript/no-unsafe-function-type */
+import * as path from 'node:path';
 import type { AliasOptions } from 'vite';
 import * as z from 'zod';
+import { generateOpenAPIDocument } from '../../src/generate';
 import { generateOpenApiDoc } from '../harness/generateOpenApiDoc';
 import { baseProcedure, t } from '../harness/trpc';
 
@@ -75,6 +77,17 @@ class Account {
 }
 
 type AccountLabel = Pick<Account, 'id' | 'label'>;
+
+interface IAccount extends Account {
+  plus: number;
+}
+
+const autoAccessorRouterPath = path.resolve(
+  import.meta.dirname,
+  '..',
+  'fixtures',
+  'autoAccessorRouter.ts',
+);
 
 describe('special classes', () => {
   it('documents a zod date as a date-time string', async () => {
@@ -313,6 +326,63 @@ describe('special classes', () => {
     await expect(doc).toGenerateHeyApiTypes<{
       procedure: { input: void; output: { id: string; label: string } };
     }>();
+  });
+
+  it('drops class private fields through an interface that extends the class', async () => {
+    const account: IAccount = Object.assign(new Account('Ada'), { plus: 1 });
+    const doc = await generateOpenApiDoc(
+      t.router({ procedure: baseProcedure.query((): IAccount => account) }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": { "output": { "$ref": "#/components/schemas/IAccount" } },
+        "#/components/schemas": {
+          "IAccount": {
+            "type": "object",
+            "properties": {
+              "plus": { "type": "number" },
+              "id": { "type": "string" },
+              "name": { "type": "string" },
+              "label": { "type": "string" },
+              "nickname": { "type": "string" },
+            },
+            "required": ["plus", "id", "name", "label", "nickname"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: void;
+        output: {
+          plus: number;
+          id: string;
+          name: string;
+          label: string;
+          nickname: string;
+        };
+      };
+    }>();
+  });
+
+  it('drops class auto-accessors, which live on the prototype', async () => {
+    const doc = await generateOpenAPIDocument(autoAccessorRouterPath);
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": { "output": { "$ref": "#/components/schemas/Auto" } },
+        "#/components/schemas": {
+          "Auto": {
+            "type": "object",
+            "properties": { "id": { "type": "string" } },
+            "required": ["id"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
   });
 
   it('treats Function, CallableFunction and NewableFunction as unserialisable', async () => {

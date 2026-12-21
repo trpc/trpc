@@ -3,7 +3,6 @@ import * as path from 'node:path';
 import type { TRPCPathSeparator } from '@trpc/server';
 import {
   getNameOfDeclaration,
-  isAccessorDeclaration,
   isCallExpression,
   isClassLikeDeclaration,
   isComputedPropertyName,
@@ -442,25 +441,30 @@ function shouldSkipPropertySymbol(prop: TsSymbol): boolean {
   });
 }
 
-// `JSON.stringify` sends own properties only. A class's `#private` fields are
-// not properties, and its accessors live on the prototype. Getters in an
-// object literal are own properties, so they stay. So does a member of a
-// mapped type such as `Pick<Account, 'label'>`, which may be a plain object.
+// `JSON.stringify` sends own properties only. No value can send a `#private`
+// name, whatever type it is reached through. A class's accessors, auto-accessors
+// included, live on the prototype. Getters in an object literal are own
+// properties, so they stay. So does a member of a mapped type such as
+// `Pick<Account, 'label'>`, or of an interface that extends a class, because
+// either may be a plain object.
 function isNonJsonClassMember(type: Type, prop: TsSymbol): boolean {
-  const typeSymbol = type.getSymbol();
-  if (!typeSymbol || (typeSymbol.flags & SymbolFlags.Class) === 0) {
-    return false;
-  }
-  return getDeclarations(prop).some((declaration) => {
-    if (!isClassLikeDeclaration(declaration.parent)) {
-      return false;
-    }
+  const declarations = getDeclarations(prop);
+  const isPrivateName = declarations.some((declaration) => {
     const declarationName = getNameOfDeclaration(declaration);
-    return (
-      (!!declarationName && isPrivateIdentifier(declarationName)) ||
-      isAccessorDeclaration(declaration)
-    );
+    return !!declarationName && isPrivateIdentifier(declarationName);
   });
+  if (isPrivateName) {
+    return true;
+  }
+  const typeSymbol = type.getSymbol();
+  return (
+    !!typeSymbol &&
+    (typeSymbol.flags & SymbolFlags.Class) !== 0 &&
+    (prop.flags & SymbolFlags.Accessor) !== 0 &&
+    declarations.some((declaration) =>
+      isClassLikeDeclaration(declaration.parent),
+    )
+  );
 }
 
 function getReferencedSchema(
