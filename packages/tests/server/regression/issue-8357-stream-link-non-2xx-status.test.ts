@@ -213,29 +213,30 @@ test('settles when a non-2xx Node-readable body closes before end or is already 
     expect(err.message).toContain('Stream closed before end');
   }
 
-  // Case 2: already errored before toWebReadableStream attaches listeners
+  // Case 2: destroyed with error right before returning response (deferred 'error' still pending)
   {
     const preError = new Error('pre-existing stream failure');
-    const erroredBody = new Readable({
-      read() {
-        return undefined;
-      },
-    });
-    erroredBody.on('error', () => {
-      // prevent unhandled error event while transitioning to errored state
-    });
-    erroredBody.destroy(preError);
 
     await using ctx = testServerAndClientResource(router, {
       client: (opts) => ({
         links: [
           httpBatchStreamLink({
             url: opts.httpUrl,
-            fetch: async () => ({
-              ok: false,
-              body: erroredBody,
-              json: async () => ({}),
-            }),
+            fetch: async () => {
+              const erroredBody = new Readable({
+                read() {
+                  return undefined;
+                },
+              });
+              // Do NOT attach a test-side 'error' listener: the adapter must
+              // attach its guarded listener before returning on body.errored.
+              erroredBody.destroy(preError);
+              return {
+                ok: false,
+                body: erroredBody,
+                json: async () => ({}),
+              };
+            },
           }),
         ],
       }),
@@ -246,5 +247,48 @@ test('settles when a non-2xx Node-readable body closes before end or is already 
       TRPCClientError<typeof router>,
     );
     expect(err.message).toContain('pre-existing stream failure');
+  }
+
+  // Case 3: _destroy emits an error after 'end' during automatic cleanup
+  {
+    await using ctx = testServerAndClientResource(router, {
+      server: {
+        responseMeta: () => ({ status: 401 }),
+      },
+      client: (opts) => ({
+        links: [
+          httpBatchStreamLink({
+            url: opts.httpUrl,
+            fetch: async (url, init) => {
+              const res = await fetch(url, init);
+              const payload = await res.text();
+              let pushed = false;
+              const nodeBody = new Readable({
+                read() {
+                  if (!pushed) {
+                    pushed = true;
+                    this.push(payload);
+                    this.push(null);
+                  }
+                },
+                destroy(_err, cb) {
+                  queueMicrotask(() => {
+                    cb(new Error('cleanup failure'));
+                  });
+                },
+              });
+              return {
+                ok: res.ok,
+                body: nodeBody,
+                json: async () => ({}),
+              };
+            },
+          }),
+        ],
+      }),
+    });
+
+    await expect(ctx.client.greeting.query()).resolves.toBe('hello');
+    await new Promise((resolve) => setTimeout(resolve, 20));
   }
 });

@@ -62,7 +62,16 @@ function toWebReadableStream(
   let onError: ((error: unknown) => void) | undefined;
   let onClose: (() => void) | undefined;
 
-  const detach = () => {
+  const detachData = () => {
+    const remove = body.off?.bind(body) ?? body.removeListener?.bind(body);
+    if (!remove) {
+      return;
+    }
+    if (onData) remove('data', onData);
+    if (onEnd) remove('end', onEnd);
+  };
+
+  const detachAll = () => {
     const remove = body.off?.bind(body) ?? body.removeListener?.bind(body);
     if (!remove) {
       return;
@@ -75,6 +84,28 @@ function toWebReadableStream(
 
   return new ReadableStream<Uint8Array>({
     start(controller) {
+      // Keep guarded error/close listeners installed before terminal-state checks
+      // and until 'close' so deferred or _destroy cleanup errors cannot surface
+      // as uncaught exceptions in Node.js.
+      onError = (error: unknown) => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        detachData();
+        controller.error(error);
+      };
+      onClose = () => {
+        if (!settled) {
+          settled = true;
+          controller.error(new Error('Stream closed before end'));
+        }
+        detachAll();
+      };
+
+      body.on('error', onError);
+      body.on('close', onClose);
+
       if (body.errored) {
         settled = true;
         controller.error(body.errored);
@@ -106,34 +137,16 @@ function toWebReadableStream(
           return;
         }
         settled = true;
-        detach();
+        detachData();
         controller.close();
-      };
-      onError = (error: unknown) => {
-        if (settled) {
-          return;
-        }
-        settled = true;
-        detach();
-        controller.error(error);
-      };
-      onClose = () => {
-        if (settled) {
-          return;
-        }
-        settled = true;
-        detach();
-        controller.error(new Error('Stream closed before end'));
       };
 
       body.on('data', onData);
       body.on('end', onEnd);
-      body.on('error', onError);
-      body.on('close', onClose);
     },
     cancel() {
       settled = true;
-      detach();
+      detachData();
       body.destroy?.();
     },
   });
