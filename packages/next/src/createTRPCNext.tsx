@@ -123,7 +123,6 @@ export function createTRPCNext<
       return _withTRPC;
     }
 
-    // the record is `TRPCRouterRecord` here, which no longer indexes by `key`
-    return (proxy as any)[key];
+    return proxy[key];
   });
 }
