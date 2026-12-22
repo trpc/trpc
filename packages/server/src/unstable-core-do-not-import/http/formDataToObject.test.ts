@@ -114,15 +114,16 @@ test('array-like index in an object', () => {
   });
 });
 
-test('leading-zero keys turn an existing array into an object', () => {
+test('leading-zero keys make objects, even after an array index', () => {
   const formData = new FormData();
 
-  formData.append('items[0]', 'first');
-  formData.append('items[00]', 'second');
+  formData.append('codes[00]', 'first');
+  formData.append('items[0]', 'second');
   formData.append('items[01]', 'third');
 
   expect(formDataToObject(formData)).toEqual({
-    items: { '0': 'first', '00': 'second', '01': 'third' },
+    codes: { '00': 'first' },
+    items: { '0': 'second', '01': 'third' },
   });
 });
 
