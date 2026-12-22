@@ -331,16 +331,6 @@ export function createRouterFactory<TRoot extends AnyRootTypes>(
   function createRouterInner<TInput extends CreateRouterOptions>(
     input: TInput,
   ): BuiltRouter<TRoot, DecorateCreateRouterOptions<TInput>> {
-    const reservedWordsUsed = new Set(
-      Object.keys(input).filter((v) => reservedWords.includes(v)),
-    );
-    if (reservedWordsUsed.size > 0) {
-      throw new Error(
-        'Reserved words used in `router({})` call: ' +
-          Array.from(reservedWordsUsed).join(', '),
-      );
-    }
-
     const procedures: Record<string, AnyProcedure> = emptyObject();
     const lazy: Record<string, LazyLoader<AnyRouter>> = emptyObject();
 
@@ -369,8 +359,18 @@ export function createRouterFactory<TRoot extends AnyRootTypes>(
     const separator = config.pathSeparator;
 
     function step(from: CreateRouterOptions, path: readonly string[] = []) {
+      const reservedWordsUsed = Object.keys(from).filter((key) =>
+        reservedWords.includes(key),
+      );
+      if (reservedWordsUsed.length > 0) {
+        throw new Error(
+          'Reserved words used in `router({})` call: ' +
+            reservedWordsUsed.map((key) => [...path, key].join('.')).join(', '),
+        );
+      }
+
       const aggregate: RouterRecord = emptyObject();
-      for (const [key, item] of Object.entries(from ?? {})) {
+      for (const [key, item] of Object.entries(from)) {
         if (separator !== '.' && key.includes(separator)) {
           // The URL `a_b_c` couldn't say which `_` splits a segment
           throw new Error(
@@ -392,7 +392,7 @@ export function createRouterFactory<TRoot extends AnyRootTypes>(
         }
         if (!isProcedure(item)) {
           // RouterRecord
-          aggregate[key] = step(item, [...path, key]);
+          aggregate[key] = step(item ?? {}, [...path, key]);
           continue;
         }
 
