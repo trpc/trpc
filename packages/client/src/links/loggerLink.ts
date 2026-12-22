@@ -105,11 +105,20 @@ function isFormData(value: unknown): value is FormData {
 
 // `Object.fromEntries(formData)` keeps only the last value of a repeated field
 function formDataToFields(formData: FormData) {
+  const fields = new Map<string, FormDataEntryValue[]>();
+  for (const [name, value] of formData) {
+    const values = fields.get(name);
+    if (values) {
+      values.push(value);
+    } else {
+      fields.set(name, [value]);
+    }
+  }
   return Object.fromEntries(
-    Array.from(new Set(formData.keys()), (name) => {
-      const values = formData.getAll(name);
-      return [name, values.length > 1 ? values : values[0]];
-    }),
+    Array.from(fields, ([name, values]) => [
+      name,
+      values.length > 1 ? values : values[0],
+    ]),
   );
 }
 
