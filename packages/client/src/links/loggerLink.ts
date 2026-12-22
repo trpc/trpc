@@ -103,6 +103,25 @@ function isFormData(value: unknown): value is FormData {
   return value instanceof FormData;
 }
 
+// `Object.fromEntries(formData)` keeps only the last value of a repeated field
+function formDataToFields(formData: FormData) {
+  const fields = new Map<string, FormDataEntryValue[]>();
+  for (const [name, value] of formData) {
+    const values = fields.get(name);
+    if (values) {
+      values.push(value);
+    } else {
+      fields.set(name, [value]);
+    }
+  }
+  return Object.fromEntries(
+    Array.from(fields, ([name, values]) => [
+      name,
+      values.length > 1 ? values : values[0],
+    ]),
+  );
+}
+
 const palettes = {
   css: {
     query: ['72e3ff', '3fb0d8'],
@@ -204,9 +223,7 @@ const defaultLogger =
   }): LoggerLinkFn<TRouter> =>
   (props) => {
     const rawInput = props.input;
-    const input = isFormData(rawInput)
-      ? Object.fromEntries(rawInput)
-      : rawInput;
+    const input = isFormData(rawInput) ? formDataToFields(rawInput) : rawInput;
 
     const { parts, args } = constructPartsAndArgs({
       ...props,
