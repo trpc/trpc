@@ -187,7 +187,11 @@ test('settles when a non-2xx Node-readable body closes before end or is already 
           httpBatchStreamLink({
             url: opts.httpUrl,
             fetch: async () => {
-              const nodeBody = new Readable({ read() {} });
+              const nodeBody = new Readable({
+                read() {
+                  return undefined;
+                },
+              });
               queueMicrotask(() => {
                 nodeBody.destroy();
               });
@@ -212,7 +216,11 @@ test('settles when a non-2xx Node-readable body closes before end or is already 
   // Case 2: already errored before toWebReadableStream attaches listeners
   {
     const preError = new Error('pre-existing stream failure');
-    const erroredBody = new Readable({ read() {} });
+    const erroredBody = new Readable({
+      read() {
+        return undefined;
+      },
+    });
     erroredBody.on('error', () => {
       // prevent unhandled error event while transitioning to errored state
     });
