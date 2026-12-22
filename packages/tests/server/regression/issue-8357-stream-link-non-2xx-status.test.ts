@@ -172,3 +172,71 @@ test('streams non-2xx JSONL responses with a Node-readable stream body', async (
 
   await expect(ctx.client.greeting.query()).resolves.toBe('hello');
 });
+
+test('settles when a non-2xx Node-readable body closes before end or is already errored', async () => {
+  const t = initTRPC.create();
+  const router = t.router({
+    greeting: t.procedure.query(() => 'hello'),
+  });
+
+  // Case 1: destroyed without error (emits 'close' without 'end')
+  {
+    await using ctx = testServerAndClientResource(router, {
+      client: (opts) => ({
+        links: [
+          httpBatchStreamLink({
+            url: opts.httpUrl,
+            fetch: async () => {
+              const nodeBody = new Readable({ read() {} });
+              queueMicrotask(() => {
+                nodeBody.destroy();
+              });
+              return {
+                ok: false,
+                body: nodeBody,
+                json: async () => ({}),
+              };
+            },
+          }),
+        ],
+      }),
+    });
+
+    const err = await waitError(
+      ctx.client.greeting.query(),
+      TRPCClientError<typeof router>,
+    );
+    expect(err.message).toContain('Stream closed before end');
+  }
+
+  // Case 2: already errored before toWebReadableStream attaches listeners
+  {
+    const preError = new Error('pre-existing stream failure');
+    const erroredBody = new Readable({ read() {} });
+    erroredBody.on('error', () => {
+      // prevent unhandled error event while transitioning to errored state
+    });
+    erroredBody.destroy(preError);
+
+    await using ctx = testServerAndClientResource(router, {
+      client: (opts) => ({
+        links: [
+          httpBatchStreamLink({
+            url: opts.httpUrl,
+            fetch: async () => ({
+              ok: false,
+              body: erroredBody,
+              json: async () => ({}),
+            }),
+          }),
+        ],
+      }),
+    });
+
+    const err = await waitError(
+      ctx.client.greeting.query(),
+      TRPCClientError<typeof router>,
+    );
+    expect(err.message).toContain('pre-existing stream failure');
+  }
+});

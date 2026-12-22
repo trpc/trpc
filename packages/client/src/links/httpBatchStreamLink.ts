@@ -56,21 +56,85 @@ function toWebReadableStream(
     return body;
   }
   const encoder = new TextEncoder();
+  let settled = false;
+  let onData: ((chunk: Uint8Array | string) => void) | undefined;
+  let onEnd: (() => void) | undefined;
+  let onError: ((error: unknown) => void) | undefined;
+  let onClose: (() => void) | undefined;
+
+  const detach = () => {
+    const remove = body.off?.bind(body) ?? body.removeListener?.bind(body);
+    if (!remove) {
+      return;
+    }
+    if (onData) remove('data', onData);
+    if (onEnd) remove('end', onEnd);
+    if (onError) remove('error', onError);
+    if (onClose) remove('close', onClose);
+  };
+
   return new ReadableStream<Uint8Array>({
     start(controller) {
-      body.on('data', (chunk: Uint8Array | string) => {
+      if (body.errored) {
+        settled = true;
+        controller.error(body.errored);
+        return;
+      }
+      if (body.readableEnded) {
+        settled = true;
+        controller.close();
+        return;
+      }
+      if (body.destroyed) {
+        settled = true;
+        controller.error(new Error('Stream closed before end'));
+        return;
+      }
+
+      onData = (chunk: Uint8Array | string) => {
+        if (settled) {
+          return;
+        }
         controller.enqueue(
           typeof chunk === 'string'
             ? encoder.encode(chunk)
             : new Uint8Array(chunk),
         );
-      });
-      body.on('end', () => {
+      };
+      onEnd = () => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        detach();
         controller.close();
-      });
-      body.on('error', (error: unknown) => {
+      };
+      onError = (error: unknown) => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        detach();
         controller.error(error);
-      });
+      };
+      onClose = () => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        detach();
+        controller.error(new Error('Stream closed before end'));
+      };
+
+      body.on('data', onData);
+      body.on('end', onEnd);
+      body.on('error', onError);
+      body.on('close', onClose);
+    },
+    cancel() {
+      settled = true;
+      detach();
+      body.destroy?.();
     },
   });
 }
