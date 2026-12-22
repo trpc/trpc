@@ -10,7 +10,11 @@ import {
   raceAbortSignals,
   raceAbortSignalsWithCleanup,
 } from '../internals/signals';
-import type { NonEmptyArray } from '../internals/types';
+import type {
+  NodeJSReadableStreamEsque,
+  NonEmptyArray,
+  WebReadableStreamEsque,
+} from '../internals/types';
 import { TRPCClientError } from '../TRPCClientError';
 import type { HTTPBatchLinkOptions } from './HTTPBatchLinkOptions';
 import type { HTTPResult } from './internals/httpUtils';
@@ -44,6 +48,231 @@ type BatchStreamOperation = Operation & {
   /** Aborts the op's signal once its response has nothing left to stream */
   settle: () => void;
 };
+
+function toWebReadableStream(
+  body: NodeJSReadableStreamEsque | WebReadableStreamEsque,
+): WebReadableStreamEsque {
+  if ('getReader' in body) {
+    return body;
+  }
+  const encoder = new TextEncoder();
+  let settled = false;
+  let onData: ((chunk: Uint8Array | string) => void) | undefined;
+  let onEnd: (() => void) | undefined;
+  let onError: ((error: unknown) => void) | undefined;
+  let onClose: (() => void) | undefined;
+
+  const detachData = () => {
+    const remove = body.off?.bind(body) ?? body.removeListener?.bind(body);
+    if (!remove) {
+      return;
+    }
+    if (onData) remove('data', onData);
+    if (onEnd) remove('end', onEnd);
+  };
+
+  const detachAll = () => {
+    const remove = body.off?.bind(body) ?? body.removeListener?.bind(body);
+    if (!remove) {
+      return;
+    }
+    if (onData) remove('data', onData);
+    if (onEnd) remove('end', onEnd);
+    if (onError) remove('error', onError);
+    if (onClose) remove('close', onClose);
+  };
+
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      // Keep guarded error/close listeners installed before terminal-state checks
+      // and until 'close' so deferred or _destroy cleanup errors cannot surface
+      // as uncaught exceptions in Node.js.
+      onError = (error: unknown) => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        detachData();
+        controller.error(error);
+      };
+      onClose = () => {
+        if (!settled) {
+          settled = true;
+          controller.error(new Error('Stream closed before end'));
+        }
+        detachAll();
+      };
+
+      body.on('error', onError);
+      body.on('close', onClose);
+
+      if (body.errored) {
+        settled = true;
+        controller.error(body.errored);
+        return;
+      }
+      if (body.readableEnded) {
+        settled = true;
+        controller.close();
+        return;
+      }
+      if (body.destroyed) {
+        settled = true;
+        controller.error(new Error('Stream closed before end'));
+        return;
+      }
+
+      onData = (chunk: Uint8Array | string) => {
+        if (settled) {
+          return;
+        }
+        controller.enqueue(
+          typeof chunk === 'string'
+            ? encoder.encode(chunk)
+            : new Uint8Array(chunk),
+        );
+      };
+      onEnd = () => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        detachData();
+        controller.close();
+      };
+
+      body.on('data', onData);
+      body.on('end', onEnd);
+    },
+    cancel() {
+      settled = true;
+      detachData();
+      body.destroy?.();
+    },
+  });
+}
+
+function isBatchStreamHead(opts: {
+  line: string;
+  batchLength: number;
+  deserialize: (value: unknown) => unknown;
+}) {
+  if (opts.batchLength <= 0) {
+    return false;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(opts.line);
+  } catch {
+    return false;
+  }
+  let head: unknown;
+  try {
+    head = opts.deserialize(parsed);
+  } catch {
+    return false;
+  }
+  if (typeof head !== 'object' || head === null || Array.isArray(head)) {
+    return false;
+  }
+  const record = head as Record<string, unknown>;
+  for (let i = 0; i < opts.batchLength; i++) {
+    const entry = record[String(i)];
+    if (
+      !Array.isArray(entry) ||
+      entry.length === 0 ||
+      !Array.isArray(entry[0])
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Inspects a non-2xx response body only up to its first newline so a streamed
+ * tRPC JSONL batch (e.g. when `responseMeta` sets a 4xx status) continues
+ * streaming incrementally without buffering the whole body, while plain JSON
+ * error bodies still parse as JSON.
+ */
+async function inspectNonOkBody(opts: {
+  body: WebReadableStreamEsque;
+  batchLength: number;
+  deserialize: (value: unknown) => unknown;
+}): Promise<
+  | { type: 'stream'; stream: WebReadableStreamEsque }
+  | { type: 'json'; json: unknown }
+> {
+  const reader = opts.body.getReader();
+  const buffered: Uint8Array[] = [];
+  const lineDecoder = new TextDecoder();
+  let firstLine = '';
+  let foundNewline = false;
+
+  while (!foundNewline) {
+    const { done, value } = await reader.read();
+    if (done) {
+      break;
+    }
+    buffered.push(value);
+    const newlineIdx = value.indexOf(0x0a);
+    if (newlineIdx !== -1) {
+      firstLine += lineDecoder.decode(value.subarray(0, newlineIdx), {
+        stream: false,
+      });
+      foundNewline = true;
+    } else {
+      firstLine += lineDecoder.decode(value, { stream: true });
+    }
+  }
+
+  if (
+    foundNewline &&
+    isBatchStreamHead({
+      line: firstLine,
+      batchLength: opts.batchLength,
+      deserialize: opts.deserialize,
+    })
+  ) {
+    let bufferedIndex = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        const chunk = buffered[bufferedIndex];
+        if (chunk !== undefined) {
+          bufferedIndex++;
+          controller.enqueue(chunk);
+          return;
+        }
+        const { done, value } = await reader.read();
+        if (done) {
+          controller.close();
+        } else {
+          controller.enqueue(value);
+        }
+      },
+      cancel(reason) {
+        return reader.cancel(reason);
+      },
+    });
+    return { type: 'stream', stream };
+  }
+
+  // Plain JSON (or non-JSON) error body: drain remaining chunks and parse.
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) {
+      break;
+    }
+    buffered.push(value);
+  }
+  const fullDecoder = new TextDecoder();
+  let text = '';
+  for (const chunk of buffered) {
+    text += fullDecoder.decode(chunk, { stream: true });
+  }
+  text += fullDecoder.decode();
+  return { type: 'json', json: JSON.parse(text) };
+}
 
 /**
  * A terminating link that batches calls like `httpBatchLink`, but streams each
@@ -131,33 +360,60 @@ export function httpBatchStreamLink<TRouter extends AnyRouter>(
           });
 
           const res = await responsePromise;
+          let streamBody = res.body;
 
           if (!res.ok) {
-            // Server returned a non-2xx response (e.g. batching disabled).
-            // The body is plain JSON, not JSONL, so parse it directly and
-            // propagate the same error to every operation in the batch.
-            const json = (await res.json()) as TRPCResponse;
-            if ('error' in json) {
-              json.error = resolvedOpts.transformer.output.deserialize(
-                json.error,
-              );
+            // A non-2xx response can be either a plain JSON error returned
+            // before streaming starts (e.g. batching disabled) or a streamed
+            // JSONL batch whose status was overridden by `responseMeta`.
+            let plainJson: unknown;
+            let isJsonlStream = false;
+
+            if (res.body) {
+              const inspected = await inspectNonOkBody({
+                body: toWebReadableStream(res.body),
+                batchLength: batchOps.length,
+                deserialize: (data) =>
+                  resolvedOpts.transformer.output.deserialize(data) as unknown,
+              });
+              if (inspected.type === 'stream') {
+                streamBody = inspected.stream;
+                isJsonlStream = true;
+              } else {
+                plainJson = inspected.json;
+              }
+            } else {
+              plainJson = await res.json();
             }
 
-            return batchOps.map((): Promise<HTTPResult> =>
-              Promise.resolve({
-                json,
-                meta: {
-                  response: res,
-                },
-              }),
-            );
+            if (!isJsonlStream) {
+              const json = plainJson as TRPCResponse;
+              if (
+                typeof json === 'object' &&
+                json !== null &&
+                'error' in json
+              ) {
+                json.error = resolvedOpts.transformer.output.deserialize(
+                  json.error,
+                );
+              }
+
+              return batchOps.map((): Promise<HTTPResult> =>
+                Promise.resolve({
+                  json,
+                  meta: {
+                    response: res,
+                  },
+                }),
+              );
+            }
           }
 
           const [head] = await jsonlStreamConsumer<
             Record<string, Promise<any>>
           >({
             // oxlint-disable-next-line typescript/no-non-null-assertion
-            from: res.body!,
+            from: streamBody!,
             deserialize: (data) =>
               resolvedOpts.transformer.output.deserialize(data),
             onError: () => abortController.abort(),
