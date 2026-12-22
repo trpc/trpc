@@ -68,6 +68,8 @@ export function createNextApiHandler<TRouter extends AnyRouter>(
         req,
         res,
         path,
+        // Next.js parses JSON bodies, so a string input arrives unquoted
+        jsonBodyIsParsed: true,
       });
     }).catch(
       internal_exceptionHandler({

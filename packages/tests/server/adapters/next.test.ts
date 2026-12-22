@@ -1,7 +1,7 @@
 import { EventEmitter } from 'events';
 import * as http from 'http';
 import type { AddressInfo } from 'net';
-import { createTRPCClient, httpSubscriptionLink } from '@trpc/client';
+import { createTRPCClient, httpLink, httpSubscriptionLink } from '@trpc/client';
 import type { inferRouterOutputs } from '@trpc/server';
 import { initTRPC } from '@trpc/server';
 import * as trpcNext from '@trpc/server/adapters/next';
@@ -9,6 +9,7 @@ import type { TRPCErrorResponse, TRPCSuccessResponse } from '@trpc/server/rpc';
 import type { DefaultErrorShape } from '@trpc/server/unstable-core-do-not-import';
 import { createDeferred } from '@trpc/server/unstable-core-do-not-import';
 import { EventSourcePolyfill } from 'event-source-polyfill';
+import { z } from 'zod';
 
 function createHttpServer(opts: {
   handler: trpcNext.NextApiHandler;
@@ -320,3 +321,35 @@ test('handler resolves when the client leaves a subscription', async () => {
 
   await server.close();
 });
+
+test.each(['hello', '123', ''])(
+  'string mutation input %j survives the Next.js body parser',
+  async (input) => {
+    const t = initTRPC.create();
+    const router = t.router({
+      echo: t.procedure.input(z.string()).mutation((opts) => opts.input),
+    });
+    const handler = trpcNext.createNextApiHandler({ router });
+
+    const server = createHttpServer({
+      // Next.js parses a JSON body before it calls the API route
+      handler: async (req, res) => {
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) {
+          chunks.push(chunk);
+        }
+        req.body = JSON.parse(Buffer.concat(chunks).toString());
+        await handler(req, res);
+      },
+      query: { trpc: 'echo' },
+    });
+    const client = createTRPCClient<typeof router>({
+      links: [httpLink({ url: server.httpUrl })],
+    });
+
+    const result = await client.echo.mutate(input).catch((cause) => cause);
+    await server.close();
+
+    expect(result).toBe(input);
+  },
+);
