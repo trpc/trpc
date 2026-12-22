@@ -1721,6 +1721,9 @@ function isAsyncIterableType(type: Type): boolean {
  * `resolveResponse` decides: an async iterable, or an object with a promise or
  * async iterable property. A plain GET or POST for one gets a 415, so only
  * `httpBatchStreamLink` can call it.
+ *
+ * A nullable or optional property counts. One that may hold a plain value does
+ * not, because a plain request works when it does.
  */
 function isStreamOutputType(type: Type, checker: Checker): boolean {
   if (type.isUnionType()) {
@@ -1738,10 +1741,13 @@ function isStreamOutputType(type: Type, checker: Checker): boolean {
   return (
     isAsyncIterableType(type) ||
     type.getProperties().some((prop) => {
-      const propType = checker.getTypeOfSymbol(prop);
-      return (
-        propType.getSymbol()?.name === 'Promise' ||
-        isAsyncIterableType(propType)
+      const propType = checker.getNonNullableType(
+        checker.getTypeOfSymbol(prop),
+      );
+      const members = propType.isUnionType() ? propType.getTypes() : [propType];
+      return members.every(
+        (member) =>
+          member.getSymbol()?.name === 'Promise' || isAsyncIterableType(member),
       );
     })
   );

@@ -273,4 +273,44 @@ describe('procedures', () => {
       total: { input: void; output: { total: number } };
     }>();
   });
+
+  it('excludes procedures whose output has a nullable or optional promise property', async () => {
+    type Report = { total: number; later?: Promise<number> };
+    const router = t.router({
+      nullable: baseProcedure.query((): { later: Promise<number> | null } => ({
+        later: Promise.resolve(42),
+      })),
+      optional: baseProcedure.query((): Report => ({
+        total: 42,
+        later: Promise.resolve(42),
+      })),
+      optionalFeed: baseProcedure.mutation(
+        (): { items?: AsyncIterable<string> | null } => ({ items: null }),
+      ),
+    });
+
+    const doc = await generateOpenApiDoc(router);
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(Object.keys(doc.paths ?? {})).toEqual([]);
+  });
+
+  it('includes procedures whose output properties are only null or undefined, or may be a plain value', async () => {
+    const router = t.router({
+      nullOnly: baseProcedure.query((): { empty: null } => ({ empty: null })),
+      undefinedOnly: baseProcedure.query((): { empty?: undefined } => ({})),
+      nullish: baseProcedure.query((): { empty?: null } => ({ empty: null })),
+      maybePromise: baseProcedure.query(
+        (): { total: Promise<number> | number } => ({ total: 42 }),
+      ),
+    });
+
+    const doc = await generateOpenApiDoc(router);
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(Object.keys(doc.paths ?? {}).sort()).toEqual([
+      '/maybePromise',
+      '/nullOnly',
+      '/nullish',
+      '/undefinedOnly',
+    ]);
+  });
 });
