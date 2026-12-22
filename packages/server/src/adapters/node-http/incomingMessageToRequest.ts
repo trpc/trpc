@@ -3,6 +3,11 @@ import { IncomingMessage } from 'node:http';
 import { TRPCError } from '../../@trpc/server';
 import type { NodeHTTPRequest, NodeHTTPResponse } from './types';
 
+function isJSONRequest(req: NodeHTTPRequest) {
+  const mediaType = req.headers['content-type']?.split(';', 1)[0];
+  return mediaType?.trim().toLowerCase() === 'application/json';
+}
+
 function createBody(
   req: NodeHTTPRequest,
   opts: {
@@ -10,6 +15,10 @@ function createBody(
      * Max body size in bytes. If the body is larger than this, the request will be aborted
      */
     maxBodySize: number | null;
+    /**
+     * Whether a string `req.body` of a JSON request is an already parsed value
+     */
+    jsonBodyIsParsed: boolean;
   },
 ): RequestInit['body'] {
   let source: NodeHTTPRequest | IncomingMessage = req;
@@ -20,9 +29,12 @@ function createBody(
       // formData), so read it with the size limit
       source = req.body;
     } else if (req.body !== undefined) {
-      // If the body is already a string, return it directly
+      // If the body is already a string, return it directly, unless it's a
+      // parsed JSON string: `hello` has to become `"hello"` again
       if (typeof req.body === 'string') {
-        return req.body;
+        return opts.jsonBodyIsParsed && isJSONRequest(req)
+          ? JSON.stringify(req.body)
+          : req.body;
       }
       // A raw body parser, such as `express.raw()`, leaves the bytes it read
       // in a Buffer, which JSON.stringify would turn into `{"type":"Buffer"}`
@@ -196,6 +208,12 @@ export function incomingMessageToRequest(
      * Max body size in bytes. If the body is larger than this, the request will be aborted
      */
     maxBodySize: number | null;
+    /**
+     * Whether a string `req.body` of a JSON request is an already parsed
+     * value, as with Next.js' body parser, and not the raw JSON text
+     * @default false
+     */
+    jsonBodyIsParsed?: boolean;
   },
 ): Request {
   const ac = new AbortController();
@@ -231,7 +249,10 @@ export function incomingMessageToRequest(
   };
 
   if (req.method !== 'GET' && req.method !== 'HEAD') {
-    init.body = createBody(req, opts);
+    init.body = createBody(req, {
+      maxBodySize: opts.maxBodySize,
+      jsonBodyIsParsed: opts.jsonBodyIsParsed ?? false,
+    });
 
     // init.duplex = 'half' must be set when body is a ReadableStream, and Node follows the spec.
     // However, this property is not defined in the TypeScript types for RequestInit, so we have
