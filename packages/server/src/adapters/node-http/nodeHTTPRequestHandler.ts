@@ -92,6 +92,7 @@ export function internal_exceptionHandler<
     });
 
     res.statusCode = getHTTPStatusCode({ error: shape }, [error]);
+    res.setHeader('content-type', 'application/json');
     res.end(JSON.stringify(transformed));
   };
 }
