@@ -2,8 +2,6 @@
 
 import { emptyObject } from '../utils';
 
-const isNumberString = (str: string) => /^\d+$/.test(str);
-
 /**
  * Whether `key` can index an array of `length` items without leaving a hole.
  * One short field such as `items[1000000]` would otherwise make an array of
@@ -11,7 +9,7 @@ const isNumberString = (str: string) => /^\d+$/.test(str);
  * makes an object instead.
  */
 function isArrayIndex(key: string, length: number) {
-  return isNumberString(key) && Number(key) <= length;
+  return /^(0|[1-9]\d*)$/.test(key) && Number(key) <= length;
 }
 
 /**
