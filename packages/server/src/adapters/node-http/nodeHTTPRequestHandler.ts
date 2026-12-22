@@ -15,7 +15,10 @@ import {
   transformTRPCResponse,
   type AnyRouter,
 } from '../../@trpc/server';
-import type { ResolveHTTPRequestOptionsContextFn } from '../../@trpc/server/http';
+import type {
+  HTTPBaseHandlerOptions,
+  ResolveHTTPRequestOptionsContextFn,
+} from '../../@trpc/server/http';
 import { getHTTPStatusCode, resolveResponse } from '../../@trpc/server/http';
 // oxlint-disable-next-line no-restricted-imports
 import {
@@ -43,6 +46,54 @@ const fallbackErrorShape: TRPCErrorShape = {
 };
 
 /**
+ * Reports an error that happened outside `resolveResponse` to `onError` and
+ * returns the status and error shape to answer with.
+ * @internal
+ */
+export function internal_reportException<TRouter extends AnyRouter, TRequest>(
+  opts: Pick<
+    HTTPBaseHandlerOptions<TRouter, TRequest>,
+    'onError' | 'router'
+  > & {
+    req: TRequest;
+  },
+  cause: unknown,
+) {
+  const error = getTRPCErrorFromUnknown(cause);
+
+  const config = opts.router._def._config;
+  const shape = run(() => {
+    try {
+      return getErrorShape({
+        config,
+        error,
+        type: 'unknown',
+        path: undefined,
+        input: undefined,
+        ctx: undefined,
+      });
+    } catch {
+      // a throwing `errorFormatter` must not stop the response
+      return fallbackErrorShape;
+    }
+  });
+
+  opts.onError?.({
+    req: opts.req,
+    error,
+    type: 'unknown',
+    path: undefined,
+    input: undefined,
+    ctx: undefined,
+  });
+
+  return {
+    status: getHTTPStatusCode({ error: shape }, [error]),
+    shape,
+  };
+}
+
+/**
  * Answers with an error response when handling a request throws.
  * @internal
  */
@@ -52,34 +103,8 @@ export function internal_exceptionHandler<
   TResponse extends NodeHTTPResponse,
 >(opts: NodeHTTPRequestHandlerOptions<TRouter, TRequest, TResponse>) {
   return (cause: unknown) => {
-    const { res, req } = opts;
-    const error = getTRPCErrorFromUnknown(cause);
-
-    const config = opts.router._def._config;
-    const shape = run(() => {
-      try {
-        return getErrorShape({
-          config,
-          error,
-          type: 'unknown',
-          path: undefined,
-          input: undefined,
-          ctx: undefined,
-        });
-      } catch {
-        // a throwing `errorFormatter` must not stop the response
-        return fallbackErrorShape;
-      }
-    });
-
-    opts.onError?.({
-      req,
-      error,
-      type: 'unknown',
-      path: undefined,
-      input: undefined,
-      ctx: undefined,
-    });
+    const { res } = opts;
+    const { status, shape } = internal_reportException(opts, cause);
 
     if (res.headersSent) {
       // a body that failed while streaming; writing again would throw
@@ -91,7 +116,7 @@ export function internal_exceptionHandler<
       error: shape,
     });
 
-    res.statusCode = getHTTPStatusCode({ error: shape }, [error]);
+    res.statusCode = status;
     res.end(JSON.stringify(transformed));
   };
 }

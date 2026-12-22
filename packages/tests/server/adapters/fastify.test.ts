@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { EventEmitter } from 'events';
+import * as http from 'http';
 import ws from '@fastify/websocket';
 import '@testing-library/react';
 import type { HTTPHeaders, TRPCLink } from '@trpc/client';
@@ -852,4 +853,37 @@ test('trpcOptions accepts the websocket handler options', () => {
   expectTypeOf<TRPCOptions['experimental_encoder']>().toEqualTypeOf<
     WSOptions['experimental_encoder']
   >();
+});
+
+test('an invalid Host header is answered with a tRPC error', async () => {
+  const t = initTRPC.create();
+  const onError = vi.fn();
+  await using app = makeAsyncResource(fastify(), async () => {
+    await app.close();
+  });
+  app.register(fastifyTRPCPlugin, {
+    prefix: config.prefix,
+    trpcOptions: {
+      router: t.router({ ping: t.procedure.query(() => 'pong') }),
+      onError,
+    },
+  });
+  const url = await app.listen({ port: 0 });
+
+  // `fetch` doesn't send a custom `Host`
+  const res = await new Promise<http.IncomingMessage>((resolve, reject) => {
+    http
+      .get(`${url}${config.prefix}/ping`, { headers: { host: '[]' } }, resolve)
+      .on('error', reject);
+  });
+  const chunks: Buffer[] = [];
+  for await (const chunk of res) {
+    chunks.push(chunk);
+  }
+
+  expect(JSON.parse(Buffer.concat(chunks).toString())).toMatchObject({
+    error: { message: 'Invalid URL', data: { code: 'BAD_REQUEST' } },
+  });
+  expect(res.statusCode).toBe(400);
+  expect(onError).toHaveBeenCalledTimes(1);
 });
