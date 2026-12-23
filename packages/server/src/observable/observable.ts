@@ -175,7 +175,8 @@ export function observableToAsyncIterable<TValue>(
   observable: Observable<TValue, unknown>,
   signal: AbortSignal,
 ): AsyncIterableIterator<TValue> {
-  const values: TValue[] = [];
+  const values: (TValue | undefined)[] = [];
+  let head = 0;
   const pending: {
     resolve: (result: IteratorResult<TValue>) => void;
     reject: (cause: unknown) => void;
@@ -260,7 +261,17 @@ export function observableToAsyncIterable<TValue>(
     },
     async next() {
       if (values.length > 0) {
-        return { value: values.shift() as TValue, done: false };
+        const value = values[head] as TValue;
+        values[head++] = undefined;
+        // Compact only after draining at least half, so each read is amortized O(1).
+        if (head === values.length) {
+          values.length = 0;
+          head = 0;
+        } else if (head >= 1024 && head * 2 >= values.length) {
+          values.splice(0, head);
+          head = 0;
+        }
+        return { value, done: false };
       }
       if (error) {
         const { cause } = error;
@@ -276,6 +287,7 @@ export function observableToAsyncIterable<TValue>(
     },
     async return() {
       values.length = 0;
+      head = 0;
       error = null;
       finish();
       return { value: undefined, done: true };
