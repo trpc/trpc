@@ -1328,6 +1328,27 @@ describe('runtime', () => {
     expect(props.list.input).toEqual({ limit: 2 });
   });
 
+  test('infinite handles preserve explicit initialCursor: null across serialization', async () => {
+    await using resource = ctx();
+    const server = makeServerProxy(resource);
+    const [{ list }] = await loadHandles(server.trpc, {
+      list: prefetchInfiniteEntry(
+        server.trpc.post.list,
+        { limit: 2 },
+        { initialCursor: null },
+      ),
+    });
+
+    expect(list.initialCursor).toBeNull();
+    const wireList = overTheWire(list);
+    expect(wireList.initialCursor).toBeNull();
+
+    const options = fromHandle(resource.optionsProxyClient, wireList, {
+      getNextPageParam: (last) => last.nextCursor,
+    });
+    expect(options.initialPageParam).toBeNull();
+  });
+
   test('procedures without input', async () => {
     await using resource = ctx();
     const trpc = resource.optionsProxyServer;
