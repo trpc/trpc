@@ -168,6 +168,7 @@ describe('query client defaults', () => {
           >
             add
           </button>
+          <span data-testid="status">{mutation.status}</span>
           <pre>{JSON.stringify(listQuery.data ?? null, null, 4)}</pre>
         </>
       );
@@ -182,9 +183,11 @@ describe('query client defaults', () => {
     await userEvent.click($.getByTestId('add'));
 
     await vi.waitFor(() => {
-      expect(onSuccessLocalSpy).toHaveBeenCalledTimes(1);
+      expect($.getByTestId('status')).toHaveTextContent('success');
     });
 
+    expect(onSuccessLocalSpy).toHaveBeenCalledTimes(1);
     expect(ctx.onSuccessSpy).not.toHaveBeenCalled();
+    expect($.container).not.toHaveTextContent(nonce);
   });
 });
