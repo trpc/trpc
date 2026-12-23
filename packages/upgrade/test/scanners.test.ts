@@ -87,3 +87,30 @@ export const api = createReact<AppRouter>();
     extension: '',
   });
 });
+
+it('finds the procedures used as infinite queries, in any file', () => {
+  using fixture = tempDirResource('trpc-upgrade-scan-');
+  const root = fixture.dir;
+  writeProject(root, {
+    'router.ts': router,
+    'trpc.ts': `import { createTRPCReact } from '@trpc/react-query';
+import type { AppRouter } from './router';
+export const trpc = createTRPCReact<AppRouter>();
+`,
+    'list.ts': `import { trpc } from './trpc';
+export const useList = () => trpc.post.list.useInfiniteQuery({});
+export const useFeed = () => trpc['post'].feed.useSuspenseInfiniteQuery({});
+export const useTags = () => trpc.useUtils().tag.all.getInfiniteData({});
+`,
+    'other.ts': `import { trpc } from './trpc';
+export const useFeedOnce = () => trpc.post.feed.useQuery({});
+export const useTagList = () => trpc.useQueries((t) => [t.tag.all({})]);
+export const useById = () => trpc.post.byId.useQuery({});
+`,
+  });
+  expect(scanProject(root).infiniteQueryUse).toEqual({
+    'post.list': 'infinite',
+    'post.feed': 'both',
+    'tag.all': 'both',
+  });
+});

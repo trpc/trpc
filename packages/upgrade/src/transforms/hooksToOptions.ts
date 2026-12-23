@@ -26,9 +26,12 @@ import {
   type ExpressionKind,
   type FunctionNode,
 } from '../lib/ast/codemod';
+import type { InfiniteQueryUse } from '../lib/ast/scanners';
 
 interface TransformOptions extends Options {
   trpcImportName?: string;
+  /** The procedures the project uses as infinite queries */
+  infiniteQueryUse?: InfiniteQueryUse;
 }
 
 /** `trpc.a.useX(…)` → `useX(trpc.a.fn(…))`, with `useX` from `lib`. */
@@ -845,7 +848,7 @@ export default function transform(
       const [input, filters, queryOptions] = args;
       const noInput = !input || isUndefined(input);
       // An input with a `cursor` is an infinite query's
-      const isInfinite =
+      const hasCursor =
         j.ObjectExpression.check(input) &&
         input.properties.some(
           (p) =>
@@ -853,6 +856,15 @@ export default function transform(
             j.Identifier.check(p.key) &&
             p.key.name === 'cursor',
         );
+      // The classic filter matched queries and infinite queries alike
+      const use = options.infiniteQueryUse?.[procedurePath.join('.')];
+      const isInfinite = hasCursor || use === 'infinite';
+      if (use === 'both' && !noInput && !hasCursor) {
+        todo(
+          reference,
+          `\`queryFilter\` skips the infinite queries of \`${procedurePath.join('.')}\`, use \`infiniteQueryFilter\` for those, see ${docs}`,
+        );
+      }
       const filter = noInput
         ? j.callExpression(
             j.memberExpression(

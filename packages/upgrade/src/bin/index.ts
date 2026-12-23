@@ -101,7 +101,9 @@ const ordered = (['provider', 'hooks'] as const).filter((name) =>
   selected.includes(name),
 );
 
-const { fileNames, references, routerType } = scanProject(process.cwd());
+const { fileNames, references, routerType, infiniteQueryUse } = scanProject(
+  process.cwd(),
+);
 const trpcImportName = references.importName;
 if (process.env['VERBOSE']) {
   log.info(`Using \`${trpcImportName}\` as the name of the tRPC hooks`);
@@ -124,6 +126,7 @@ for (const name of ordered) {
     ...args,
     trpcImportName,
     routerType,
+    infiniteQueryUse,
     silent: !args.verbose,
   });
   log.success(`Transform completed`);
