@@ -322,7 +322,7 @@ Every hook takes the `trpc` from `useTRPC()`, and `utils` becomes `const queryCl
 | `trpc.a.useInfiniteQuery(input, opts)`        | `useInfiniteQuery(trpc.a.infiniteQueryOptions(input, opts))`                                        |
 | `trpc.a.useSubscription(input, opts)`         | `useSubscription(trpc.a.subscriptionOptions(input, opts))`, imported from `@trpc/tanstack-react-query` |
 | `trpc.useQueries((t) => [t.a(input)])`        | `useQueries({ queries: [trpc.a.queryOptions(input)] })`                                             |
-| `utils.a.invalidate(input)`                   | `queryClient.invalidateQueries(trpc.a.queryFilter(input))`                                          |
+| `utils.a.invalidate(input)`                   | `queryClient.invalidateQueries(trpc.a.queryFilter(input))`, or `infiniteQueryFilter(input)` for an infinite query. The classic call matched both, so make both calls if the project uses `a` as both |
 | `utils.r.invalidate()` / `utils.invalidate()` | `queryClient.invalidateQueries(trpc.r.pathFilter())` / `(trpc.pathFilter())`                        |
 | `utils.a.refetch()`, `reset()`, `cancel()`    | `refetchQueries`, `resetQueries`, `cancelQueries` with the same filters                             |
 | `utils.a.fetch(input)`, `prefetch`, `ensureData` | `queryClient.query(trpc.a.queryOptions(input))`; add `.catch(noop)` for `prefetch`, or `staleTime: 'static'` in the options for `ensureData` |
