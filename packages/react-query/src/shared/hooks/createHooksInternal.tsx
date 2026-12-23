@@ -348,7 +348,7 @@ export function createRootHooks<
         },
         onSuccess(...args) {
           const originalFn = () =>
-            opts?.onSuccess?.(...args) ?? defaultOpts?.onSuccess?.(...args);
+            (opts?.onSuccess ?? defaultOpts?.onSuccess)?.(...args);
 
           return mutationSuccessOverride({
             originalFn,

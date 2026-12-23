@@ -143,4 +143,51 @@ describe('query client defaults', () => {
       expect($.container).not.toHaveTextContent(nonce);
     });
   });
+
+  test('skip invalidate with void onSuccess', async () => {
+    await using ctx = setup();
+    const { trpc } = ctx;
+    const nonce = `nonce-${Math.random()}`;
+    const onSuccessLocalSpy = vi.fn();
+
+    function MyComp() {
+      const listQuery = trpc.list.useQuery();
+      const mutation = trpc.add.useMutation({
+        onSuccess: () => {
+          onSuccessLocalSpy();
+        },
+      });
+
+      return (
+        <>
+          <button
+            onClick={() => {
+              mutation.mutate(nonce);
+            }}
+            data-testid="add"
+          >
+            add
+          </button>
+          <span data-testid="status">{mutation.status}</span>
+          <pre>{JSON.stringify(listQuery.data ?? null, null, 4)}</pre>
+        </>
+      );
+    }
+
+    const $ = render(
+      <ctx.App>
+        <MyComp />
+      </ctx.App>,
+    );
+
+    await userEvent.click($.getByTestId('add'));
+
+    await vi.waitFor(() => {
+      expect($.getByTestId('status')).toHaveTextContent('success');
+    });
+
+    expect(onSuccessLocalSpy).toHaveBeenCalledTimes(1);
+    expect(ctx.onSuccessSpy).not.toHaveBeenCalled();
+    expect($.container).not.toHaveTextContent(nonce);
+  });
 });
