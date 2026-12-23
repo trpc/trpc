@@ -44,7 +44,7 @@ export function useOtherFilters() {
       queryClient.invalidateQueries(trpc.post.list.pathFilter()),
       queryClient.invalidateQueries(trpc.post.search.queryFilter({ tag: 'a' })),
       queryClient.invalidateQueries(
-        trpc.post.search.infiniteQueryFilter({ tag: 'a', cursor: 1 }),
+        trpc.post.search.queryFilter({ tag: 'a', cursor: 1 }),
       ),
       queryClient.invalidateQueries(trpc.post.search.pathFilter()),
     ]);

@@ -102,6 +102,7 @@ const PLAIN_METHODS = new Set([
   'ensureData',
   'getData',
   'setData',
+  'queryOptions',
 ]);
 
 function findInfiniteQueryUse(sourceFiles: SourceFile[]): InfiniteQueryUse {
@@ -118,9 +119,23 @@ function findInfiniteQueryUse(sourceFiles: SourceFile[]): InfiniteQueryUse {
         infinite.add(path);
       } else if (PLAIN_METHODS.has(method)) {
         plain.add(path);
-      } else if (inUseQueries) {
-        // `trpc.useQueries((t) => [t.post.list(input)])`
+      }
+      if (inUseQueries) {
+        // `trpc.useQueries((t) => [t.post.list(input)])`, and a procedure can
+        // have the name of a method
         plain.add(names.join('.'));
+      }
+      const [procedure, , type] = node.arguments;
+      if (
+        isIdentifier(node.expression) &&
+        node.expression.text === 'getQueryKey' &&
+        procedure &&
+        type &&
+        isStringLiteral(type) &&
+        type.text === 'query'
+      ) {
+        // `useQuery({ queryKey: getQueryKey(trpc.post.list, input, 'query') })`
+        plain.add(accessedNames(procedure).join('.'));
       }
       isUseQueries ||=
         method === 'useQueries' || method === 'useSuspenseQueries';
@@ -133,8 +148,11 @@ function findInfiniteQueryUse(sourceFiles: SourceFile[]): InfiniteQueryUse {
     visit(sourceFile, false);
   }
 
+  // `const post = trpc.post; post.list.useQuery()` is a plain use of `list`
+  const isPlain = (path: string) =>
+    [...plain].some((name) => `.${path}`.endsWith(`.${name}`));
   return Object.fromEntries(
-    [...infinite].map((path) => [path, plain.has(path) ? 'both' : 'infinite']),
+    [...infinite].map((path) => [path, isPlain(path) ? 'both' : 'infinite']),
   );
 }
 

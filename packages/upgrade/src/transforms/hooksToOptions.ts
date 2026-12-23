@@ -858,8 +858,8 @@ export default function transform(
         );
       // The classic filter matched queries and infinite queries alike
       const use = options.infiniteQueryUse?.[procedurePath.join('.')];
-      const isInfinite = hasCursor || use === 'infinite';
-      if (use === 'both' && !noInput && !hasCursor) {
+      const isInfinite = use === 'infinite' || (hasCursor && use !== 'both');
+      if (use === 'both' && !noInput) {
         todo(
           reference,
           `\`queryFilter\` skips the infinite queries of \`${procedurePath.join('.')}\`, use \`infiniteQueryFilter\` for those, see ${docs}`,
