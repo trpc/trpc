@@ -60,7 +60,7 @@ minimumReleaseAgeExclude:
 overrides:
   # next pins postcss exactly; @tailwindcss/typography (docs) pins postcss-selector-parser.
   next>postcss: 'catalog:'
-  postcss-selector-parser@6: ^6.1.5
+  postcss-selector-parser@6: ^7.0.0
   # Exact pins: @remix-run/server-runtime (docs samples, types only),
   # satori (docs OG images) and @hey-api/json-schema-ref-parser.
   turbo-stream@2: ^3.0.0
