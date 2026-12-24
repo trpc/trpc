@@ -216,6 +216,29 @@ export interface RouterBuilder<TRoot extends AnyRootTypes> {
 /** Any router, for use in generic constraints. */
 export type AnyRouter = Router<any, any>;
 
+/**
+ * Any router, with its procedures and record typed instead of `any`.
+ * `procedures` is flat and keyed by path, such as `post.byId`.
+ *
+ * Constrain with `AnyTRPCRouter`, then assign to this type inside the
+ * function. A nested router isn't directly assignable to it.
+ *
+ * Procedures of a lazy router are missing until it loads, so a lookup can be
+ * `undefined`.
+ * @example
+ * ```ts
+ * function getProcedure<T extends AnyTRPCRouter>(router: T, path: string) {
+ *   const strict: StrictAnyTRPCRouter = router;
+ *   return strict._def.procedures[path];
+ * }
+ * ```
+ */
+export interface StrictAnyRouter extends Router<any, RouterRecord> {
+  _def: Omit<RouterDef<any, RouterRecord>, 'procedures'> & {
+    procedures: Record<string, AnyProcedure>;
+  };
+}
+
 /** A router's root types: its context, metadata, error shape and transformer. */
 export type inferRouterRootTypes<TRouter extends AnyRouter> =
   TRouter['_def']['_config']['$types'];
