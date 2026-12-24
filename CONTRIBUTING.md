@@ -64,6 +64,8 @@ If you get any cryptic errors you can usually get past them by doing `pnpm clean
 
 The current (v11) docs live in [`www/v11/docs`](./www/v11/docs); edit the Markdown files there. The older v10 and v9 docs live in `www/v10` and `www/v9`.
 
+The API reference under `www/v11/docs/typedoc` is generated from the package source with TypeDoc when the website is built or run in dev mode, and is git-ignored — do not edit those files by hand; change the source and its doc comments instead.
+
 To run the website locally, from the project root:
 
 ```bash
