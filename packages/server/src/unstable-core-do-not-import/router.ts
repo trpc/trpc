@@ -222,6 +222,9 @@ export type AnyRouter = Router<any, any>;
  *
  * Constrain with `AnyTRPCRouter`, then assign to this type inside the
  * function. A nested router isn't directly assignable to it.
+ *
+ * Procedures of a lazy router are missing until it loads, so a lookup can be
+ * `undefined`.
  * @example
  * ```ts
  * function getProcedure<T extends AnyTRPCRouter>(router: T, path: string) {
