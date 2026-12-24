@@ -25,17 +25,17 @@ function asyncWsOpen(ws: WebSocket) {
   return promise;
 }
 
-const pongCallbacks = new WeakMap<WebSocket, ((() => void) | null)[]>();
+const pongCallbacks = new WeakMap<WebSocket, (() => void)[]>();
 
 /**
- * Sends "PING" on `ws` and calls `onPong`, if given, once its "PONG"
- * arrives. The server answers in order, so by then everything it sent before
- * it read this "PING" has arrived too.
+ * Sends "PING" on `ws` and calls `onPong` once its "PONG" arrives. The
+ * server answers in order, so by then everything it sent before it read this
+ * "PING" has arrived too.
  */
-export function sendPing(ws: WebSocket, onPong: (() => void) | null) {
+export function sendPing(ws: WebSocket, onPong: () => void) {
   let callbacks = pongCallbacks.get(ws);
   if (!callbacks) {
-    const queue: ((() => void) | null)[] = [];
+    const queue: (() => void)[] = [];
     callbacks = queue;
     pongCallbacks.set(ws, queue);
     ws.addEventListener('message', ({ data }) => {
@@ -76,42 +76,36 @@ function setupPingInterval(
   onPongTimeout: () => void,
 ) {
   let pingTimeout: ReturnType<typeof setTimeout> | undefined;
-  let pongTimeout: ReturnType<typeof setTimeout> | undefined;
+  // More than one ping can await its "PONG": one that takes longer than
+  // `intervalMs`, with another message in between, comes after the next ping.
+  const pongTimeouts = new Set<ReturnType<typeof setTimeout>>();
 
   function start() {
     pingTimeout = setTimeout(() => {
-      sendPing(ws, null);
-      pongTimeout = setTimeout(() => {
+      const pongTimeout = setTimeout(() => {
+        pongTimeouts.delete(pongTimeout);
         // A socket that is already closing was closed on purpose.
         if (ws.readyState !== ws.OPEN) return;
         ws.close();
         onPongTimeout();
       }, pongTimeoutMs);
+      pongTimeouts.add(pongTimeout);
+      sendPing(ws, () => {
+        clearTimeout(pongTimeout);
+        pongTimeouts.delete(pongTimeout);
+      });
     }, intervalMs);
   }
 
-  function reset() {
-    clearTimeout(pingTimeout);
-    start();
-  }
-
-  function pong() {
-    clearTimeout(pongTimeout);
-    reset();
-  }
-
   ws.addEventListener('open', start);
-  ws.addEventListener('message', ({ data }) => {
+  ws.addEventListener('message', () => {
     clearTimeout(pingTimeout);
     start();
-
-    if (data === 'PONG') {
-      pong();
-    }
   });
   ws.addEventListener('close', () => {
     clearTimeout(pingTimeout);
-    clearTimeout(pongTimeout);
+    for (const pongTimeout of pongTimeouts) clearTimeout(pongTimeout);
+    pongTimeouts.clear();
   });
 }
 
