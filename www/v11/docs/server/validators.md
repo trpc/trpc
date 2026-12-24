@@ -219,16 +219,8 @@ const publicProcedure = t.procedure;
 
 export const appRouter = t.router({
   hello: publicProcedure
-    .input(
-      z.object({
-        name: z.string(),
-      }),
-    )
-    .output(
-      z.object({
-        greeting: z.string(),
-      }),
-    )
+    .input(z.object({ name: z.string() }))
+    .output(z.object({ greeting: z.string() }))
     .query(({ input }) => {
       //      ^?
       return {
@@ -252,16 +244,8 @@ const publicProcedure = t.procedure;
 
 export const appRouter = t.router({
   hello: publicProcedure
-    .input(
-      yup.object({
-        name: yup.string().required(),
-      }),
-    )
-    .output(
-      yup.object({
-        greeting: yup.string().required(),
-      }),
-    )
+    .input(yup.object({ name: yup.string().required() }))
+    .output(yup.object({ greeting: yup.string().required() }))
     .query(({ input }) => {
       //      ^?
       return {
@@ -499,20 +483,8 @@ const publicProcedure = t.procedure;
 
 export const appRouter = t.router({
   hello: publicProcedure
-    .input(
-      err(
-        object({
-          name: string,
-        }),
-      ),
-    )
-    .output(
-      err(
-        object({
-          greeting: string,
-        }),
-      ),
-    )
+    .input(err(object({ name: string })))
+    .output(err(object({ greeting: string })))
     .query(({ input }) => {
       //      ^?
       return {
