@@ -869,22 +869,29 @@ export async function resolveResponse<TRouter extends AnyRouter>(
      */
     headers.set('content-type', 'application/json');
     const results: RPCResult[] = (await Promise.all(rpcCalls)).map(
-      (res): RPCResult => {
+      (res, index): RPCResult => {
         const [error, result] = res;
         if (error) {
           return res;
         }
 
         if (isDataStream(result.data)) {
-          return [
-            new TRPCError({
-              code: 'UNSUPPORTED_MEDIA_TYPE',
-              message:
-                'Cannot use stream-like response in non-streaming request - use httpBatchStreamLink',
-            }),
-            undefined,
-            undefined,
-          ];
+          const call = info.calls[index]!;
+          const streamError = new TRPCError({
+            code: 'UNSUPPORTED_MEDIA_TYPE',
+            message:
+              'Cannot use stream-like response in non-streaming request - use httpBatchStreamLink',
+          });
+          // the procedure succeeded, so nothing has reported this error yet
+          opts.onError?.({
+            error: streamError,
+            path: call.path,
+            input: call.result(),
+            ctx: ctxManager.valueOrUndefined(),
+            type: call.procedure?._def.type ?? 'unknown',
+            req: opts.req,
+          });
+          return [streamError, undefined, undefined];
         }
         return res;
       },
