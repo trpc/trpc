@@ -401,9 +401,7 @@ export const appRouter = t.router({
 export type AppRouter = typeof appRouter;
 ```
 
-<!-- runtypes example is broken -->
-<!--
-### With [runtypes](https://github.com/pelotom/runtypes)
+### With [runtypes](https://github.com/runtypes/runtypes)
 
 ```ts twoslash
 import { initTRPC } from '@trpc/server';
@@ -414,8 +412,8 @@ const publicProcedure = t.procedure;
 
 export const appRouter = t.router({
   hello: publicProcedure
-    .input(T.Record({ name: T.String }))
-    .output(T.Record({ greeting: T.String }))
+    .input(T.Object({ name: T.String }))
+    .output(T.Object({ greeting: T.String }))
     .query(({ input }) => {
       //      ^?
       return {
@@ -425,7 +423,7 @@ export const appRouter = t.router({
 });
 
 export type AppRouter = typeof appRouter;
-``` -->
+```
 
 ### With [Valibot](https://github.com/fabian-hiller/valibot)
 
