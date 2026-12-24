@@ -48,7 +48,7 @@ pnpm test react
 pnpm test 3085
 ```
 
-Test are mainly coalesced in [./packages/tests](./packages/tests); we import the different libs from here, this makes it easier for us to do integration testing.
+Tests are mainly coalesced in [./packages/tests](./packages/tests); we import the different libs from here, this makes it easier for us to do integration testing.
 
 ### Linting
 
@@ -62,11 +62,17 @@ If you get any cryptic errors you can usually get past them by doing `pnpm clean
 
 ### Contributing to the documentation
 
-See [`/www/README.md`](./www/README.md) for the documentation on how to contribute to the website.
+The current (v11) docs live in [`www/v11/docs`](./www/v11/docs); edit the Markdown files there. The older v10 and v9 docs live in `www/v10` and `www/v9`.
+
+To run the website locally, from the project root:
+
+```bash
+pnpm --filter www dev
+```
 
 ## Project overview
 
-This project is a monorepo of packages with well-defined purposes. All of the following are packages are located in the [packages/\*](packages/) directory.
+This project is a monorepo of packages with well-defined purposes. All of the following packages are located in the [packages/\*](packages/) directory.
 
 ### `@trpc/server`
 
@@ -88,7 +94,7 @@ Adapters are what connect our framework-agnostic HTTP handling into a server res
 
 ### `@trpc/client`
 
-This is where we use the router types to build a typesafe _vanilla_ client that makes requests to a tRPC API. Client packages (`@trpc/client`, `@trpc/react-query`) infer types from the server using the `Router` generic. In this package, users pass it to `createTRPCClient`.
+This is where we use the router types to build a typesafe _vanilla_ client that makes requests to a tRPC API. Client packages (`@trpc/client`, `@trpc/react-query`, `@trpc/tanstack-react-query`) infer types from the server using the `Router` generic. In this package, users pass it to `createTRPCClient`.
 
 #### Proxy API
 
@@ -100,7 +106,7 @@ The client is extensible via a "link" architecture. Links handle the parts of a 
 
 ### `@trpc/react-query`
 
-Here we build on top of React Query, using `@trpc/client` to create fetchers. Working similarly to `@trpc/client`, we wrap all React Query functions to make them typesafe, inferring them from the `Router` generic that users pass to `createReactQueryHooks`. Additionally, it includes some functionality needed for SSR.
+Here we build on top of React Query, using `@trpc/client` to create fetchers. Working similarly to `@trpc/client`, we wrap all React Query functions to make them typesafe, inferring them from the `Router` generic that users pass to `createTRPCReact`. Additionally, it includes some functionality needed for SSR.
 
 We also use proxies here to provide a similar API to `@trpc/client`.
 
@@ -111,3 +117,15 @@ Sometimes it can be confusing to determine if an issue or feature is React Query
 ### `@trpc/next`
 
 This is where SSR magic for Next.js happens. If SSR is enabled in the config, all `@trpc/react-query` queries are fetched on the server using a prepass render of the component tree. We wrap [`getInitialProps`](https://nextjs.org/docs/api-reference/data-fetching/get-initial-props) to hook into the response process and perform a prepass render of the app. This package is subject to change in the future as Next.js improves their page and routing system.
+
+### `@trpc/tanstack-react-query`
+
+The TanStack React Query integration for tRPC. It builds on `@trpc/client` and provides type-safe factories (such as `queryOptions`, `mutationOptions` and `subscriptionOptions`) that work natively with TanStack React Query, set up with `createTRPCContext`.
+
+### `@trpc/openapi`
+
+Generates an OpenAPI document from a tRPC router, via `generateOpenAPIDocument`.
+
+### `@trpc/upgrade`
+
+Upgrade scripts for tRPC, including the codemod that moves an app from `@trpc/react-query` (and `@trpc/next`'s `createTRPCNext`) to `@trpc/tanstack-react-query`.
