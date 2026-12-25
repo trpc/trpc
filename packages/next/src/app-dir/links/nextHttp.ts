@@ -1,7 +1,9 @@
 import type {
   HTTPBatchLinkOptions,
   HTTPLinkOptions,
+  Operation,
   OperationContext,
+  OperationLink,
   TRPCLink,
 } from '@trpc/client';
 import { httpBatchLink, httpLink } from '@trpc/client';
@@ -55,6 +57,22 @@ export type NextLinkBatchOptions<TRoot extends AnyRootTypes> =
  *
  * @see https://trpc.io/docs/client/nextjs/app-router-setup
  */
+// Carries a batch's cache tags from `headers` to `fetch`, which takes it out
+// before the request goes out
+const cacheTagsHeader = 'x-trpc-next-cache-tags';
+
+// The per-call `revalidate` wins over the link's
+function resolveRevalidate(
+  context: OperationContext,
+  linkRevalidate: number | false | undefined,
+): number | false {
+  const requestRevalidate =
+    typeof context['revalidate'] === 'number' || context['revalidate'] === false
+      ? context['revalidate']
+      : undefined;
+  return requestRevalidate ?? linkRevalidate ?? false;
+}
+
 // ts-prune-ignore-next
 export function experimental_nextHttpLink<TRouter extends AnyRouter>(
   opts:
@@ -65,19 +83,14 @@ export function experimental_nextHttpLink<TRouter extends AnyRouter>(
   // its `headers` callback is given the operation, so may read any field
   { context: OperationContext & NextLinkContext }
 > {
+  if (opts.batch) {
+    return nextHttpBatchLink(opts);
+  }
   return (runtime) => {
     return (ctx) => {
       const { path, input, context } = ctx.op;
       const cacheTags = generateCacheTags(path, input);
-
-      // Let per-request revalidate override global revalidate
-      const requestRevalidate =
-        typeof context['revalidate'] === 'number' ||
-        context['revalidate'] === false
-          ? context['revalidate']
-          : undefined;
-
-      const revalidate = requestRevalidate ?? opts.revalidate ?? false;
+      const revalidate = resolveRevalidate(context, opts.revalidate);
 
       const _fetch: NonNullable<HTTPLinkOptions<AnyRootTypes>['fetch']> = (
         url,
@@ -92,17 +105,66 @@ export function experimental_nextHttpLink<TRouter extends AnyRouter>(
           },
         });
       };
-      const link = opts.batch
-        ? httpBatchLink({
-            ...(opts as any),
-            fetch: _fetch,
-          })
-        : httpLink({
-            ...(opts as any),
-            fetch: _fetch,
-          });
+      const link = httpLink({
+        ...(opts as any),
+        fetch: _fetch,
+      });
 
       return link(runtime)(ctx);
+    };
+  };
+}
+
+/**
+ * Batches calls that share a `revalidate`: a link made per call would have a
+ * batch of its own, so every call would be sent alone. A batch's fetch gets
+ * the cache tags of all its calls.
+ */
+function nextHttpBatchLink<TRoot extends AnyRootTypes>(
+  opts: NextLinkBatchOptions<TRoot>,
+): TRPCLink<any, { context: OperationContext & NextLinkContext }> {
+  return (runtime) => {
+    const links = new Map<number | false, OperationLink<any>>();
+
+    return (ctx) => {
+      const revalidate = resolveRevalidate(ctx.op.context, opts.revalidate);
+      let link = links.get(revalidate);
+      if (!link) {
+        link = httpBatchLink({
+          ...(opts as any),
+          headers: async (headersOpts: { opList: Operation[] }) => {
+            const headers =
+              typeof opts.headers === 'function'
+                ? await opts.headers(headersOpts as any)
+                : opts.headers;
+            const tags = new Set(
+              headersOpts.opList.flatMap((op) =>
+                generateCacheTags(op.path, op.input),
+              ),
+            );
+            return {
+              ...(headers && Symbol.iterator in headers
+                ? Object.fromEntries(headers as Iterable<[string, string]>)
+                : headers),
+              [cacheTagsHeader]: JSON.stringify([...tags]),
+            };
+          },
+          fetch: (url: string, fetchOpts?: RequestInit) => {
+            const { [cacheTagsHeader]: tags, ...headers } =
+              (fetchOpts?.headers ?? {}) as Record<string, string>;
+            return fetch(url, {
+              ...fetchOpts,
+              headers,
+              next: {
+                revalidate,
+                tags: tags ? (JSON.parse(tags) as string[]) : [],
+              },
+            });
+          },
+        })(runtime);
+        links.set(revalidate, link);
+      }
+      return link(ctx);
     };
   };
 }
