@@ -116,6 +116,11 @@ export function localLink<TRouter extends AnyRouter>(
           // prevent unhandled rejection
         });
 
+        // an aborted call rejects with the signal's reason, which is only an
+        // `AbortError` when the caller gave none
+        const isAbort = (cause: unknown) =>
+          isAbortError(cause) || (signal.aborted && cause === signal.reason);
+
         let input = op.input;
         async function runProcedure(newInput: unknown): Promise<unknown> {
           input = newInput;
@@ -137,7 +142,7 @@ export function localLink<TRouter extends AnyRouter>(
         }
 
         function onErrorCallback(cause: unknown) {
-          if (isAbortError(cause)) {
+          if (isAbort(cause)) {
             return;
           }
           opts.onError?.({
@@ -153,9 +158,9 @@ export function localLink<TRouter extends AnyRouter>(
           if (isTRPCClientError<TRouter>(cause)) {
             return cause;
           }
-          if (signal.aborted && isAbortError(cause)) {
+          if (signal.aborted && isAbort(cause)) {
             // the caller aborted, so there is no procedure error to format
-            return TRPCClientError.from(cause);
+            return TRPCClientError.from(cause as Error);
           }
           const error = getTRPCErrorFromUnknown(cause);
 
@@ -279,7 +284,7 @@ export function localLink<TRouter extends AnyRouter>(
                         signalPromise,
                       ]);
                     } catch (cause) {
-                      if (isAbortError(cause)) {
+                      if (isAbort(cause)) {
                         return;
                       }
                       const error = getTRPCErrorFromUnknown(cause);

@@ -12,17 +12,18 @@ export function allAbortSignals(...signals: Maybe<AbortSignal>[]): AbortSignal {
 
   let abortedCount = 0;
 
-  const onAbort = () => {
+  // the merged signal aborts with the reason of the signal that aborted last
+  const onAbort = (signal: AbortSignal) => {
     if (++abortedCount === count) {
-      ac.abort();
+      ac.abort(signal.reason);
     }
   };
 
   for (const signal of signals) {
     if (signal?.aborted) {
-      onAbort();
+      onAbort(signal);
     } else {
-      signal?.addEventListener('abort', onAbort, {
+      signal?.addEventListener('abort', () => onAbort(signal), {
         once: true,
       });
     }
@@ -53,7 +54,8 @@ export function raceAbortSignalsWithCleanup(...signals: Maybe<AbortSignal>[]) {
   };
   const onAbort = () => {
     cleanup();
-    ac.abort();
+    // like `AbortSignal.any()`, abort with the reason of the signal that aborted
+    ac.abort(signals.find((signal) => signal?.aborted)?.reason);
   };
 
   for (const signal of signals) {

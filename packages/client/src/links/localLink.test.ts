@@ -160,6 +160,41 @@ describe.each(['query', 'mutation'] as const)('%s cancellation', (type) => {
     expect(errorFormatter).not.toHaveBeenCalled();
   });
 
+  test("fails with the signal's reason, without formatting it as a procedure error", async () => {
+    const errorFormatter = vi.fn(({ shape }) => shape);
+    const t = initTRPC.create({ errorFormatter });
+    const started = createDeferred();
+    const result = createDeferred<string>();
+    using _cleanup = makeResource({}, () => result.resolve('hello'));
+    const resolver = () => {
+      started.resolve();
+      return result.promise;
+    };
+    const router = t.router({
+      query: t.procedure.query(resolver),
+      mutation: t.procedure.mutation(resolver),
+    });
+    const ctx = localLinkClient({
+      router,
+      createContext: async () => ({}),
+    });
+    const reason = new Error('the user left the page');
+    const ac = new AbortController();
+    const request =
+      type === 'query'
+        ? ctx.client.query.query(undefined, { signal: ac.signal })
+        : ctx.client.mutation.mutate(undefined, { signal: ac.signal });
+
+    await started.promise;
+    ac.abort(reason);
+    const error = await waitError(request);
+    assert(isTRPCClientError(error));
+    expect(error.cause).toBe(reason);
+    expect(error.shape).toBeUndefined();
+    expect(errorFormatter).not.toHaveBeenCalled();
+    expect(ctx.onError).not.toHaveBeenCalled();
+  });
+
   test('formats an AbortError that createContext throws while the call is live', async () => {
     const errorFormatter = vi.fn(({ shape }) => shape);
     const t = initTRPC.create({ errorFormatter });
