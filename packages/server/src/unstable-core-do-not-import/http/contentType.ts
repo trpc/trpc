@@ -285,7 +285,15 @@ const octetStreamContentTypeHandler: ContentTypeHandler = {
       });
     }
     const getInputs = memo(async () => {
-      return req.body;
+      // a request without a body, such as an empty file, has a `null` body
+      return (
+        req.body ??
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.close();
+          },
+        })
+      );
     });
     return {
       calls: [
