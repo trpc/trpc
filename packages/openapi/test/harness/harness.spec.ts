@@ -1,6 +1,7 @@
 import { initTRPC } from '@trpc/server';
 import { z } from 'zod';
 import { generateOpenApiDoc } from './generateOpenApiDoc';
+import { printOpenApiDocument } from './openApiSerializer';
 import { baseProcedure, t } from './trpc';
 
 interface Profile {
@@ -297,5 +298,35 @@ describe('openApiSerializer', () => {
         },
       }
     `);
+  });
+
+  it('folds only the standard JSONL stream into lines', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure.input(z.string()).query(async function* ({
+          input,
+        }) {
+          yield input;
+        }),
+      }),
+    );
+    const changed = structuredClone(doc);
+    const batch = changed.paths?.['/procedure']?.get?.parameters?.[0];
+    if (batch && 'schema' in batch) {
+      batch.schema = { type: 'integer', const: 2 };
+    }
+
+    const empty = await generateOpenApiDoc(t.router({}));
+
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": {
+          "input": { "type": "string" },
+          "lines": [{ "const": 0 }, { "type": "string" }],
+        },
+      }
+    `);
+    expect(printOpenApiDocument(changed, empty)).toContain('"parameters"');
+    expect(printOpenApiDocument(changed, empty)).not.toContain('"lines"');
   });
 });

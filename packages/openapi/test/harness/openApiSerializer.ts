@@ -13,6 +13,36 @@ const SHARED_ERROR_RESPONSE = { $ref: '#/components/responses/Error' };
 const EVENT_STREAM_DESCRIPTION =
   'A stream of server-sent events. Each value the subscription yields is an event without an `event` name, with the value as JSON in `data`. A value sent with `tracked()` also sets the event `id`. tRPC also sends `connected`, `ping`, `restore-id` and `return` events, and a `serialized-error` event whose `data` is the `error` object of the error response.';
 
+const JSONL_STREAM_DESCRIPTION =
+  'A stream of JSON lines, as `httpBatchStreamLink` reads it. The schema describes one line. The first line is an object with the call under `"0"`. Each later line is a chunk `[chunkId, status, value]` that settles a promise or an async iterable an earlier line announced. A value is `[[data], ...references]`, and `[]` in place of `[data]` means `undefined`. A reference `[key, type, chunkId]` says that chunk `chunkId` fills the property `key` of `data`, or `data` itself when `key` is `null`; until then that place holds `0`. Type `0` is a promise: status `0` carries its value and status `1` the error object. Type `1` is an async iterable: status `1` carries a yielded value, status `0` the returned value and ends it, and status `2` carries the error object. The server sends this body with the `content-type` set in `jsonl.contentType`, which is `application/json` unless you change it.';
+
+const JSONL_PLACEHOLDER = { const: 0 };
+
+const JSONL_REFERENCE = {
+  type: 'array',
+  prefixItems: [
+    { type: ['string', 'integer', 'null'] },
+    { enum: [0, 1] },
+    { type: 'integer' },
+  ],
+  items: false,
+  minItems: 3,
+};
+
+const BATCH_PARAMETER = {
+  name: 'batch',
+  in: 'query',
+  required: true,
+  schema: { type: 'integer', const: 1 },
+};
+
+const TRPC_ACCEPT_PARAMETER = {
+  name: 'trpc-accept',
+  in: 'header',
+  required: true,
+  schema: { type: 'string', const: 'application/jsonl' },
+};
+
 function jsonContent(schema: unknown) {
   return { content: { 'application/json': { schema } } };
 }
@@ -118,10 +148,162 @@ function compactResponses(
   return Object.keys(rest).length > 0 ? rest : undefined;
 }
 
+function jsonlValue(data: unknown) {
+  return {
+    type: 'array',
+    prefixItems: [{ type: 'array', items: data, maxItems: 1 }],
+    items: JSONL_REFERENCE,
+    minItems: 1,
+  };
+}
+
+function jsonlEnvelope(key: string, value: unknown) {
+  return {
+    type: 'object',
+    properties: { [key]: value },
+    required: [key],
+    additionalProperties: false,
+  };
+}
+
+function jsonlStream(payloads: SchemaObject[], errorShape: unknown) {
+  return {
+    description: JSONL_STREAM_DESCRIPTION,
+    content: {
+      'application/jsonl': {
+        schema: {
+          oneOf: [
+            jsonlEnvelope('0', jsonlValue(JSONL_PLACEHOLDER)),
+            {
+              type: 'array',
+              prefixItems: [
+                { type: 'integer' },
+                { enum: [0, 1, 2] },
+                {
+                  anyOf: [
+                    jsonlValue({
+                      anyOf: [
+                        jsonlEnvelope('result', JSONL_PLACEHOLDER),
+                        jsonlEnvelope('data', JSONL_PLACEHOLDER),
+                        jsonlEnvelope('error', errorShape),
+                        ...payloads,
+                      ],
+                    }),
+                    errorShape,
+                  ],
+                },
+              ],
+              items: false,
+              minItems: 3,
+            },
+          ],
+        },
+      },
+    },
+  };
+}
+
+function batchOf(schema: SchemaObject, required: boolean) {
+  return {
+    type: 'object',
+    properties: { '0': schema },
+    ...(required ? { required: ['0'] } : {}),
+    additionalProperties: false,
+  };
+}
+
+function errorShapeOf(
+  doc: Document,
+  responses: OperationObject['responses'],
+): SchemaObject | undefined {
+  const fallback = responses?.['default'];
+  const name =
+    fallback && '$ref' in fallback ? fallback.$ref.split('/').pop() : undefined;
+  const response = name ? doc.components?.responses?.[name] : undefined;
+  const envelope =
+    response && 'content' in response
+      ? (response.content?.['application/json']?.schema as SchemaObject)
+      : undefined;
+  return envelope?.properties?.['error'];
+}
+
+function unbatchStream(
+  method: string,
+  operation: OperationObject,
+  doc: Document,
+): { operation: OperationObject; lines?: SchemaObject[] } {
+  const success = operation.responses?.['200'];
+  const line =
+    success && 'content' in success
+      ? (success.content?.['application/jsonl']?.schema as SchemaObject)
+      : undefined;
+  const data = line?.oneOf?.[1]?.prefixItems?.[2]?.anyOf?.[0]?.prefixItems?.[0];
+  const payloads = data?.items ? data.items.anyOf?.slice(3) : undefined;
+  if (!payloads) {
+    return { operation };
+  }
+
+  const input =
+    method === 'get'
+      ? operation.parameters?.find(
+          (parameter) => 'name' in parameter && parameter.name === 'input',
+        )
+      : operation.requestBody;
+  const required = !!input && 'required' in input && !!input.required;
+  const batch =
+    input && 'content' in input
+      ? (input.content?.['application/json']?.schema as SchemaObject)
+      : undefined;
+  const schema = batch?.properties?.['0'];
+  const inputContent = schema
+    ? { required, ...jsonContent(batchOf(schema, required)) }
+    : undefined;
+  const plainContent = schema
+    ? { required, ...jsonContent(schema) }
+    : undefined;
+  const query = { name: 'input', in: 'query', style: 'deepObject' };
+
+  const isStandard =
+    isDeepStrictEqual(operation.parameters, [
+      BATCH_PARAMETER,
+      ...(method === 'get' && inputContent
+        ? [{ ...query, ...inputContent }]
+        : []),
+      TRPC_ACCEPT_PARAMETER,
+    ]) &&
+    isDeepStrictEqual(
+      operation.requestBody,
+      method === 'get' ? undefined : inputContent,
+    ) &&
+    isDeepStrictEqual(
+      success,
+      jsonlStream(payloads, errorShapeOf(doc, operation.responses)),
+    );
+  if (!isStandard) {
+    return { operation };
+  }
+
+  const { '200': _success, ...responses } = operation.responses ?? {};
+  const { parameters: _parameters, requestBody: _body, ...rest } = operation;
+  return {
+    lines: payloads,
+    operation: {
+      ...rest,
+      ...(method === 'get' && plainContent
+        ? { parameters: [{ ...query, ...plainContent }] }
+        : {}),
+      ...(method !== 'get' && plainContent
+        ? { requestBody: plainContent }
+        : {}),
+      responses,
+    } as OperationObject,
+  };
+}
+
 function compactOperation(
   method: string,
   pathKey: string,
-  operation: OperationObject,
+  { operation, lines }: ReturnType<typeof unbatchStream>,
 ): CompactOperation {
   const compact: CompactOperation = {};
   if (operation.description !== undefined) {
@@ -131,6 +313,9 @@ function compactOperation(
   delete rest.description;
 
   const responses = compactResponses(operation.responses, compact);
+  if (lines) {
+    compact['lines'] = lines;
+  }
   delete rest.responses;
   if (responses) {
     compact['responses'] = responses;
@@ -184,7 +369,7 @@ function compactOpenApiDocument(
       compact[`${method.toUpperCase()} ${pathKey}`] = compactOperation(
         method,
         pathKey,
-        operation as OperationObject,
+        unbatchStream(method, operation as OperationObject, doc),
       );
     }
   }
@@ -245,12 +430,18 @@ function formatJson(value: unknown, indentation: string): string {
   return `${open}\n${parts.map((part) => `${inner}${part},`).join('\n')}\n${indentation}${close}`;
 }
 
+export function printOpenApiDocument(
+  doc: Document,
+  emptyRouterDoc: Document,
+): string {
+  return formatJson(compactOpenApiDocument(doc, emptyRouterDoc), '');
+}
+
 export function createOpenApiSerializer(
   emptyRouterDoc: Document,
 ): SnapshotSerializer {
   return {
     test: isOpenApiDocument,
-    serialize: (value: Document) =>
-      formatJson(compactOpenApiDocument(value, emptyRouterDoc), ''),
+    serialize: (value: Document) => printOpenApiDocument(value, emptyRouterDoc),
   };
 }

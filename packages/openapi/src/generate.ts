@@ -53,6 +53,7 @@ interface ProcedureInfo {
   outputSchema: SchemaObject | null;
   /** `undefined` is a valid output, so the response may leave `data` out. */
   outputOptional: boolean;
+  jsonlPayloadSchemas: SchemaObject[] | null;
   errorSchema: SchemaObject | null;
   description?: string;
 }
@@ -1468,12 +1469,61 @@ function convertTupleType(
   };
 }
 
+function convertProperties(
+  type: Type,
+  ctx: SchemaCtx,
+  toSchema: (propType: Type) => SchemaObject,
+): SchemaObject {
+  const { checker } = ctx;
+  const properties: Record<string, SchemaObject> = {};
+  const required: string[] = [];
+
+  for (const prop of type.getProperties()) {
+    if (shouldSkipPropertySymbol(prop)) {
+      continue;
+    }
+
+    const propType = checker.getTypeOfSymbol(prop);
+    if (isUnserialisableType(propType)) {
+      continue;
+    }
+    const propSchema = toSchema(propType);
+
+    // Extract JSDoc comment from the property symbol as a description
+    const jsDoc = getJsDocComment(prop, checker);
+    if (jsDoc && !propSchema.description && !propSchema.$ref) {
+      propSchema.description = jsDoc;
+    }
+
+    properties[prop.name] = propSchema;
+    if (
+      !isOptionalSymbol(prop) &&
+      !includesUndefined(propType, checker) &&
+      !hasFunctionMember(propType)
+    ) {
+      // JSON drops a key whose value is `undefined`, which `any`/`unknown`
+      // accept. Inputs still validate the key, so only outputs omit it.
+      if (!(ctx.direction === 'output' && isUnknownLikeType(propType))) {
+        required.push(prop.name);
+      }
+    }
+  }
+
+  const result: SchemaObject = { type: 'object' };
+  if (Object.keys(properties).length > 0) {
+    result.properties = properties;
+  }
+  if (required.length > 0) {
+    result.required = required;
+  }
+  return result;
+}
+
 function convertPlainObject(
   type: Type,
   ctx: SchemaCtx,
   depth: number,
 ): SchemaObject {
-  const { checker } = ctx;
   const stringIndexType = type.getStringIndexType();
   const typeProps = type.getProperties();
 
@@ -1497,49 +1547,11 @@ function convertPlainObject(
   }
 
   ctx.visited.add(type);
-  const properties: Record<string, SchemaObject> = {};
-  const required: string[] = [];
-
-  for (const prop of typeProps) {
-    if (shouldSkipPropertySymbol(prop)) {
-      continue;
-    }
-
-    const propType = checker.getTypeOfSymbol(prop);
-    if (isUnserialisableType(propType)) {
-      continue;
-    }
-    const propSchema = typeToJsonSchema(propType, ctx, depth + 1);
-
-    // Extract JSDoc comment from the property symbol as a description
-    const jsDoc = getJsDocComment(prop, checker);
-    if (jsDoc && !propSchema.description && !propSchema.$ref) {
-      propSchema.description = jsDoc;
-    }
-
-    properties[prop.name] = propSchema;
-    if (
-      !isOptionalSymbol(prop) &&
-      !includesUndefined(propType, checker) &&
-      !hasFunctionMember(propType)
-    ) {
-      // JSON drops a key whose value is `undefined`, which `any`/`unknown`
-      // accept. Inputs still validate the key, so only outputs omit it.
-      if (!(ctx.direction === 'output' && isUnknownLikeType(propType))) {
-        required.push(prop.name);
-      }
-    }
-  }
-
+  const result = convertProperties(type, ctx, (propType) =>
+    typeToJsonSchema(propType, ctx, depth + 1),
+  );
   ctx.visited.delete(type);
 
-  const result: SchemaObject = { type: 'object' };
-  if (Object.keys(properties).length > 0) {
-    result.properties = properties;
-  }
-  if (required.length > 0) {
-    result.required = required;
-  }
   if (stringIndexType) {
     result.additionalProperties = typeToJsonSchema(
       stringIndexType,
@@ -1952,6 +1964,156 @@ function subscriptionEventSchema(
   return convertUnionType(dataTypes.flatMap(unionMembers), ctx, 0);
 }
 
+const ASYNC_ITERATOR_INTERFACES = new Set([
+  'AsyncIterable',
+  'AsyncIterableIterator',
+  'AsyncGenerator',
+]);
+
+const JSONL_PLACEHOLDER: SchemaObject = { const: 0 };
+
+function isPromiseType(type: Type): boolean {
+  return type.getSymbol()?.name === 'Promise';
+}
+
+function isAsyncType(type: Type): boolean {
+  return (
+    isPromiseType(type) ||
+    (isObjectType(type) &&
+      type
+        .getProperties()
+        .some((prop) => prop.name.startsWith('__@asyncIterator')))
+  );
+}
+
+function hasAsyncMember(type: Type): boolean {
+  return unionMembers(type).some(isAsyncType);
+}
+
+function isJsonlObjectType(type: Type, checker: Checker): boolean {
+  if (
+    !isObjectType(type) ||
+    checker.isArrayType(type) ||
+    checker.isTupleType(type) ||
+    isFunctionType(type)
+  ) {
+    return false;
+  }
+  const indexType = type.getStringIndexType();
+  return (
+    (!!indexType && hasAsyncMember(indexType)) ||
+    type
+      .getProperties()
+      .some((prop) => hasAsyncMember(checker.getTypeOfSymbol(prop)))
+  );
+}
+
+function awaitedMembers(type: Type, checker: Checker): readonly Type[] {
+  return unionMembers(type).flatMap((member) =>
+    isPromiseType(member)
+      ? checker
+          .getTypeArguments(member as TypeReference)
+          .slice(0, 1)
+          .flatMap((inner) => awaitedMembers(inner, checker))
+      : [member],
+  );
+}
+
+interface JsonlWalk {
+  ctx: SchemaCtx;
+  seen: Set<Type>;
+  payloads: SchemaObject[];
+}
+
+function queueJsonlResults(type: Type, walk: JsonlWalk): void {
+  const { checker } = walk.ctx;
+  if (
+    !isPromiseType(type) &&
+    !isLibInterface(type, ASYNC_ITERATOR_INTERFACES)
+  ) {
+    walk.payloads.push({});
+    return;
+  }
+  const [value, returned] = checker.getTypeArguments(type as TypeReference);
+  const results = [
+    value,
+    isPromiseType(type) || (returned && hasFlag(returned, TypeFlags.Any))
+      ? undefined
+      : returned,
+  ];
+  for (const result of results) {
+    if (!result || walk.seen.has(result)) {
+      continue;
+    }
+    walk.seen.add(result);
+    const schema = jsonlDataSchema(unionMembers(result), walk, 'value');
+    if (schema) {
+      walk.payloads.push(schema);
+    }
+  }
+}
+
+function jsonlObjectSchema(type: Type, walk: JsonlWalk): SchemaObject {
+  const toSchema = (propType: Type) =>
+    jsonlDataSchema(unionMembers(propType), walk, 'property') ?? {};
+  const schema = convertProperties(type, walk.ctx, toSchema);
+  const indexType = type.getStringIndexType();
+  schema.additionalProperties = indexType ? toSchema(indexType) : false;
+  return schema;
+}
+
+function jsonlDataSchema(
+  members: readonly Type[],
+  walk: JsonlWalk,
+  position: 'value' | 'property',
+): SchemaObject | null {
+  const { ctx } = walk;
+  const schemas: SchemaObject[] = [];
+  const plain: Type[] = [];
+  for (const member of members) {
+    if (isAsyncType(member)) {
+      schemas.push(JSONL_PLACEHOLDER);
+      queueJsonlResults(member, walk);
+    } else if (position === 'value' && isJsonlObjectType(member, ctx.checker)) {
+      schemas.push(jsonlObjectSchema(member, walk));
+    } else if (
+      !hasFlag(member, TypeFlags.Undefined | TypeFlags.Void | TypeFlags.Never)
+    ) {
+      plain.push(member);
+    }
+  }
+  if (plain.length > 0) {
+    schemas.push(convertUnionType(plain, ctx, 0));
+  }
+
+  const [schema, ...rest] = dedupeSchemas(schemas, ctx.schemas);
+  if (!schema) {
+    return null;
+  }
+  return rest.length > 0 ? { anyOf: [schema, ...rest] } : schema;
+}
+
+function jsonlPayloadSchemas(
+  outputType: Type,
+  ctx: SchemaCtx,
+): SchemaObject[] | null {
+  const { checker } = ctx;
+  const members = awaitedMembers(outputType, checker);
+  if (
+    !members.some(
+      (member) => isAsyncType(member) || isJsonlObjectType(member, checker),
+    )
+  ) {
+    return null;
+  }
+  const walk: JsonlWalk = { ctx, seen: new Set(), payloads: [] };
+  const schema = jsonlDataSchema(members, walk, 'value');
+  return dedupeSchemas(
+    schema ? [schema, ...walk.payloads] : walk.payloads,
+    ctx.schemas,
+  );
+}
+
 function extractProcedure(def: ProcedureDef, ctx: WalkCtx): void {
   const { schemaCtx } = ctx;
   const { checker } = schemaCtx;
@@ -2012,8 +2174,12 @@ function extractProcedure(def: ProcedureDef, ctx: WalkCtx): void {
     }
   }
 
+  const jsonlPayloads =
+    outputType && def.typeName !== 'subscription'
+      ? jsonlPayloadSchemas(outputType, schemaCtx)
+      : null;
   let outputSchema: SchemaObject | null = null;
-  if (outputType) {
+  if (outputType && !jsonlPayloads) {
     outputSchema =
       def.typeName === 'subscription'
         ? subscriptionEventSchema(outputType, schemaCtx)
@@ -2056,6 +2222,7 @@ function extractProcedure(def: ProcedureDef, ctx: WalkCtx): void {
     inputOptional: acceptsUndefined(resolvedInputType, checker),
     outputSchema,
     outputOptional: acceptsUndefined(outputType, checker),
+    jsonlPayloadSchemas: jsonlPayloads,
     errorSchema: extractProcedureErrorSchema($typesType, ctx),
     description: def.description,
   });
@@ -2447,7 +2614,94 @@ const HTTP_METHOD_BY_PROCEDURE_TYPE: Record<
 const EVENT_STREAM_DESCRIPTION =
   'A stream of server-sent events. Each value the subscription yields is an event without an `event` name, with the value as JSON in `data`. A value sent with `tracked()` also sets the event `id`. tRPC also sends `connected`, `ping`, `restore-id` and `return` events, and a `serialized-error` event whose `data` is the `error` object of the error response.';
 
-function buildSuccessResponse(proc: ProcedureInfo): ResponseObject {
+const JSONL_STREAM_DESCRIPTION =
+  'A stream of JSON lines, as `httpBatchStreamLink` reads it. The schema describes one line. The first line is an object with the call under `"0"`. Each later line is a chunk `[chunkId, status, value]` that settles a promise or an async iterable an earlier line announced. A value is `[[data], ...references]`, and `[]` in place of `[data]` means `undefined`. A reference `[key, type, chunkId]` says that chunk `chunkId` fills the property `key` of `data`, or `data` itself when `key` is `null`; until then that place holds `0`. Type `0` is a promise: status `0` carries its value and status `1` the error object. Type `1` is an async iterable: status `1` carries a yielded value, status `0` the returned value and ends it, and status `2` carries the error object. The server sends this body with the `content-type` set in `jsonl.contentType`, which is `application/json` unless you change it.';
+
+const JSONL_REFERENCE: SchemaObject = {
+  type: 'array',
+  prefixItems: [
+    { type: ['string', 'integer', 'null'] },
+    { enum: [0, 1] },
+    { type: 'integer' },
+  ],
+  items: false,
+  minItems: 3,
+};
+
+function jsonlValue(data: SchemaObject): SchemaObject {
+  return {
+    type: 'array',
+    prefixItems: [{ type: 'array', items: data, maxItems: 1 }],
+    items: JSONL_REFERENCE,
+    minItems: 1,
+  };
+}
+
+function jsonlEnvelope(key: string, value: SchemaObject): SchemaObject {
+  return {
+    type: 'object',
+    properties: { [key]: value },
+    required: [key],
+    additionalProperties: false,
+  };
+}
+
+function buildJsonlLineSchema(
+  payloads: SchemaObject[],
+  errorShape: SchemaObject,
+): SchemaObject {
+  return {
+    oneOf: [
+      jsonlEnvelope('0', jsonlValue(JSONL_PLACEHOLDER)),
+      {
+        type: 'array',
+        prefixItems: [
+          { type: 'integer' },
+          { enum: [0, 1, 2] },
+          {
+            anyOf: [
+              jsonlValue({
+                anyOf: [
+                  jsonlEnvelope('result', JSONL_PLACEHOLDER),
+                  jsonlEnvelope('data', JSONL_PLACEHOLDER),
+                  jsonlEnvelope('error', errorShape),
+                  ...payloads,
+                ],
+              }),
+              errorShape,
+            ],
+          },
+        ],
+        items: false,
+        minItems: 3,
+      },
+    ],
+  };
+}
+
+function wrapInBatch(schema: SchemaObject, required: boolean): SchemaObject {
+  return {
+    type: 'object',
+    properties: { '0': schema },
+    ...(required ? { required: ['0'] } : {}),
+    additionalProperties: false,
+  };
+}
+
+function buildSuccessResponse(
+  proc: ProcedureInfo,
+  errorShape: SchemaObject,
+): ResponseObject {
+  if (proc.jsonlPayloadSchemas) {
+    return {
+      description: JSONL_STREAM_DESCRIPTION,
+      content: {
+        'application/jsonl': {
+          schema: buildJsonlLineSchema(proc.jsonlPayloadSchemas, errorShape),
+        },
+      },
+    };
+  }
   if (proc.type !== 'subscription') {
     return {
       description: 'Successful response',
@@ -2472,7 +2726,7 @@ function buildSuccessResponse(proc: ProcedureInfo): ResponseObject {
 function buildProcedureOperation(
   proc: ProcedureInfo,
   method: 'get' | 'post',
-  errorResponseRef: string,
+  error: { ref: string; shape: SchemaObject },
 ): OperationObject {
   const [tag = proc.path] = proc.path.split('.');
   const operation: OperationObject = {
@@ -2480,37 +2734,56 @@ function buildProcedureOperation(
     ...(proc.description ? { description: proc.description } : {}),
     tags: [tag],
     responses: {
-      '200': buildSuccessResponse(proc),
-      default: { $ref: errorResponseRef },
+      '200': buildSuccessResponse(proc, error.shape),
+      default: { $ref: error.ref },
     },
   };
 
-  if (proc.inputSchema === null) {
-    return operation;
-  }
-
   // tRPC clients send no `?input=` and no body when the input is `undefined`
   const inputRequired = !proc.inputOptional;
+  const isJsonl = proc.jsonlPayloadSchemas !== null;
+  const inputSchema =
+    proc.inputSchema && isJsonl
+      ? wrapInBatch(proc.inputSchema, inputRequired)
+      : proc.inputSchema;
 
-  if (method === 'get') {
-    operation.parameters = [
-      {
-        name: 'input',
-        in: 'query',
-        required: inputRequired,
-        // FIXME: OAS 3.1.1 says a parameter MUST use either schema+style OR content, not both.
-        // style should be removed here, but hey-api requires it to generate a correct query serializer.
-        style: 'deepObject',
-        content: { 'application/json': { schema: proc.inputSchema } },
-      },
-    ];
-  } else {
+  const parameters: NonNullable<OperationObject['parameters']> = [];
+  if (isJsonl) {
+    parameters.push({
+      name: 'batch',
+      in: 'query',
+      required: true,
+      schema: { type: 'integer', const: 1 },
+    });
+  }
+  if (inputSchema && method === 'get') {
+    parameters.push({
+      name: 'input',
+      in: 'query',
+      required: inputRequired,
+      // FIXME: OAS 3.1.1 says a parameter MUST use either schema+style OR content, not both.
+      // style should be removed here, but hey-api requires it to generate a correct query serializer.
+      style: 'deepObject',
+      content: { 'application/json': { schema: inputSchema } },
+    });
+  }
+  if (isJsonl) {
+    parameters.push({
+      name: 'trpc-accept',
+      in: 'header',
+      required: true,
+      schema: { type: 'string', const: 'application/jsonl' },
+    });
+  }
+  if (parameters.length > 0) {
+    operation.parameters = parameters;
+  }
+
+  if (inputSchema && method === 'post') {
     operation.requestBody = {
       required: inputRequired,
       content: {
-        [proc.inputContentType ?? 'application/json']: {
-          schema: proc.inputSchema,
-        },
+        [proc.inputContentType ?? 'application/json']: { schema: inputSchema },
       },
     };
   }
@@ -2534,6 +2807,7 @@ function buildErrorResponses(
 ): {
   responses: Record<string, ResponseObject>;
   refByProcedurePath: Map<string, string>;
+  shapeByRef: Map<string, SchemaObject>;
 } {
   const responses: Record<string, ResponseObject> = {
     Error: buildErrorResponse(routerErrorSchema),
@@ -2544,6 +2818,9 @@ function buildErrorResponses(
     [shapeKey(routerErrorSchema), '#/components/responses/Error'],
   ]);
   const refByProcedurePath = new Map<string, string>();
+  const shapeByRef = new Map<string, SchemaObject>([
+    ['#/components/responses/Error', routerErrorSchema],
+  ]);
 
   for (const proc of procedures) {
     if (!proc.errorSchema) {
@@ -2562,11 +2839,12 @@ function buildErrorResponses(
       responses[responseName] = buildErrorResponse(shape);
       ref = `#/components/responses/${responseName}`;
       refByShape.set(key, ref);
+      shapeByRef.set(ref, shape);
     }
     refByProcedurePath.set(proc.path, ref);
   }
 
-  return { responses, refByProcedurePath };
+  return { responses, refByProcedurePath, shapeByRef };
 }
 
 function registerSchema(
@@ -2586,23 +2864,28 @@ function buildOpenAPIDocument(
 ): Document {
   const paths: PathsObject = {};
   const schemas = meta.schemas ?? {};
-  const { responses: errorResponses, refByProcedurePath } = buildErrorResponses(
-    procedures,
-    meta.errorSchema ?? DEFAULT_ERROR_SCHEMA,
-    schemas,
+  const routerErrorSchema = meta.errorSchema ?? DEFAULT_ERROR_SCHEMA;
+  const callable = procedures.filter(
+    (proc) => !(proc.jsonlPayloadSchemas && proc.inputContentType),
   );
+  const {
+    responses: errorResponses,
+    refByProcedurePath,
+    shapeByRef,
+  } = buildErrorResponses(callable, routerErrorSchema, schemas);
 
-  for (const proc of procedures) {
+  for (const proc of callable) {
     const opPath = `/${proc.path.split('.').join(options.pathSeparator)}`;
     const method = HTTP_METHOD_BY_PROCEDURE_TYPE[proc.type];
+    const errorRef =
+      refByProcedurePath.get(proc.path) ?? '#/components/responses/Error';
 
     const pathItem: PathItemObject = paths[opPath] ?? {};
     paths[opPath] = pathItem;
-    pathItem[method] = buildProcedureOperation(
-      proc,
-      method,
-      refByProcedurePath.get(proc.path) ?? '#/components/responses/Error',
-    ) as PathItemObject[typeof method];
+    pathItem[method] = buildProcedureOperation(proc, method, {
+      ref: errorRef,
+      shape: shapeByRef.get(errorRef) ?? routerErrorSchema,
+    }) as PathItemObject[typeof method];
   }
 
   const hasNamedSchemas = Object.keys(schemas).length > 0;

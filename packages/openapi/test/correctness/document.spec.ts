@@ -348,7 +348,7 @@ describe('document', () => {
       uniqueSymbolBrand: { input: void; output: { slug: string } };
       symbolKey: { input: void; output: { name: string } };
       bytes: { input: void; output: { bytes: Blob | File } };
-      promise: { input: void; output: { later: number } };
+      promise: { input: void; output: { later: 0 } | number };
       fn: { input: void; output: { name: string } };
     }>();
 

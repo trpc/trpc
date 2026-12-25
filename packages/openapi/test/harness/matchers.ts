@@ -61,14 +61,17 @@ function pascalCase(name: string): string {
     .join('');
 }
 
-function isEventStream(operation: OperationObject): boolean {
+function successMediaType(operation: OperationObject): string | undefined {
   const success = operation.responses?.['200'];
-  return (
-    !!success &&
-    'content' in success &&
-    !!success.content?.['text/event-stream']
-  );
+  return success && 'content' in success
+    ? Object.keys(success.content ?? {})[0]
+    : undefined;
 }
+
+const HELPER_BY_MEDIA_TYPE: Record<string, string> = {
+  'text/event-stream': 'HeyApiSubscription',
+  'application/jsonl': 'HeyApiStream',
+};
 
 function procedureTypes(doc: Document): string {
   const entries = Object.values(doc.paths ?? {}).flatMap((pathItem) =>
@@ -78,9 +81,10 @@ function procedureTypes(doc: Document): string {
         return [];
       }
       const name = pascalCase(operationId);
-      const helper = isEventStream(operation as OperationObject)
-        ? 'HeyApiSubscription'
-        : 'HeyApiProcedure';
+      const helper =
+        HELPER_BY_MEDIA_TYPE[
+          successMediaType(operation as OperationObject) ?? ''
+        ] ?? 'HeyApiProcedure';
       return `${JSON.stringify(operationId)}: ${helper}<Gen.${name}Data, Gen.${name}Responses>`;
     }),
   );
@@ -117,7 +121,7 @@ async function checkHeyApiTypes(opts: {
     .relative(outputDir, heyApiTypesPath)
     .replace(/\\/g, '/');
   const source = [
-    `import type { Equal, HeyApiProcedure, HeyApiSubscription } from '${helperImport}';`,
+    `import type { Equal, HeyApiProcedure, HeyApiStream, HeyApiSubscription } from '${helperImport}';`,
     `import type * as Gen from './types.gen';`,
     ...collectVisibleTypeDeclarations(call, typeArgument),
     `type Expected = ${expectedText};`,
