@@ -858,6 +858,42 @@ test('subscription reconnects with an array input', async () => {
   expect(ctx.onError).toHaveBeenCalledTimes(1);
 });
 
+test('subscription waits before it runs again after it keeps failing', async () => {
+  const t = initTRPC.create();
+
+  let runs = 0;
+  const appRouter = t.router({
+    hello: t.procedure.subscription(async function* () {
+      runs++;
+      if (runs >= 100) {
+        // without a wait between runs the loop never yields to timers, so
+        // stop it here to let the test fail instead of hang
+        await new Promise(() => {
+          // never resolves
+        });
+      }
+      throw new Error('test');
+    }),
+  });
+
+  const ctx = localLinkClient<typeof appRouter>({
+    router: appRouter,
+    createContext: async () => ({}),
+  });
+
+  const subscription = ctx.client.hello.subscribe(undefined, {
+    onData: vi.fn(),
+  });
+  // the first run, and one that follows it right away
+  await vi.waitFor(() => {
+    expect(runs).toBeGreaterThanOrEqual(2);
+  });
+  subscription.unsubscribe();
+
+  // the third run backs off, like a `wsLink` reconnect
+  expect(runs).toBe(2);
+});
+
 test('subscription reports a non-retryable error to `onError` with its original code', async () => {
   const t = initTRPC.create();
 
