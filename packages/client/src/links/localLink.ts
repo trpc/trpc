@@ -14,6 +14,7 @@ import {
   callProcedure,
   isAbortError,
   isAsyncIterable,
+  isObject,
   iteratorResource,
   makeResource,
   retryableRpcCodes,
@@ -159,8 +160,18 @@ export function localLink<TRouter extends AnyRouter>(
             return cause;
           }
           if (signal.aborted && isAbort(cause)) {
-            // the caller aborted, so there is no procedure error to format
-            return TRPCClientError.from(cause as Error);
+            // The caller aborted, so there is no procedure error to format.
+            // The cause may be any value the caller aborted with, so it is
+            // not passed to `TRPCClientError.from()`, which would read one
+            // that looks like an error response as the server's error.
+            return new TRPCClientError<TRouter>(
+              typeof cause === 'string'
+                ? cause
+                : isObject(cause) && typeof cause['message'] === 'string'
+                  ? cause['message']
+                  : 'Unknown error',
+              { cause: cause as Error },
+            );
           }
           const error = getTRPCErrorFromUnknown(cause);
 

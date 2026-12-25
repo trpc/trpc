@@ -130,7 +130,19 @@ export function httpBatchStreamLink<TRouter extends AnyRouter>(
             },
           });
 
-          const res = await responsePromise;
+          let res: Awaited<typeof responsePromise>;
+          try {
+            res = await responsePromise;
+          } catch (cause) {
+            if (batchSignals.aborted && cause === batchSignals.reason) {
+              // Every call was aborted. The request fails with the reason of
+              // the last one, but each call fails with its own.
+              return batchOps.map((op) =>
+                Promise.reject<HTTPResult>(op.signal?.reason),
+              );
+            }
+            throw cause;
+          }
 
           if (!res.ok) {
             // Server returned a non-2xx response (e.g. batching disabled).

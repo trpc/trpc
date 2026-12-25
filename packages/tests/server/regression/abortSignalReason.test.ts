@@ -1,5 +1,10 @@
 import { testServerAndClientResource } from '@trpc/client/__tests__/testClientResource';
-import { httpBatchLink, httpLink, TRPCClientError } from '@trpc/client';
+import {
+  httpBatchLink,
+  httpBatchStreamLink,
+  httpLink,
+  TRPCClientError,
+} from '@trpc/client';
 import { initTRPC } from '@trpc/server';
 import { createDeferred } from '@trpc/server/unstable-core-do-not-import';
 
@@ -50,5 +55,37 @@ describe.each([
       .catch((cause) => cause);
     expect(error).toBeInstanceOf(TRPCClientError);
     expect(error.cause.name).toBe('TimeoutError');
+  });
+});
+
+describe.each([
+  ['httpBatchLink', httpBatchLink],
+  ['httpBatchStreamLink', httpBatchStreamLink],
+] as const)('%s', (_name, link) => {
+  // the request of a batch is aborted once all its calls are, with the
+  // reason of the last one
+  test('calls of one batch each fail with their own reason', async () => {
+    const router = t.router({
+      slow: t.procedure.query(() => 'never'),
+    });
+    await using ctx = testServerAndClientResource(router, {
+      client: (clientOpts) => ({ links: [link({ url: clientOpts.httpUrl })] }),
+    });
+
+    const first = new AbortController();
+    const second = new AbortController();
+    const reason = new Error('the user left the page');
+    const promises = [
+      ctx.client.slow.query(undefined, { signal: first.signal }),
+      ctx.client.slow.query(undefined, { signal: second.signal }),
+    ].map((promise) => promise.catch((cause) => cause));
+    first.abort();
+    second.abort(reason);
+
+    const [firstError, secondError] = await Promise.all(promises);
+    expect(firstError).toBeInstanceOf(TRPCClientError);
+    expect(firstError.cause.name).toBe('AbortError');
+    expect(secondError).toBeInstanceOf(TRPCClientError);
+    expect(secondError.cause).toBe(reason);
   });
 });
