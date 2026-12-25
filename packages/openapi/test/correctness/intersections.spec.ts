@@ -87,10 +87,10 @@ describe('intersections', () => {
     }>();
   });
 
-  it('keeps a record open when it comes before the object in an intersection', async () => {
+  it('keeps a record open in an intersection, in either order', async () => {
     const doc = await generateOpenApiDoc(
       t.router({
-        procedure: baseProcedure
+        recordFirst: baseProcedure
           .input(
             z.intersection(
               z.record(z.string(), z.unknown()),
@@ -98,12 +98,31 @@ describe('intersections', () => {
             ),
           )
           .mutation(({ input }) => input),
+        objectFirst: baseProcedure
+          .input(
+            z.object({ id: z.string() }).and(z.record(z.string(), z.unknown())),
+          )
+          .mutation(({ input }) => input),
       }),
     );
     await expect(doc).toBeValidOpenApiDoc();
     expect(doc).toMatchInlineSnapshot(`
       {
-        "POST /procedure": {
+        "POST /recordFirst": {
+          "input": {
+            "type": "object",
+            "properties": { "id": { "type": "string" } },
+            "required": ["id"],
+            "additionalProperties": {},
+          },
+          "output": {
+            "type": "object",
+            "properties": { "id": { "type": "string" } },
+            "required": ["id"],
+            "additionalProperties": {},
+          },
+        },
+        "POST /objectFirst": {
           "input": {
             "type": "object",
             "properties": { "id": { "type": "string" } },
@@ -120,7 +139,11 @@ describe('intersections', () => {
       }
     `);
     await expect(doc).toGenerateHeyApiTypes<{
-      procedure: {
+      recordFirst: {
+        input: { id: string; [key: string]: unknown };
+        output: { id: string; [key: string]: unknown };
+      };
+      objectFirst: {
         input: { id: string; [key: string]: unknown };
         output: { id: string; [key: string]: unknown };
       };
