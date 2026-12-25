@@ -48,6 +48,7 @@ The generator works with your existing router — no annotations or decorators r
 - **No output types needed** — unlike other OpenAPI tools, `.output()` schemas are optional. The generator infers return types from your implementation automatically.
 - **Transformers** — if your server uses a [data transformer](/docs/server/data-transformers), your OpenAPI clients must use the same one. See [Transformers](#transformers) for setup and cross-language options.
 - **Subscriptions** — currently excluded from the generated spec. SSE support is planned.
+- **Streamed outputs** — queries and mutations that return an async generator, or an object with a promise or async iterable in it, are excluded too. Only `httpBatchStreamLink` can call them.
 - **Descriptions** — Zod `.describe()` calls and JSDoc comments on types, routers, and procedures, all become `description` fields in the spec.
 
 ## Generate the spec
