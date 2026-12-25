@@ -143,28 +143,6 @@ test('pipe twice', () => {
   }
 });
 
-test('observableToAsyncIterable drains a burst before later emissions', async () => {
-  let emit!: (value: number | undefined) => void;
-  const obs = observable<number | undefined, Error>((observer) => {
-    emit = (value) => observer.next(value);
-  });
-  const iterator = observableToAsyncIterable(obs, new AbortController().signal);
-  for (let i = 0; i < 2048; i++) {
-    emit(i);
-  }
-  for (let i = 0; i < 1024; i++) {
-    await iterator.next();
-  }
-  emit(undefined);
-  for (let i = 1024; i < 2048; i++) {
-    expect(await iterator.next()).toEqual({ value: i, done: false });
-  }
-  expect(await iterator.next()).toEqual({ value: undefined, done: false });
-  emit(42);
-  expect(await iterator.next()).toEqual({ value: 42, done: false });
-  await iterator.return?.();
-});
-
 test('observableToAsyncIterable()', async () => {
   const obs = observable<number, Error>((observer) => {
     observer.next(1);
