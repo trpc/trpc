@@ -224,6 +224,67 @@ describe('app-dir links attach hierarchical tags', () => {
     ]);
   });
 
+  test('experimental_nextHttpLink with `batch: true` sends concurrent calls in one request', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      const count = new URL(url).pathname.split('/').pop()!.split(',').length;
+      return new Response(
+        JSON.stringify(
+          Array.from({ length: count }, () => ({ result: { data: 'ok' } })),
+        ),
+        { headers: { 'content-type': 'application/json' }, status: 200 },
+      );
+    });
+    globalThis.fetch = fetchMock as any;
+
+    const client = createTRPCUntypedClient<typeof router>({
+      links: [
+        experimental_nextHttpLink({
+          url: 'http://localhost:3000/api/trpc',
+          batch: true,
+          revalidate: 60,
+          headers: () => ({ 'x-trpc-source': 'test' }),
+        }),
+      ],
+    });
+
+    await Promise.all([
+      client.query('page.home.header', { size: 'small' }),
+      client.query('page.home.header', { size: 'large' }),
+      client.query(
+        'page.home.header',
+        { size: 'fresh' },
+        { context: { revalidate: 5 } },
+      ),
+    ]);
+
+    // calls with the same `revalidate` share a request
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const [sharedOpts, ownOpts] = fetchMock.mock.calls.map(
+      (call: any[]) => call[1],
+    );
+    expect(sharedOpts.next).toEqual({
+      revalidate: 60,
+      tags: [
+        'page',
+        'page.home',
+        'page.home.header',
+        'page.home.header?input={"size":"small"}',
+        'page.home.header?input={"size":"large"}',
+      ],
+    });
+    expect(ownOpts.next).toEqual({
+      revalidate: 5,
+      tags: [
+        'page',
+        'page.home',
+        'page.home.header',
+        'page.home.header?input={"size":"fresh"}',
+      ],
+    });
+    // the user's headers are sent, and nothing else is added to them
+    expect(sharedOpts.headers).toEqual({ 'x-trpc-source': 'test' });
+  });
+
   test('experimental_nextCacheLink attaches hierarchical cache tags to unstable_cache', async () => {
     const unstableCacheMock = vi.fn(
       (fn: any, _keyParts?: string[], _opts?: any) => fn,
