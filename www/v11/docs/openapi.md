@@ -47,7 +47,7 @@ The generator works with your existing router — no annotations or decorators r
 
 - **No output types needed** — unlike other OpenAPI tools, `.output()` schemas are optional. The generator infers return types from your implementation automatically.
 - **Transformers** — if your server uses a [data transformer](/docs/server/data-transformers), your OpenAPI clients must use the same one. See [Transformers](#transformers) for setup and cross-language options.
-- **Subscriptions** — currently excluded from the generated spec. SSE support is planned.
+- **Subscriptions** — described as [Server-Sent Events](#subscriptions). Read that section before you call one with the Hey API client.
 - **Descriptions** — Zod `.describe()` calls and JSDoc comments on types, routers, and procedures, all become `description` fields in the spec.
 
 ## Generate the spec
@@ -85,6 +85,27 @@ const doc = await generateOpenAPIDocument('./src/server/router.ts', {
 
 The generator builds the spec by statically analysing your router's TypeScript types. It also tries to import the router file to pick up Zod `.describe()` text, and carries on from the types alone if that import fails. Because of that, point it at a module that only defines the router, not one that starts your server.
 
+## Subscriptions
+
+Each [subscription](/docs/server/subscriptions) is a `GET` operation that takes its input the same way a query does. It responds with `text/event-stream`. The response schema describes the JSON in the `data` of one event, without the `result.data` envelope that queries and mutations have.
+
+The stream carries these events:
+
+| Event name         | `data`                                     | When the server sends it                        |
+| ------------------ | ------------------------------------------ | ----------------------------------------------- |
+| None               | The yielded value, as JSON                 | For each value                                  |
+| `connected`        | A JSON object with options for the client  | First                                           |
+| `ping`             | Empty                                      | At an interval, if you turn on pings            |
+| `restore-id`       | Empty                                      | After a plain value that follows a tracked one  |
+| `return`           | Empty                                      | When the subscription ends                      |
+| `serialized-error` | The `error` object of the error response   | When the procedure throws or rejects its input  |
+
+A value sent with [`tracked()`](/docs/server/subscriptions#tracked) has its id in the event's `id` field, not in `data`. A `serialized-error` event arrives on a `200` response, not as an HTTP error status.
+
+:::caution
+`configureTRPCHeyApiClient` does not handle subscription streams yet. The `stream` that the generated SDK returns also yields the control events: `{}` for `connected`, `''` for `ping`, `restore-id`, and `return`, and the error object for `serialized-error`. The generated types describe only your values. If you use a [data transformer](#transformers), values and errors also arrive serialized.
+:::
+
 ## Generate a client from the spec
 
 Any OpenAPI client generator should work, but the most tested integration is with [Hey API](https://heyapi.dev/openapi-ts/get-started).
@@ -93,7 +114,7 @@ A generated client will produce typed SDK functions matching your tRPC procedure
 
 - **Queries** → `GET /procedure.path`
 - **Mutations** → `POST /procedure.path`
-- **Subscriptions** are ignored (SSE coming soon)
+- **Subscriptions** → `GET /procedure.path`, answered with [Server-Sent Events](#subscriptions)
 
 ### Hey API (TypeScript)
 
@@ -362,4 +383,4 @@ error [api-path-removed-without-deprecation] in API GET /getBigInt
 - **Leaving the tRPC prefix out of the base URL.** The spec's paths are relative to where tRPC is mounted (`/user.create`), so if your adapter serves tRPC under `/trpc`, both `--server-url` and the client's `baseUrl` need to end in `/trpc`.
 - **Skipping `createTRPCHeyApiTypeResolvers()` when you use a transformer.** Without it, Hey API types `Date` fields as `string` and `bigint` fields as `number`.
 - **Configuring a transformer on the server only.** `configureTRPCHeyApiClient` needs the same `transformer` as your `initTRPC`, or rich types arrive still encoded.
-- **Expecting subscriptions in the spec.** The generator skips subscription procedures.
+- **Treating every subscription event as a value.** The Hey API stream also yields tRPC's control events. See [Subscriptions](#subscriptions).

@@ -41,7 +41,7 @@ Full documentation is available at [trpc.io/docs/openapi](https://trpc.io/docs/o
 
 ## TODO
 
-- [ ] SSE subscriptions
+- [x] SSE subscriptions
 - [x] non-json content types (FormData and octet inputs)
 - [ ] non-nodejs example
 - [ ] an ai/mcp example
