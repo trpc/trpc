@@ -129,6 +129,32 @@ test('rsc prefetch helpers', async () => {
   expect(fetchSpy).toHaveBeenCalledTimes(0);
 });
 
+test.each(['prefetch', 'prefetchInfinite'] as const)(
+  'rsc prefetch keeps a router named %s in the caller path',
+  async (name) => {
+    const t = initTRPC.create();
+    const nested = t.router({
+      list: t.procedure.query(() => 'nested'),
+    });
+    const appRouter = t.router({
+      list: t.procedure.query(() => 'root'),
+      prefetch: nested,
+      prefetchInfinite: nested,
+    });
+    const queryClient = new QueryClient();
+    const { trpc } = createHydrationHelpers<typeof appRouter>(
+      appRouter.createCaller({}),
+      () => queryClient,
+    );
+
+    await trpc[name].list.prefetch();
+    expect(queryClient.getQueryData([[name, 'list'], { type: 'query' }])).toBe(
+      'nested',
+    );
+    expect(await trpc[name].list()).toBe('nested');
+  },
+);
+
 test('rsc prefetchInfinite starts from initialCursor', async () => {
   const t = initTRPC.create();
   const listInvocations = vi.fn();
