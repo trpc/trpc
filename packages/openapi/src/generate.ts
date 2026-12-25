@@ -26,7 +26,6 @@ import {
   type TupleTypeReference,
   type Type,
   type TypeReference,
-  type UnionType,
 } from 'typescript/sync';
 import {
   applyDescriptions,
@@ -125,10 +124,12 @@ const STANDARD_FUNCTION_INTERFACES = new Set([
   'NewableFunction',
 ]);
 
-function isStandardFunctionInterface(type: Type): boolean {
+const ASYNC_ITERABLE_INTERFACES = new Set(['AsyncIterable']);
+
+function isLibInterface(type: Type, names: Set<string>): boolean {
   const symbol = type.getSymbol();
   const name = symbol?.name;
-  if (!symbol || !name || !STANDARD_FUNCTION_INTERFACES.has(name)) {
+  if (!symbol || !name || !names.has(name)) {
     return false;
   }
   return getDeclarations(symbol).some((d) =>
@@ -147,7 +148,7 @@ function isFunctionType(type: Type): boolean {
   return (
     type.getCallSignatures().length > 0 ||
     type.getConstructSignatures().length > 0 ||
-    isStandardFunctionInterface(type)
+    isLibInterface(type, STANDARD_FUNCTION_INTERFACES)
   );
 }
 
@@ -643,12 +644,10 @@ function convertPrimitiveOrLiteral(
 // ---------------------------------------------------------------------------
 
 function convertUnionType(
-  type: UnionType,
+  members: readonly Type[],
   ctx: SchemaCtx,
   depth: number,
 ): SchemaObject {
-  const members = type.getTypes();
-
   // Strip undefined / void members (they make the field optional, not typed)
   const defined = members.filter(
     (m) =>
@@ -1608,7 +1607,7 @@ function convertTypeToSchema(
 
   if (type.isUnionType()) {
     ctx.visited.add(type);
-    const result = convertUnionType(type, ctx, depth);
+    const result = convertUnionType(type.getTypes(), ctx, depth);
     ctx.visited.delete(type);
     return result;
   }
@@ -1700,14 +1699,10 @@ function acceptsUndefined(type: Type | null, checker: Checker): boolean {
 
 interface ProcedureDef {
   defType: Type;
-  typeName: string;
+  typeName: ProcedureInfo['type'];
   path: string;
   description?: string;
   symbol: TsSymbol;
-}
-
-function shouldIncludeProcedureInOpenAPI(type: ProcedureInfo['type']): boolean {
-  return type !== 'subscription';
 }
 
 function getProcedureInputTypeName(type: Type, path: string): string {
@@ -1853,12 +1848,18 @@ function isBuiltinDeclarationFile(fileName: string, typeName: string): boolean {
       fileName,
     ) ||
     (typeName === 'FileLike' &&
-      /[\\/]packages[\\/]server[\\/].*contentTypeParsers\.ts$/.test(fileName))
+      /[\\/]packages[\\/]server[\\/].*contentTypeParsers\.ts$/.test(
+        fileName,
+      )) ||
+    (typeName === 'TrackedData' &&
+      /[\\/]packages[\\/]server[\\/](dist[\\/]|.*[\\/]stream[\\/]tracked\.ts$)/.test(
+        fileName,
+      ))
   );
 }
 
-function isNonJsonInputType(member: Type, names: Set<string>): boolean {
-  const symbol = member.getSymbol() ?? member.getAliasSymbol();
+function isBuiltinType(type: Type, names: Set<string>): boolean {
+  const symbol = type.getSymbol() ?? type.getAliasSymbol();
   if (!symbol || !names.has(symbol.name)) {
     return false;
   }
@@ -1888,19 +1889,67 @@ function getInputContentType(type: Type | null): string | null {
   if (members.length === 0) {
     return null;
   }
-  if (
-    members.every((member) => isNonJsonInputType(member, FORM_DATA_TYPE_NAMES))
-  ) {
+  if (members.every((member) => isBuiltinType(member, FORM_DATA_TYPE_NAMES))) {
     return 'multipart/form-data';
   }
   if (
-    members.every((member) =>
-      isNonJsonInputType(member, OCTET_INPUT_TYPE_NAMES),
-    )
+    members.every((member) => isBuiltinType(member, OCTET_INPUT_TYPE_NAMES))
   ) {
     return 'application/octet-stream';
   }
   return null;
+}
+
+const TRACKED_DATA_INTERFACES = new Set(['TrackedData']);
+
+function unionMembers(type: Type): readonly Type[] {
+  return type.isUnionType() ? type.getTypes() : [type];
+}
+
+function getYieldTypes(outputType: Type, checker: Checker): readonly Type[] {
+  const iterables = unionMembers(outputType);
+  return iterables.every((t) => isLibInterface(t, ASYNC_ITERABLE_INTERFACES))
+    ? iterables.flatMap((t) =>
+        checker.getTypeArguments(t as TypeReference).slice(0, 1),
+      )
+    : [outputType];
+}
+
+function unwrapTrackedData(type: Type, checker: Checker): Type {
+  if (!isBuiltinType(type, TRACKED_DATA_INTERFACES)) {
+    return type;
+  }
+  const [data] = checker.getTypeArguments(type as TypeReference);
+  return data ?? type;
+}
+
+function subscriptionEventSchema(
+  outputType: Type,
+  ctx: SchemaCtx,
+): SchemaObject {
+  const { checker } = ctx;
+  const yieldTypes = getYieldTypes(outputType, checker);
+  const members = yieldTypes.flatMap(unionMembers);
+  const [yieldType] = yieldTypes;
+  if (
+    yieldTypes.length === 1 &&
+    yieldType &&
+    !members.some((m) => isBuiltinType(m, TRACKED_DATA_INTERFACES))
+  ) {
+    return typeToJsonSchema(yieldType, ctx);
+  }
+
+  const dataTypes = [
+    ...new Set(members.map((m) => unwrapTrackedData(m, checker))),
+  ];
+  const [dataType] = dataTypes;
+  if (dataTypes.length === 1 && dataType) {
+    return typeToJsonSchema(dataType, ctx);
+  }
+  if (dataTypes.some(isUnknownLikeType)) {
+    return {};
+  }
+  return convertUnionType(dataTypes.flatMap(unionMembers), ctx, 0);
 }
 
 function extractProcedure(def: ProcedureDef, ctx: WalkCtx): void {
@@ -1963,9 +2012,13 @@ function extractProcedure(def: ProcedureDef, ctx: WalkCtx): void {
     }
   }
 
-  const outputSchema: SchemaObject | null = outputType
-    ? typeToJsonSchema(outputType, schemaCtx)
-    : null;
+  let outputSchema: SchemaObject | null = null;
+  if (outputType) {
+    outputSchema =
+      def.typeName === 'subscription'
+        ? subscriptionEventSchema(outputType, schemaCtx)
+        : typeToJsonSchema(outputType, schemaCtx);
+  }
 
   // Overlay extracted schema descriptions onto the type-checker-generated schemas.
   const runtimeDescs = ctx.runtimeDescriptions.get(def.path);
@@ -1997,7 +2050,7 @@ function extractProcedure(def: ProcedureDef, ctx: WalkCtx): void {
 
   ctx.procedures.push({
     path: def.path,
-    type: def.typeName as 'query' | 'mutation' | 'subscription',
+    type: def.typeName,
     inputSchema,
     inputContentType,
     inputOptional: acceptsUndefined(resolvedInputType, checker),
@@ -2200,10 +2253,6 @@ function walkType(opts: WalkTypeOpts): void {
 
   const procedureTypeName = getProcedureTypeName(defType, checker);
   if (procedureTypeName) {
-    if (!shouldIncludeProcedureInOpenAPI(procedureTypeName)) {
-      return;
-    }
-
     extractProcedure(
       {
         defType,
@@ -2359,7 +2408,7 @@ const DEFAULT_ERROR_SCHEMA: SchemaObject = {
 /**
  * Wrap a procedure's output schema in the tRPC success envelope.
  *
- * tRPC HTTP responses are always serialised as:
+ * tRPC query and mutation responses are serialised as:
  *   `{ result: { data: T } }`
  *
  * When the procedure has no output the envelope is still present but
@@ -2386,6 +2435,40 @@ function wrapInSuccessEnvelope(proc: ProcedureInfo): SchemaObject {
   };
 }
 
+const HTTP_METHOD_BY_PROCEDURE_TYPE: Record<
+  ProcedureInfo['type'],
+  'get' | 'post'
+> = {
+  query: 'get',
+  mutation: 'post',
+  subscription: 'get',
+};
+
+const EVENT_STREAM_DESCRIPTION =
+  'A stream of server-sent events. Each value the subscription yields is an event without an `event` name, with the value as JSON in `data`. A value sent with `tracked()` also sets the event `id`. tRPC also sends `connected`, `ping`, `restore-id` and `return` events, and a `serialized-error` event whose `data` is the `error` object of the error response.';
+
+function buildSuccessResponse(proc: ProcedureInfo): ResponseObject {
+  if (proc.type !== 'subscription') {
+    return {
+      description: 'Successful response',
+      content: {
+        'application/json': { schema: wrapInSuccessEnvelope(proc) },
+      },
+    };
+  }
+
+  const { outputSchema } = proc;
+  return {
+    description: EVENT_STREAM_DESCRIPTION,
+    content: {
+      'text/event-stream':
+        outputSchema && isNonEmptySchema(outputSchema)
+          ? { schema: outputSchema }
+          : {},
+    },
+  };
+}
+
 function buildProcedureOperation(
   proc: ProcedureInfo,
   method: 'get' | 'post',
@@ -2397,14 +2480,7 @@ function buildProcedureOperation(
     ...(proc.description ? { description: proc.description } : {}),
     tags: [tag],
     responses: {
-      '200': {
-        description: 'Successful response',
-        content: {
-          'application/json': {
-            schema: wrapInSuccessEnvelope(proc),
-          },
-        },
-      },
+      '200': buildSuccessResponse(proc),
       default: { $ref: errorResponseRef },
     },
   };
@@ -2509,20 +2585,16 @@ function buildOpenAPIDocument(
   meta: RouterMeta = { errorSchema: null },
 ): Document {
   const paths: PathsObject = {};
-  const included = procedures.filter((proc) =>
-    shouldIncludeProcedureInOpenAPI(proc.type),
-  );
-
   const schemas = meta.schemas ?? {};
   const { responses: errorResponses, refByProcedurePath } = buildErrorResponses(
-    included,
+    procedures,
     meta.errorSchema ?? DEFAULT_ERROR_SCHEMA,
     schemas,
   );
 
-  for (const proc of included) {
+  for (const proc of procedures) {
     const opPath = `/${proc.path.split('.').join(options.pathSeparator)}`;
-    const method = proc.type === 'query' ? 'get' : 'post';
+    const method = HTTP_METHOD_BY_PROCEDURE_TYPE[proc.type];
 
     const pathItem: PathItemObject = paths[opPath] ?? {};
     paths[opPath] = pathItem;
@@ -2557,7 +2629,8 @@ function buildOpenAPIDocument(
 
 /**
  * Reads your router file with the TypeScript compiler and returns an OpenAPI
- * 3.1 document for its queries and mutations.
+ * 3.1 document for its queries, mutations and subscriptions. A subscription is
+ * a `GET` operation that responds with Server-Sent Events.
  *
  * @param routerFilePath - Path to the file that exports your router type.
  * @param options - Export name, title, version and servers.
