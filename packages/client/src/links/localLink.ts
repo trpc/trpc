@@ -34,6 +34,27 @@ import type { TransformerOptions } from '../internals/transformer';
 import { isTRPCClientError, TRPCClientError } from '../TRPCClientError';
 import type { TRPCConnectionState } from './internals/subscriptions';
 import type { TRPCLink } from './types';
+import { exponentialBackoff } from './wsLink/wsClient/options';
+
+/**
+ * Resolves after `ms`, or as soon as `signal` aborts.
+ */
+function waitOrAbort(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve) => {
+    if (signal.aborted) {
+      // an aborted signal fires no `abort` event, so don't wait for one
+      resolve();
+      return;
+    }
+    const done = () => {
+      clearTimeout(timeout);
+      signal.removeEventListener('abort', done);
+      resolve();
+    };
+    const timeout = setTimeout(done, ms);
+    signal.addEventListener('abort', done, { once: true });
+  });
+}
 
 /**
  * Passed to {@link LocalLinkOptions.createContext}.
@@ -247,7 +268,22 @@ export function localLink<TRouter extends AnyRouter>(
               // below - a throw is left to the `.catch()`, which needs the
               // observer to still be open by the time it runs
               await run(async () => {
+                // runs in a row that failed before they sent anything
+                let failedRuns = 0;
                 while (true) {
+                  if (failedRuns > 0) {
+                    // Wait before running again, as `wsLink` does before it
+                    // reconnects. The wait also yields to the event loop: a
+                    // procedure that fails right away would otherwise be
+                    // rerun without pause and block everything else.
+                    await waitOrAbort(
+                      exponentialBackoff(failedRuns - 1),
+                      signal,
+                    );
+                    if (signal.aborted) {
+                      return;
+                    }
+                  }
                   const procedureResult = await runProcedure(
                     inputWithTrackedEventId(op.input, lastEventId),
                   );
@@ -299,12 +335,14 @@ export function localLink<TRouter extends AnyRouter>(
                         error: coerceToTRPCClientError(error),
                       });
 
+                      failedRuns++;
                       break;
                     }
 
                     if (res.done) {
                       return;
                     }
+                    failedRuns = 0;
                     let chunk: TRPCResult<unknown>;
                     if (isTrackedEnvelope(res.value)) {
                       lastEventId = res.value[0];
