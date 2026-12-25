@@ -48,6 +48,7 @@ The generator works with your existing router — no annotations or decorators r
 - **No output types needed** — unlike other OpenAPI tools, `.output()` schemas are optional. The generator infers return types from your implementation automatically.
 - **Transformers** — if your server uses a [data transformer](/docs/server/data-transformers), your OpenAPI clients must use the same one. See [Transformers](#transformers) for setup and cross-language options.
 - **Subscriptions** — described as [Server-Sent Events](#subscriptions). Read that section before you call one with the Hey API client.
+- **Streamed queries and mutations** — a procedure that returns an async generator, or an object that holds a promise, is described in the [JSON lines format](#streamed-queries-and-mutations) that `httpBatchStreamLink` reads. Generated clients do not decode that format for you.
 - **Descriptions** — Zod `.describe()` calls and JSDoc comments on types, routers, and procedures, all become `description` fields in the spec.
 
 ## Generate the spec
@@ -106,6 +107,55 @@ A value sent with [`tracked()`](/docs/server/subscriptions#tracked) has its id i
 `configureTRPCHeyApiClient` does not handle subscription streams yet. The `stream` that the generated SDK returns also yields the control events: `{}` for `connected`, `''` for `ping`, `restore-id`, and `return`, and the error object for `serialized-error`. The generated types describe only your values. If you use a [data transformer](#transformers), values and errors also arrive serialized.
 :::
 
+## Streamed queries and mutations
+
+A query or mutation streams when it returns an async generator, or an object with a promise or an async iterable in one of its properties. The server answers a plain `GET` or `POST` for such a procedure with a `415`. Only the request that [`httpBatchStreamLink`](/docs/client/links/httpBatchStreamLink) sends can call it, so that is the request the spec describes:
+
+- A `batch=1` query parameter and a `trpc-accept: application/jsonl` header, both required.
+- The input under the key `"0"`: `?input={"0":…}` for a query, `{"0":…}` as the body for a mutation.
+- A `200` response of JSON lines. The response schema describes one line.
+
+For this procedure:
+
+```ts
+const appRouter = t.router({
+  numbers: t.procedure.query(async function* () {
+    yield { n: 1 };
+    yield { n: 2 };
+    return 'done' as const;
+  }),
+});
+```
+
+the server sends these lines:
+
+```json
+{"0":[[0],[null,0,0]]}
+[0,0,[[{"result":0}],["result",0,1]]]
+[1,0,[[{"data":0}],["data",0,2]]]
+[2,0,[[0],[null,1,3]]]
+[3,1,[[{"n":1}]]]
+[3,1,[[{"n":2}]]]
+[3,0,[["done"]]]
+```
+
+- The first line is an object with the call under `"0"`. Every later line is a chunk: `[chunkId, status, value]`.
+- A value is `[[data], ...references]`. `[]` in place of `[data]` means `undefined`.
+- A reference is `[key, type, chunkId]`. It says that chunk `chunkId` fills the property `key` of `data`, or `data` itself when `key` is `null`. Until then that place holds `0`.
+- Type `0` is a promise. Status `0` carries its value, and status `1` carries the error object.
+- Type `1` is an async iterable. Status `1` carries a yielded value, status `0` carries the returned value and ends it, and status `2` carries the error object.
+
+In the schema, the `data` of a chunk is one of your own values (`{ n: number }` or `'done'` above), an object with `0` where a promise or iterable belongs, or one of the `result`, `data` and `error` envelopes that tRPC wraps the call in.
+
+:::caution
+
+- OpenAPI 3.1 has no keyword for the schema of one line of a stream, so the spec puts it in `schema` under `application/jsonl` and says so in the response description. A generator may read that as the schema of the whole body.
+- The server sends this body with the `content-type` from [`jsonl.contentType`](/docs/client/links/httpBatchStreamLink#configure-jsonl-streaming-options), which is `application/json` unless you set it.
+- `configureTRPCHeyApiClient` does not decode these lines, and the Hey API client fails to parse the body as JSON. Read the response as a stream and decode it yourself, or call the procedure with a tRPC client.
+- A generator typed `AsyncGenerator<T>` has a return type of `any`. The spec treats that as no return value.
+
+:::
+
 ## Generate a client from the spec
 
 Any OpenAPI client generator should work, but the most tested integration is with [Hey API](https://heyapi.dev/openapi-ts/get-started).
@@ -115,6 +165,7 @@ A generated client will produce typed SDK functions matching your tRPC procedure
 - **Queries** → `GET /procedure.path`
 - **Mutations** → `POST /procedure.path`
 - **Subscriptions** → `GET /procedure.path`, answered with [Server-Sent Events](#subscriptions)
+- **Streamed queries and mutations** → the same paths with `?batch=1`, answered with [JSON lines](#streamed-queries-and-mutations)
 
 ### Hey API (TypeScript)
 
@@ -383,4 +434,5 @@ error [api-path-removed-without-deprecation] in API GET /getBigInt
 - **Leaving the tRPC prefix out of the base URL.** The spec's paths are relative to where tRPC is mounted (`/user.create`), so if your adapter serves tRPC under `/trpc`, both `--server-url` and the client's `baseUrl` need to end in `/trpc`.
 - **Skipping `createTRPCHeyApiTypeResolvers()` when you use a transformer.** Without it, Hey API types `Date` fields as `string` and `bigint` fields as `number`.
 - **Configuring a transformer on the server only.** `configureTRPCHeyApiClient` needs the same `transformer` as your `initTRPC`, or rich types arrive still encoded.
+- **Calling a streamed query like a plain one.** The server answers with a `415`. See [Streamed queries and mutations](#streamed-queries-and-mutations).
 - **Treating every subscription event as a value.** The Hey API stream also yields tRPC's control events. See [Subscriptions](#subscriptions).

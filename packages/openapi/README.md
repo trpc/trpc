@@ -45,7 +45,7 @@ Full documentation is available at [trpc.io/docs/openapi](https://trpc.io/docs/o
 - [x] non-json content types (FormData and octet inputs)
 - [ ] non-nodejs example
 - [ ] an ai/mcp example
-- [ ] investigate async generators support (types generate... poorly)
+- [x] async generators and streamed outputs (JSON lines, as `httpBatchStreamLink` reads them)
 
 ## Maybes
 
