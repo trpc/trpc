@@ -128,14 +128,17 @@ export type ContentOptions = {
 };
 
 export const getUrl: GetUrl = (opts) => {
-  const parts = opts.url.split('?') as [string, string?];
-  const base = parts[0].replace(/\/$/, ''); // Remove any trailing slashes
+  // Only the first '?' separates the path from the query.
+  const queryIndex = opts.url.indexOf('?');
+  const base = (
+    queryIndex === -1 ? opts.url : opts.url.slice(0, queryIndex)
+  ).replace(/\/$/, '');
 
   let url = base + '/' + procedurePathToURLPath(opts.path, opts.pathSeparator);
   const queryParts: string[] = [];
 
-  if (parts[1]) {
-    queryParts.push(parts[1]);
+  if (queryIndex !== -1 && queryIndex + 1 < opts.url.length) {
+    queryParts.push(opts.url.slice(queryIndex + 1));
   }
   if ('inputs' in opts) {
     queryParts.push('batch=1');
