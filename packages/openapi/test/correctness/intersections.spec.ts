@@ -19,6 +19,14 @@ interface User {
 interface Timestamps {
   createdAt: string;
 }
+interface Entity {
+  id: string;
+  createdAt: string;
+}
+interface TreeNode {
+  id: string;
+  children: (TreeNode & Timestamps)[];
+}
 
 describe('intersections', () => {
   it('documents a zod intersection of objects', async () => {
@@ -255,7 +263,7 @@ describe('intersections', () => {
     }>();
   });
 
-  it('converts each level of nested record intersections once', async () => {
+  it('nests the value types of a record intersection 14 levels deep', async () => {
     const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(
@@ -266,7 +274,11 @@ describe('intersections', () => {
       }),
     );
     await expect(doc).toBeValidOpenApiDoc();
-    let data: object = { required: ['leaf'] };
+    let data: object = {
+      type: 'object',
+      properties: { leaf: { type: 'string' } },
+      required: ['leaf'],
+    };
     for (let level = 0; level < 14; level++) {
       data = { type: 'object', additionalProperties: data };
     }
@@ -277,6 +289,95 @@ describe('intersections', () => {
         },
       },
     });
+  });
+
+  it.fails('merges members that share a property name (known failure: an allOf of closed schemas that no value satisfies)', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        named: baseProcedure.query(
+          (): Entity & { id: string; name: string } => ({
+            id: '1',
+            createdAt: 'now',
+            name: 'a',
+          }),
+        ),
+        inline: baseProcedure.query(
+          (): { id: string; a: string } & { id: string; b: number } => ({
+            id: '1',
+            a: 'a',
+            b: 1,
+          }),
+        ),
+      }),
+    );
+    const merged = (properties: object) => ({
+      content: {
+        'application/json': {
+          schema: {
+            properties: {
+              result: {
+                properties: { data: { type: 'object', properties } },
+              },
+            },
+          },
+        },
+      },
+    });
+    expect(doc.paths?.['/named']?.get?.responses?.['200']).toMatchObject(
+      merged({
+        id: { type: 'string' },
+        createdAt: { type: 'string' },
+        name: { type: 'string' },
+      }),
+    );
+    expect(doc.paths?.['/inline']?.get?.responses?.['200']).toMatchObject(
+      merged({
+        id: { type: 'string' },
+        a: { type: 'string' },
+        b: { type: 'number' },
+      }),
+    );
+  });
+
+  it.fails('merges a recursive named type intersected with another (known failure: each child is an allOf of closed $refs)', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure.query((): TreeNode => ({
+          id: '1',
+          children: [],
+        })),
+      }),
+    );
+    expect(doc.components?.schemas?.['TreeNode']).toMatchObject({
+      properties: {
+        children: {
+          items: {
+            type: 'object',
+            properties: { createdAt: { type: 'string' } },
+          },
+        },
+      },
+    });
+  });
+
+  it.fails('keeps a numeric index signature intersected with a string one (known failure: the numeric-key value type is dropped)', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        stringFirst: baseProcedure.query(
+          (): Record<string, { a: string }> &
+            Record<number, { b: number }> => ({}),
+        ),
+        numberFirst: baseProcedure.query(
+          (): Record<number, { b: number }> &
+            Record<string, { a: string }> => ({}),
+        ),
+      }),
+    );
+    for (const path of ['/stringFirst', '/numberFirst']) {
+      expect(
+        JSON.stringify(doc.paths?.[path]?.get?.responses?.['200']),
+      ).toContain('"b":{"type":"number"}');
+    }
   });
 
   it('uses allOf for an intersection with conflicting property types', async () => {
