@@ -1521,3 +1521,84 @@ describe('onError gets the call of an error streamed over httpBatchStreamLink', 
     });
   });
 });
+
+test('onError gets the call of a stream-like result sent over httpBatchLink', async () => {
+  const t = initTRPC.create();
+  const router = t.router({
+    ok: t.procedure.query(() => 'ok'),
+    iterable: t.procedure.input(z.string()).query(async function* (opts) {
+      yield opts.input;
+    }),
+    deferred: t.procedure.input(z.string()).query((opts) => ({
+      foo: Promise.resolve(opts.input),
+    })),
+  });
+
+  await using ctx = testServerAndClientResource(router, {
+    clientLink: 'httpBatchLink',
+  });
+
+  const results = await Promise.allSettled([
+    ctx.client.ok.query(),
+    ctx.client.iterable.query('a'),
+    ctx.client.deferred.query('b'),
+  ]);
+
+  expect(results.map((result) => result.status)).toEqual([
+    'fulfilled',
+    'rejected',
+    'rejected',
+  ]);
+  expect(ctx.onRequestSpy).toHaveBeenCalledTimes(1);
+  expect(
+    ctx.onErrorSpy.mock.calls.map(([{ error, path, input, type }]) => ({
+      code: error.code,
+      path,
+      input,
+      type,
+    })),
+  ).toEqual([
+    {
+      code: 'UNSUPPORTED_MEDIA_TYPE',
+      path: 'iterable',
+      input: 'a',
+      type: 'query',
+    },
+    {
+      code: 'UNSUPPORTED_MEDIA_TYPE',
+      path: 'deferred',
+      input: 'b',
+      type: 'query',
+    },
+  ]);
+});
+
+test('a throwing onError for a stream-like result keeps the rest of a httpBatchLink batch', async () => {
+  const t = initTRPC.create();
+  const router = t.router({
+    ok: t.procedure.query(() => 'ok'),
+    deferred: t.procedure.query(() => ({ foo: Promise.resolve('bar') })),
+  });
+
+  await using ctx = testServerAndClientResource(router, {
+    clientLink: 'httpBatchLink',
+    server: {
+      onError() {
+        throw new Error('onError failed');
+      },
+    },
+  });
+
+  const [ok, deferred] = await Promise.allSettled([
+    ctx.client.ok.query(),
+    ctx.client.deferred.query(),
+  ]);
+
+  expect(ok).toEqual({ status: 'fulfilled', value: 'ok' });
+  expect(deferred).toMatchObject({
+    status: 'rejected',
+    reason: { data: { code: 'UNSUPPORTED_MEDIA_TYPE', path: 'deferred' } },
+  });
+  expect(ctx.onRequestSpy).toHaveBeenCalledTimes(1);
+  expect(ctx.onErrorSpy).toHaveBeenCalledTimes(1);
+});
