@@ -1572,3 +1572,33 @@ test('onError gets the call of a stream-like result sent over httpBatchLink', as
     },
   ]);
 });
+
+test('a throwing onError for a stream-like result keeps the rest of a httpBatchLink batch', async () => {
+  const t = initTRPC.create();
+  const router = t.router({
+    ok: t.procedure.query(() => 'ok'),
+    deferred: t.procedure.query(() => ({ foo: Promise.resolve('bar') })),
+  });
+
+  await using ctx = testServerAndClientResource(router, {
+    clientLink: 'httpBatchLink',
+    server: {
+      onError() {
+        throw new Error('onError failed');
+      },
+    },
+  });
+
+  const [ok, deferred] = await Promise.allSettled([
+    ctx.client.ok.query(),
+    ctx.client.deferred.query(),
+  ]);
+
+  expect(ok).toEqual({ status: 'fulfilled', value: 'ok' });
+  expect(deferred).toMatchObject({
+    status: 'rejected',
+    reason: { data: { code: 'UNSUPPORTED_MEDIA_TYPE', path: 'deferred' } },
+  });
+  expect(ctx.onRequestSpy).toHaveBeenCalledTimes(1);
+  expect(ctx.onErrorSpy).toHaveBeenCalledTimes(1);
+});

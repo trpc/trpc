@@ -883,14 +883,18 @@ export async function resolveResponse<TRouter extends AnyRouter>(
               'Cannot use stream-like response in non-streaming request - use httpBatchStreamLink',
           });
           // the procedure succeeded, so nothing has reported this error yet
-          opts.onError?.({
-            error: streamError,
-            path: call.path,
-            input: call.result(),
-            ctx: ctxManager.valueOrUndefined(),
-            type: call.procedure?._def.type ?? 'unknown',
-            req: opts.req,
-          });
+          try {
+            opts.onError?.({
+              error: streamError,
+              path: call.path,
+              input: call.result(),
+              ctx: ctxManager.valueOrUndefined(),
+              type: call.procedure?._def.type ?? 'unknown',
+              req: opts.req,
+            });
+          } catch {
+            // a throwing `onError` must not fail the other calls in the batch
+          }
           return [streamError, undefined, undefined];
         }
         return res;
