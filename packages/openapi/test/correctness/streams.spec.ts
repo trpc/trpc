@@ -34,16 +34,17 @@ describe('streams', () => {
       }),
     );
 
-    expect(doc.paths?.['/procedure']).toMatchInlineSnapshot(`
-      {
+    expect(JSON.stringify(doc.paths?.['/procedure'], null, 2))
+      .toMatchInlineSnapshot(`
+      "{
         "get": {
           "operationId": "procedure",
           "tags": [
-            "procedure",
+            "procedure"
           ],
           "responses": {
             "200": {
-              "description": "A stream of JSON lines, as \`httpBatchStreamLink\` reads it. The schema describes one line. The first line is an object with the call under \`"0"\`. Each later line is a chunk \`[chunkId, status, value]\` that settles a promise or an async iterable an earlier line announced. A value is \`[[data], ...references]\`, and \`[]\` in place of \`[data]\` means \`undefined\`. A reference \`[key, type, chunkId]\` says that chunk \`chunkId\` fills the property \`key\` of \`data\`, or \`data\` itself when \`key\` is \`null\`; until then that place holds \`0\`. Type \`0\` is a promise: status \`0\` carries its value and status \`1\` the error object. Type \`1\` is an async iterable: status \`1\` carries a yielded value, status \`0\` the returned value and ends it, and status \`2\` carries the error object. The server sends this body with the \`content-type\` set in \`jsonl.contentType\`, which is \`application/json\` unless you change it.",
+              "description": "A stream of JSON lines, as \`httpBatchStreamLink\` reads it. The schema describes one line. The first line is an object with the call under \`\\"0\\"\`. Each later line is a chunk \`[chunkId, status, value]\` that settles a promise or an async iterable an earlier line announced. A value is \`[[data], ...references]\`, and \`[]\` in place of \`[data]\` means \`undefined\`. A reference \`[key, type, chunkId]\` says that chunk \`chunkId\` fills the property \`key\` of \`data\`, or \`data\` itself when \`key\` is \`null\`; until then that place holds \`0\`. Type \`0\` is a promise: status \`0\` carries its value and status \`1\` the error object. Type \`1\` is an async iterable: status \`1\` carries a yielded value, status \`0\` the returned value and ends it, and status \`2\` carries the error object. The server sends this body with the \`content-type\` set in \`jsonl.contentType\`, which is \`application/json\` unless you change it.",
               "content": {
                 "application/jsonl": {
                   "schema": {
@@ -57,10 +58,10 @@ describe('streams', () => {
                               {
                                 "type": "array",
                                 "items": {
-                                  "const": 0,
+                                  "const": 0
                                 },
-                                "maxItems": 1,
-                              },
+                                "maxItems": 1
+                              }
                             ],
                             "items": {
                               "type": "array",
@@ -69,42 +70,42 @@ describe('streams', () => {
                                   "type": [
                                     "string",
                                     "integer",
-                                    "null",
-                                  ],
+                                    "null"
+                                  ]
                                 },
                                 {
                                   "enum": [
                                     0,
-                                    1,
-                                  ],
+                                    1
+                                  ]
                                 },
                                 {
-                                  "type": "integer",
-                                },
+                                  "type": "integer"
+                                }
                               ],
                               "items": false,
-                              "minItems": 3,
+                              "minItems": 3
                             },
-                            "minItems": 1,
-                          },
+                            "minItems": 1
+                          }
                         },
                         "required": [
-                          "0",
+                          "0"
                         ],
-                        "additionalProperties": false,
+                        "additionalProperties": false
                       },
                       {
                         "type": "array",
                         "prefixItems": [
                           {
-                            "type": "integer",
+                            "type": "integer"
                           },
                           {
                             "enum": [
                               0,
                               1,
-                              2,
-                            ],
+                              2
+                            ]
                           },
                           {
                             "anyOf": [
@@ -119,48 +120,48 @@ describe('streams', () => {
                                           "type": "object",
                                           "properties": {
                                             "result": {
-                                              "const": 0,
-                                            },
+                                              "const": 0
+                                            }
                                           },
                                           "required": [
-                                            "result",
+                                            "result"
                                           ],
-                                          "additionalProperties": false,
+                                          "additionalProperties": false
                                         },
                                         {
                                           "type": "object",
                                           "properties": {
                                             "data": {
-                                              "const": 0,
-                                            },
+                                              "const": 0
+                                            }
                                           },
                                           "required": [
-                                            "data",
+                                            "data"
                                           ],
-                                          "additionalProperties": false,
+                                          "additionalProperties": false
                                         },
                                         {
                                           "type": "object",
                                           "properties": {
                                             "error": {
-                                              "$ref": "#/components/schemas/DefaultErrorShape",
-                                            },
+                                              "$ref": "#/components/schemas/DefaultErrorShape"
+                                            }
                                           },
                                           "required": [
-                                            "error",
+                                            "error"
                                           ],
-                                          "additionalProperties": false,
+                                          "additionalProperties": false
                                         },
                                         {
-                                          "const": 0,
+                                          "const": 0
                                         },
                                         {
-                                          "type": "string",
-                                        },
-                                      ],
+                                          "type": "string"
+                                        }
+                                      ]
                                     },
-                                    "maxItems": 1,
-                                  },
+                                    "maxItems": 1
+                                  }
                                 ],
                                 "items": {
                                   "type": "array",
@@ -169,41 +170,41 @@ describe('streams', () => {
                                       "type": [
                                         "string",
                                         "integer",
-                                        "null",
-                                      ],
+                                        "null"
+                                      ]
                                     },
                                     {
                                       "enum": [
                                         0,
-                                        1,
-                                      ],
+                                        1
+                                      ]
                                     },
                                     {
-                                      "type": "integer",
-                                    },
+                                      "type": "integer"
+                                    }
                                   ],
                                   "items": false,
-                                  "minItems": 3,
+                                  "minItems": 3
                                 },
-                                "minItems": 1,
+                                "minItems": 1
                               },
                               {
-                                "$ref": "#/components/schemas/DefaultErrorShape",
-                              },
-                            ],
-                          },
+                                "$ref": "#/components/schemas/DefaultErrorShape"
+                              }
+                            ]
+                          }
                         ],
                         "items": false,
-                        "minItems": 3,
-                      },
-                    ],
-                  },
-                },
-              },
+                        "minItems": 3
+                      }
+                    ]
+                  }
+                }
+              }
             },
             "default": {
-              "$ref": "#/components/responses/Error",
-            },
+              "$ref": "#/components/responses/Error"
+            }
           },
           "parameters": [
             {
@@ -212,8 +213,8 @@ describe('streams', () => {
               "required": true,
               "schema": {
                 "type": "integer",
-                "const": 1,
-              },
+                "const": 1
+              }
             },
             {
               "name": "input",
@@ -226,16 +227,16 @@ describe('streams', () => {
                     "type": "object",
                     "properties": {
                       "0": {
-                        "type": "string",
-                      },
+                        "type": "string"
+                      }
                     },
                     "required": [
-                      "0",
+                      "0"
                     ],
-                    "additionalProperties": false,
-                  },
-                },
-              },
+                    "additionalProperties": false
+                  }
+                }
+              }
             },
             {
               "name": "trpc-accept",
@@ -243,12 +244,12 @@ describe('streams', () => {
               "required": true,
               "schema": {
                 "type": "string",
-                "const": "application/jsonl",
-              },
-            },
-          ],
-        },
-      }
+                "const": "application/jsonl"
+              }
+            }
+          ]
+        }
+      }"
     `);
   });
 
