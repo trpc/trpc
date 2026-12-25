@@ -1,3 +1,4 @@
+import { fakeTimersResource } from '@trpc/server/__tests__/fakeTimersResource';
 import { waitError } from '@trpc/server/__tests__/waitError';
 import type { AnyRouter } from '@trpc/server';
 import { initTRPC, tracked, TRPCError } from '@trpc/server';
@@ -892,6 +893,38 @@ test('subscription waits before it runs again after it keeps failing', async () 
 
   // the third run backs off, like a `wsLink` reconnect
   expect(runs).toBe(2);
+});
+
+test('subscription that is unsubscribed as it fails leaves no retry timer behind', async () => {
+  const t = initTRPC.create();
+
+  let runs = 0;
+  const appRouter = t.router({
+    hello: t.procedure.subscription(async function* () {
+      runs++;
+      throw new Error('test');
+    }),
+  });
+
+  const ctx = localLinkClient<typeof appRouter>({
+    router: appRouter,
+    createContext: async () => ({}),
+  });
+
+  using timers = fakeTimersResource();
+  let failures = 0;
+  const subscription = ctx.client.hello.subscribe(undefined, {
+    onConnectionStateChange(state) {
+      // the second failure is the first one that is followed by a wait
+      if (state.error && ++failures === 2) {
+        subscription.unsubscribe();
+      }
+    },
+  });
+  await timers.advanceTimersByTimeAsync(0);
+
+  expect(runs).toBe(2);
+  expect(timers.getTimerCount()).toBe(0);
 });
 
 test('subscription reports a non-retryable error to `onError` with its original code', async () => {

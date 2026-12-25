@@ -41,6 +41,11 @@ import { exponentialBackoff } from './wsLink/wsClient/options';
  */
 function waitOrAbort(ms: number, signal: AbortSignal) {
   return new Promise<void>((resolve) => {
+    if (signal.aborted) {
+      // an aborted signal fires no `abort` event, so don't wait for one
+      resolve();
+      return;
+    }
     const done = () => {
       clearTimeout(timeout);
       signal.removeEventListener('abort', done);
