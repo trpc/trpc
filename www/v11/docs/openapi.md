@@ -47,7 +47,7 @@ The generator works with your existing router — no annotations or decorators r
 
 - **No output types needed** — unlike other OpenAPI tools, `.output()` schemas are optional. The generator infers return types from your implementation automatically.
 - **Transformers** — if your server uses a [data transformer](/docs/server/data-transformers), your OpenAPI clients must use the same one. See [Transformers](#transformers) for setup and cross-language options.
-- **Subscriptions** — described as [Server-Sent Events](#subscriptions). Read that section before you call one with the Hey API client.
+- **Subscriptions** — described as [Server-Sent Events](#subscriptions). `configureTRPCHeyApiClient` reads them for the Hey API client.
 - **Streamed queries and mutations** — a procedure that returns an async generator, or an object that holds a promise, is described in the [JSON lines format](#streamed-queries-and-mutations) that `httpBatchStreamLink` reads. Generated clients do not decode that format for you.
 - **Descriptions** — Zod `.describe()` calls and JSDoc comments on types, routers, and procedures, all become `description` fields in the spec.
 
@@ -103,9 +103,40 @@ The stream carries these events:
 
 A value sent with [`tracked()`](/docs/server/subscriptions#tracked) has its id in the event's `id` field, not in `data`. A `serialized-error` event arrives on a `200` response, not as an HTTP error status.
 
-:::caution
-`configureTRPCHeyApiClient` does not handle subscription streams yet. The `stream` that the generated SDK returns also yields the control events: `{}` for `connected`, `''` for `ping`, `restore-id`, and `return`, and the error object for `serialized-error`. The generated types describe only your values. If you use a [data transformer](#transformers), values and errors also arrive serialized.
-:::
+### Reading a subscription with Hey API
+
+After you call [`configureTRPCHeyApiClient`](#hey-api-typescript), the `stream` of the generated SDK yields only the values of your procedure. If you pass a [data transformer](#transformers), each value is deserialized.
+
+```ts title='src/usage.ts'
+import { configureTRPCHeyApiClient } from '@trpc/openapi/heyapi';
+import { client } from './generated/client.gen';
+import { Sdk } from './generated/sdk.gen';
+
+configureTRPCHeyApiClient(client, { baseUrl: 'http://localhost:3000' });
+const sdk = new Sdk({ client });
+
+const controller = new AbortController();
+const { stream } = await sdk.onPostAdd({
+  query: { input: { channel: 'news' } },
+  signal: controller.signal,
+  onSseEvent: (event) => {
+    console.log(event.id); // the id of the last tracked() value
+    console.log(event.event); // the name of a control event, such as 'ping'
+  },
+  onSseError: (error) => {
+    console.log((error as Error).cause); // { error: <the tRPC error object> }
+    controller.abort();
+  },
+});
+
+for await (const post of stream) {
+  console.log(post);
+}
+```
+
+- **Ids and control events** arrive in `onSseEvent`. The stream does not yield them.
+- **An error of the procedure** arrives in `onSseError` as an `Error`. Its `cause.error` is the tRPC `error` object. The stream does not throw.
+- **Reconnects** are Hey API's. It connects again after every error and sends the last id in the `Last-Event-ID` header, which tRPC passes to your procedure as [`lastEventId`](/docs/server/subscriptions#tracked). It stops when you abort the `signal`, or after `sseMaxRetryAttempts` attempts.
 
 ## Streamed queries and mutations
 
@@ -435,4 +466,4 @@ error [api-path-removed-without-deprecation] in API GET /getBigInt
 - **Skipping `createTRPCHeyApiTypeResolvers()` when you use a transformer.** Without it, Hey API types `Date` fields as `string` and `bigint` fields as `number`.
 - **Configuring a transformer on the server only.** `configureTRPCHeyApiClient` needs the same `transformer` as your `initTRPC`, or rich types arrive still encoded.
 - **Calling a streamed query like a plain one.** The server answers with a `415`. See [Streamed queries and mutations](#streamed-queries-and-mutations).
-- **Treating every subscription event as a value.** The Hey API stream also yields tRPC's control events. See [Subscriptions](#subscriptions).
+- **Reading a subscription without `configureTRPCHeyApiClient`.** The Hey API stream then also yields tRPC's control events and the error object, and skips your transformer. See [Subscriptions](#subscriptions).
