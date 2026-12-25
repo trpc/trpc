@@ -76,7 +76,13 @@ export async function fetchRequestHandler<TRouter extends AnyRouter>(
                 resHeaders.append(key, v);
               }
             } else if (typeof value === 'string') {
-              resHeaders.set(key, value);
+              if (key.toLowerCase() === 'set-cookie') {
+                // each cookie has its own header, so keep the ones that
+                // `createContext` or a procedure set
+                resHeaders.append(key, value);
+              } else {
+                resHeaders.set(key, value);
+              }
             }
           }
         }
