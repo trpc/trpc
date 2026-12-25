@@ -1,6 +1,7 @@
 import type { AnyRouter, ProcedureType } from '@trpc/server';
 import { observable } from '@trpc/server/observable';
 import { transformResult } from '@trpc/server/unstable-core-do-not-import';
+import { abortReasonToClientError } from '../internals/abortClientError';
 import type { BatchLoader } from '../internals/dataLoader';
 import { dataLoader } from '../internals/dataLoader';
 import {
@@ -66,7 +67,7 @@ export function httpBatchLink<TRouter extends AnyRouter>(
           const inputs = batchOps.map((op) => op.input);
           const signal = allAbortSignals(...batchOps.map((op) => op.signal));
 
-          const res = await jsonHttpRequester({
+          const request = jsonHttpRequester({
             ...resolvedOpts,
             path,
             inputs,
@@ -84,6 +85,21 @@ export function httpBatchLink<TRouter extends AnyRouter>(
             },
             signal,
           });
+          let res: Awaited<typeof request>;
+          try {
+            res = await request;
+          } catch (cause) {
+            if (signal.aborted && Object.is(cause, signal.reason)) {
+              // Every call was aborted. The request fails with the reason of
+              // the last one, but each call fails with its own.
+              return batchOps.map((op) =>
+                Promise.reject<HTTPResult>(
+                  abortReasonToClientError(op.signal?.reason),
+                ),
+              );
+            }
+            throw cause;
+          }
           const resJSON = Array.isArray(res.json)
             ? res.json
             : batchOps.map(() => res.json);
