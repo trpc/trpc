@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import type {
   AnyTRPCProcedure,
   AnyTRPCRouter,
+  AnyTRPCSubscriptionProcedure,
   TRPCRouterRecord,
 } from '@trpc/server';
 import { createHTTPHandler } from '@trpc/server/adapters/standalone';
@@ -40,12 +41,29 @@ export type HeyApiSdkMethod = (options?: {
   body?: unknown;
 }) => Promise<HeyApiResult>;
 
+export interface HeyApiSseEvent {
+  data: unknown;
+  event?: string;
+  id?: string;
+}
+
+export type HeyApiSseMethod = (options?: {
+  query?: { input?: unknown };
+  signal?: AbortSignal;
+  onSseEvent?: (event: HeyApiSseEvent) => void;
+  onSseError?: (error: unknown) => void;
+  sseMaxRetryAttempts?: number;
+  sseDefaultRetryDelay?: number;
+}) => Promise<{ stream: AsyncGenerator<unknown> }>;
+
 type HeyApiSdk<TRecord> = {
-  [TKey in keyof TRecord]: TRecord[TKey] extends AnyTRPCProcedure
-    ? HeyApiSdkMethod
-    : TRecord[TKey] extends TRPCRouterRecord
-      ? HeyApiSdk<TRecord[TKey]>
-      : never;
+  [TKey in keyof TRecord]: TRecord[TKey] extends AnyTRPCSubscriptionProcedure
+    ? HeyApiSseMethod
+    : TRecord[TKey] extends AnyTRPCProcedure
+      ? HeyApiSdkMethod
+      : TRecord[TKey] extends TRPCRouterRecord
+        ? HeyApiSdk<TRecord[TKey]>
+        : never;
 };
 
 export interface HeyApiClient<
@@ -76,6 +94,7 @@ export async function createHeyApiClient<TRouter extends AnyTRPCRouter>(opts: {
   router: TRouter;
   transformer?: TRPCHeyApiClientOptions['transformer'];
   configure?: boolean;
+  fetch?: typeof fetch;
 }): Promise<HeyApiClient<TRouter> & AsyncDisposable> {
   const { program, call } = locateCallSite('createHeyApiClient');
   const routerPath = await writeRouterModule(
@@ -122,6 +141,7 @@ export async function createHeyApiClient<TRouter extends AnyTRPCRouter>(opts: {
     configureTRPCHeyApiClient(client, {
       baseUrl,
       transformer: opts.transformer,
+      fetch: opts.fetch,
     });
   }
 

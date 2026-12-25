@@ -1,4 +1,4 @@
-import { initTRPC } from '@trpc/server';
+import { initTRPC, tracked, TRPCError } from '@trpc/server';
 import { octetInputParser } from '@trpc/server/http';
 import { z } from 'zod';
 import { createHeyApiClient } from '../harness/heyApiClient';
@@ -11,6 +11,14 @@ interface ErrorBody {
 }
 
 declare const brand: unique symbol;
+
+async function collect<T>(stream: AsyncIterable<T>): Promise<T[]> {
+  const values: T[] = [];
+  for await (const value of stream) {
+    values.push(value);
+  }
+  return values;
+}
 
 describe('json (no transformer)', () => {
   it('calls queries and mutations through the generated client', async () => {
@@ -692,5 +700,258 @@ describe('json (no transformer)', () => {
       at: '2025-06-15T10:00:00.000Z',
     });
     expect(boxedDate.data?.result.data).toEqual({});
+  });
+});
+
+describe('json subscriptions', () => {
+  it('yields the values of a subscription and nothing else', async () => {
+    const t = initTRPC.create();
+    const router = t.router({
+      ticks: t.procedure
+        .input(z.object({ to: z.number() }))
+        .subscription(async function* ({ input }) {
+          for (let n = 1; n <= input.to; n++) {
+            yield { n };
+          }
+        }),
+    });
+    await using client = await createHeyApiClient({ router });
+
+    const { stream } = await client.sdk.ticks({ query: { input: { to: 3 } } });
+
+    expect(await collect(stream)).toEqual([{ n: 1 }, { n: 2 }, { n: 3 }]);
+  });
+
+  it('reports ids and control events to onSseEvent', async () => {
+    const t = initTRPC.create();
+    const router = t.router({
+      feed: t.procedure.subscription(async function* () {
+        yield tracked('a', { text: 'one' });
+        yield { text: 'two' };
+      }),
+    });
+    await using client = await createHeyApiClient({ router });
+    const events: unknown[] = [];
+
+    const { stream } = await client.sdk.feed({
+      onSseEvent: (event) =>
+        events.push([event.event ?? 'message', event.id, event.data]),
+    });
+
+    expect(await collect(stream)).toEqual([{ text: 'one' }, { text: 'two' }]);
+    expect(events).toMatchInlineSnapshot(`
+      [
+        [
+          "connected",
+          undefined,
+          undefined,
+        ],
+        [
+          "message",
+          "a",
+          {
+            "text": "one",
+          },
+        ],
+        [
+          "message",
+          "",
+          {
+            "text": "two",
+          },
+        ],
+        [
+          "restore-id",
+          "a",
+          undefined,
+        ],
+        [
+          "return",
+          "a",
+          undefined,
+        ],
+      ]
+    `);
+  });
+
+  it('keeps undefined, null and a value that looks like the internal envelope', async () => {
+    const t = initTRPC.create();
+    const router = t.router({
+      values: t.procedure.subscription(async function* () {
+        yield 1;
+        yield undefined;
+        yield null;
+        yield { '~trpc-sse-value': ['inner'] };
+      }),
+    });
+    await using client = await createHeyApiClient({ router });
+
+    const { stream } = await client.sdk.values();
+
+    expect(await collect(stream)).toStrictEqual([
+      1,
+      undefined,
+      null,
+      { '~trpc-sse-value': ['inner'] },
+    ]);
+  });
+
+  it('passes an error of the procedure to onSseError', async () => {
+    const t = initTRPC.create();
+    const router = t.router({
+      fails: t.procedure.subscription(async function* () {
+        yield 1;
+        throw new TRPCError({ code: 'FORBIDDEN', message: 'nope' });
+      }),
+      rejects: t.procedure
+        .input(z.object({ channel: z.string() }))
+        .subscription(async function* () {
+          yield 1;
+        }),
+    });
+    await using client = await createHeyApiClient({ router });
+    const errors: unknown[] = [];
+    const options = {
+      onSseError: (error: unknown) => errors.push(error),
+      sseMaxRetryAttempts: 1,
+    };
+
+    const fails = await client.sdk.fails(options);
+    const rejects = await client.sdk.rejects({
+      ...options,
+      query: { input: { channel: 1 } },
+    });
+
+    expect(await collect(fails.stream)).toEqual([1]);
+    expect(await collect(rejects.stream)).toEqual([]);
+    expect(errors).toHaveLength(2);
+    expect(errors[0]).toBeInstanceOf(Error);
+    expect(errors[0]).toMatchObject({
+      message: 'nope',
+      cause: { error: { data: { code: 'FORBIDDEN', httpStatus: 403 } } },
+    });
+    expect(errors[1]).toMatchObject({
+      cause: { error: { data: { code: 'BAD_REQUEST', httpStatus: 400 } } },
+    });
+  });
+
+  it('reconnects after an error with the last tracked id', async () => {
+    const t = initTRPC.create();
+    const resumable = t.procedure.input(
+      z.object({ lastEventId: z.string().nullish() }).optional(),
+    );
+    const router = t.router({
+      tracked: resumable.subscription(async function* ({ input }) {
+        if (input?.lastEventId) {
+          yield `resumed after ${input.lastEventId}`;
+          return;
+        }
+        yield tracked('1', 'first');
+        throw new Error('dropped');
+      }),
+      plainAfterTracked: resumable.subscription(async function* ({ input }) {
+        if (input?.lastEventId) {
+          yield `resumed after ${input.lastEventId}`;
+          return;
+        }
+        yield tracked('1', 'first');
+        yield 'plain';
+        throw new Error('dropped');
+      }),
+    });
+    await using client = await createHeyApiClient({ router });
+    const options = { sseDefaultRetryDelay: 1, sseMaxRetryAttempts: 2 };
+
+    const trackedOnly = await client.sdk.tracked(options);
+    const plainAfterTracked = await client.sdk.plainAfterTracked(options);
+
+    expect(await collect(trackedOnly.stream)).toEqual([
+      'first',
+      'resumed after 1',
+    ]);
+    expect(await collect(plainAfterTracked.stream)).toEqual([
+      'first',
+      'plain',
+      'resumed after 1',
+    ]);
+  });
+
+  it('stops reconnecting once the caller aborts in onSseError', async () => {
+    const t = initTRPC.create();
+    let calls = 0;
+    const router = t.router({
+      fails: t.procedure.subscription(async function* () {
+        calls++;
+        yield calls;
+        throw new Error('dropped');
+      }),
+    });
+    await using client = await createHeyApiClient({ router });
+    const controller = new AbortController();
+
+    const { stream } = await client.sdk.fails({
+      signal: controller.signal,
+      onSseError: () => controller.abort(),
+      sseDefaultRetryDelay: 1,
+    });
+
+    expect(await collect(stream)).toEqual([1]);
+    expect(calls).toBe(1);
+  });
+
+  it('ends the subscription on the server when the caller aborts', async () => {
+    const t = initTRPC.create();
+    const onClosed = vi.fn();
+    const router = t.router({
+      forever: t.procedure.subscription(async function* ({ signal }) {
+        try {
+          yield 1;
+          await new Promise((resolve) =>
+            signal?.addEventListener('abort', resolve),
+          );
+        } finally {
+          onClosed();
+        }
+      }),
+    });
+    await using client = await createHeyApiClient({ router });
+    const controller = new AbortController();
+    const values: unknown[] = [];
+
+    const { stream } = await client.sdk.forever({
+      signal: controller.signal,
+      sseDefaultRetryDelay: 1,
+    });
+    for await (const value of stream) {
+      values.push(value);
+      controller.abort();
+    }
+
+    expect(values).toEqual([1]);
+    await vi.waitFor(() => expect(onClosed).toHaveBeenCalledTimes(1));
+  });
+
+  it('sends the request through a fetch the caller passes', async () => {
+    const t = initTRPC.create();
+    const router = t.router({
+      ticks: t.procedure.subscription(async function* () {
+        yield 1;
+      }),
+    });
+    const urls: string[] = [];
+    await using client = await createHeyApiClient({
+      router,
+      fetch: (input, init) => {
+        urls.push(
+          new URL(input instanceof Request ? input.url : input).pathname,
+        );
+        return fetch(input, init);
+      },
+    });
+
+    const { stream } = await client.sdk.ticks();
+
+    expect(await collect(stream)).toEqual([1]);
+    expect(urls).toEqual(['/ticks']);
   });
 });
