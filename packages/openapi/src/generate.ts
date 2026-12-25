@@ -1283,7 +1283,8 @@ function mergeObjectSchemas(schemas: SchemaObject[]): SchemaObject {
     if (s.required) {
       required.push(...s.required);
     }
-    if (s.additionalProperties !== undefined) {
+    // An index signature opens the merged object, whichever member has it
+    if (s.additionalProperties || additionalProperties === undefined) {
       additionalProperties = s.additionalProperties;
     }
   }
