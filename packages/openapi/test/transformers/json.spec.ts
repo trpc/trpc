@@ -739,39 +739,13 @@ describe('json subscriptions', () => {
     });
 
     expect(await collect(stream)).toEqual([{ text: 'one' }, { text: 'two' }]);
-    expect(events).toMatchInlineSnapshot(`
-      [
-        [
-          "connected",
-          undefined,
-          undefined,
-        ],
-        [
-          "message",
-          "a",
-          {
-            "text": "one",
-          },
-        ],
-        [
-          "message",
-          "",
-          {
-            "text": "two",
-          },
-        ],
-        [
-          "restore-id",
-          "a",
-          undefined,
-        ],
-        [
-          "return",
-          "a",
-          undefined,
-        ],
-      ]
-    `);
+    expect(events).toEqual([
+      ['connected', undefined, undefined],
+      ['message', 'a', { text: 'one' }],
+      ['message', '', { text: 'two' }],
+      ['restore-id', 'a', undefined],
+      ['return', 'a', undefined],
+    ]);
   });
 
   it('keeps undefined, null and a value that looks like the internal envelope', async () => {
