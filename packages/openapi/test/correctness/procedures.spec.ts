@@ -274,7 +274,7 @@ describe('procedures', () => {
     }>();
   });
 
-  it('excludes procedures whose output has a nullable or optional promise property', async () => {
+  it('excludes procedures whose output is a nullable stream or has a nullable or optional promise property', async () => {
     type Report = { total: number; later?: Promise<number> };
     const router = t.router({
       nullable: baseProcedure.query((): { later: Promise<number> | null } => ({
@@ -287,10 +287,26 @@ describe('procedures', () => {
       optionalFeed: baseProcedure.mutation(
         (): { items?: AsyncIterable<string> | null } => ({ items: null }),
       ),
+      feedOrNull: baseProcedure.query((): AsyncIterable<number> | null =>
+        (async function* () {
+          yield 1;
+        })(),
+      ),
+      reportOrNull: baseProcedure.query(
+        (): { later: Promise<number> } | null => ({
+          later: Promise.resolve(1),
+        }),
+      ),
+      reportOrUndef: baseProcedure.query(
+        (): { later: Promise<number> } | undefined => ({
+          later: Promise.resolve(1),
+        }),
+      ),
     });
 
     const doc = await generateOpenApiDoc(router);
     await expect(doc).toBeValidOpenApiDoc();
+    await expect(doc).toGenerateHeyApiTypes<{}>();
     expect(Object.keys(doc.paths ?? {})).toEqual([]);
   });
 
@@ -306,11 +322,45 @@ describe('procedures', () => {
 
     const doc = await generateOpenApiDoc(router);
     await expect(doc).toBeValidOpenApiDoc();
-    expect(Object.keys(doc.paths ?? {}).sort()).toEqual([
-      '/maybePromise',
-      '/nullOnly',
-      '/nullish',
-      '/undefinedOnly',
-    ]);
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /nullOnly": {
+          "output": {
+            "type": "object",
+            "properties": { "empty": { "type": "null" } },
+            "required": ["empty"],
+            "additionalProperties": false,
+          },
+        },
+        "GET /undefinedOnly": {
+          "output": {
+            "type": "object",
+            "properties": { "empty": {} },
+            "additionalProperties": false,
+          },
+        },
+        "GET /nullish": {
+          "output": {
+            "type": "object",
+            "properties": { "empty": { "type": "null" } },
+            "additionalProperties": false,
+          },
+        },
+        "GET /maybePromise": {
+          "output": {
+            "type": "object",
+            "properties": { "total": { "type": "number" } },
+            "required": ["total"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      nullOnly: { input: void; output: { empty: null } };
+      undefinedOnly: { input: void; output: { empty?: unknown } };
+      nullish: { input: void; output: { empty?: null } };
+      maybePromise: { input: void; output: { total: number } };
+    }>();
   });
 });

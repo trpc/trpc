@@ -1722,10 +1722,12 @@ function isAsyncIterableType(type: Type): boolean {
  * async iterable property. A plain GET or POST for one gets a 415, so only
  * `httpBatchStreamLink` can call it.
  *
- * A nullable or optional property counts. One that may hold a plain value does
- * not, because a plain request works when it does.
+ * A nullable output counts, and so does a nullable or optional property. One
+ * that may hold a plain value does not, because a plain request works when it
+ * does.
  */
-function isStreamOutputType(type: Type, checker: Checker): boolean {
+function isStreamOutputType(outputType: Type, checker: Checker): boolean {
+  const type = checker.getNonNullableType(outputType);
   if (type.isUnionType()) {
     return type
       .getTypes()
