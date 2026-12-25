@@ -14,7 +14,6 @@ import {
   callProcedure,
   isAbortError,
   isAsyncIterable,
-  isObject,
   iteratorResource,
   makeResource,
   retryableRpcCodes,
@@ -24,6 +23,7 @@ import {
   type inferClientTypes,
   type inferRouterContext,
 } from '@trpc/server/unstable-core-do-not-import';
+import { abortReasonToClientError } from '../internals/abortClientError';
 import { inputWithTrackedEventId } from '../internals/inputWithTrackedEventId';
 import {
   abortSignalToPromise,
@@ -120,7 +120,8 @@ export function localLink<TRouter extends AnyRouter>(
         // an aborted call rejects with the signal's reason, which is only an
         // `AbortError` when the caller gave none
         const isAbort = (cause: unknown) =>
-          isAbortError(cause) || (signal.aborted && cause === signal.reason);
+          isAbortError(cause) ||
+          (signal.aborted && Object.is(cause, signal.reason));
 
         let input = op.input;
         async function runProcedure(newInput: unknown): Promise<unknown> {
@@ -160,18 +161,8 @@ export function localLink<TRouter extends AnyRouter>(
             return cause;
           }
           if (signal.aborted && isAbort(cause)) {
-            // The caller aborted, so there is no procedure error to format.
-            // The cause may be any value the caller aborted with, so it is
-            // not passed to `TRPCClientError.from()`, which would read one
-            // that looks like an error response as the server's error.
-            return new TRPCClientError<TRouter>(
-              typeof cause === 'string'
-                ? cause
-                : isObject(cause) && typeof cause['message'] === 'string'
-                  ? cause['message']
-                  : 'Unknown error',
-              { cause: cause as Error },
-            );
+            // the caller aborted, so there is no procedure error to format
+            return abortReasonToClientError<TRouter>(cause);
           }
           const error = getTRPCErrorFromUnknown(cause);
 

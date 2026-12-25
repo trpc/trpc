@@ -3,6 +3,7 @@ import { observable } from '@trpc/server/observable';
 import type { TRPCErrorShape, TRPCResponse } from '@trpc/server/rpc';
 import type { AnyClientTypes } from '@trpc/server/unstable-core-do-not-import';
 import { jsonlStreamConsumer } from '@trpc/server/unstable-core-do-not-import';
+import { abortReasonToClientError } from '../internals/abortClientError';
 import type { BatchLoader } from '../internals/dataLoader';
 import { dataLoader } from '../internals/dataLoader';
 import {
@@ -134,11 +135,13 @@ export function httpBatchStreamLink<TRouter extends AnyRouter>(
           try {
             res = await responsePromise;
           } catch (cause) {
-            if (batchSignals.aborted && cause === batchSignals.reason) {
+            if (batchSignals.aborted && Object.is(cause, batchSignals.reason)) {
               // Every call was aborted. The request fails with the reason of
               // the last one, but each call fails with its own.
               return batchOps.map((op) =>
-                Promise.reject<HTTPResult>(op.signal?.reason),
+                Promise.reject<HTTPResult>(
+                  abortReasonToClientError(op.signal?.reason),
+                ),
               );
             }
             throw cause;

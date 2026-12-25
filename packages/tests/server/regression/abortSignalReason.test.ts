@@ -88,4 +88,33 @@ describe.each([
     expect(secondError).toBeInstanceOf(TRPCClientError);
     expect(secondError.cause).toBe(reason);
   });
+
+  test('an abort reason is not read as an error response', async () => {
+    const router = t.router({
+      slow: t.procedure.query(() => 'never'),
+    });
+    await using ctx = testServerAndClientResource(router, {
+      client: (clientOpts) => ({ links: [link({ url: clientOpts.httpUrl })] }),
+    });
+
+    // the first looks like what a server sends for a failed call, and the
+    // second is not equal to itself
+    const reasons = [{ error: { code: -32603, message: 'cancelled' } }, NaN];
+    const controllers = reasons.map(() => new AbortController());
+    const promises = controllers.map((controller) =>
+      ctx.client.slow
+        .query(undefined, { signal: controller.signal })
+        .catch((cause) => cause),
+    );
+    controllers.forEach((controller, index) => {
+      controller.abort(reasons[index]);
+    });
+
+    const errors = await Promise.all(promises);
+    expect(errors[0]).toBeInstanceOf(TRPCClientError);
+    expect(errors[0].cause).toBe(reasons[0]);
+    expect(errors[0].shape).toBeUndefined();
+    expect(errors[1]).toBeInstanceOf(TRPCClientError);
+    expect(errors[1].cause).toBeNaN();
+  });
 });

@@ -1,6 +1,7 @@
 import type { AnyRouter, ProcedureType } from '@trpc/server';
 import { observable } from '@trpc/server/observable';
 import { transformResult } from '@trpc/server/unstable-core-do-not-import';
+import { abortReasonToClientError } from '../internals/abortClientError';
 import type { BatchLoader } from '../internals/dataLoader';
 import { dataLoader } from '../internals/dataLoader';
 import {
@@ -88,11 +89,13 @@ export function httpBatchLink<TRouter extends AnyRouter>(
           try {
             res = await request;
           } catch (cause) {
-            if (signal.aborted && cause === signal.reason) {
+            if (signal.aborted && Object.is(cause, signal.reason)) {
               // Every call was aborted. The request fails with the reason of
               // the last one, but each call fails with its own.
               return batchOps.map((op) =>
-                Promise.reject<HTTPResult>(op.signal?.reason),
+                Promise.reject<HTTPResult>(
+                  abortReasonToClientError(op.signal?.reason),
+                ),
               );
             }
             throw cause;
