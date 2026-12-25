@@ -10,6 +10,9 @@ const DEFAULT_DOCUMENT_FIELDS: Partial<Document> = {
 
 const SHARED_ERROR_RESPONSE = { $ref: '#/components/responses/Error' };
 
+const EVENT_STREAM_DESCRIPTION =
+  'A stream of server-sent events. Each value the subscription yields is an event without an `event` name, with the value as JSON in `data`. A value sent with `tracked()` also sets the event `id`. tRPC also sends `connected`, `ping`, `restore-id` and `return` events, and a `serialized-error` event whose `data` is the `error` object of the error response.';
+
 function jsonContent(schema: unknown) {
   return { content: { 'application/json': { schema } } };
 }
@@ -74,6 +77,14 @@ function successEnvelope(data: SchemaObject | undefined, required: boolean) {
   };
 }
 
+function eventStream(schema: SchemaObject | undefined) {
+  const hasSchema = schema !== undefined && Object.keys(schema).length > 0;
+  return {
+    description: EVENT_STREAM_DESCRIPTION,
+    content: { 'text/event-stream': hasSchema ? { schema } : {} },
+  };
+}
+
 function compactResponses(
   responses: OperationObject['responses'],
   compact: CompactOperation,
@@ -91,6 +102,14 @@ function compactResponses(
     if (data) {
       compact[required ? 'output' : 'output?'] = data;
     }
+    delete rest['200'];
+  }
+  const events =
+    success && 'content' in success
+      ? (success.content?.['text/event-stream']?.schema as SchemaObject)
+      : undefined;
+  if (isDeepStrictEqual(success, eventStream(events))) {
+    compact['events'] = events ?? {};
     delete rest['200'];
   }
   if (isDeepStrictEqual(rest['default'], SHARED_ERROR_RESPONSE)) {

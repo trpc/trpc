@@ -32,3 +32,11 @@ export type HeyApiProcedure<
   input: InputOf<TData>;
   output: OutputOf<TResponses[200]['result']>;
 };
+
+export type HeyApiSubscription<
+  TData extends DataShape,
+  TResponses extends { 200: unknown },
+> = {
+  input: InputOf<TData>;
+  output: TResponses[200];
+};

@@ -253,4 +253,49 @@ describe('openApiSerializer', () => {
       }
     `);
   });
+
+  it('folds only the standard event stream response into events', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({ procedure: baseProcedure.query(() => 1) }),
+    );
+    const description =
+      'A stream of server-sent events. Each value the subscription yields is an event without an `event` name, with the value as JSON in `data`. A value sent with `tracked()` also sets the event `id`. tRPC also sends `connected`, `ping`, `restore-id` and `return` events, and a `serialized-error` event whose `data` is the `error` object of the error response.';
+    const operation = (
+      operationId: string,
+      description: string,
+      media: object,
+    ) => ({
+      get: {
+        operationId,
+        tags: [operationId],
+        responses: {
+          '200': { description, content: { 'text/event-stream': media } },
+        },
+      },
+    });
+
+    expect({
+      ...doc,
+      paths: {
+        '/typed': operation('typed', description, {
+          schema: { type: 'number' },
+        }),
+        '/untyped': operation('untyped', description, {}),
+        '/changed': operation('changed', 'Changed', {}),
+      },
+    }).toMatchInlineSnapshot(`
+      {
+        "GET /typed": { "events": { "type": "number" } },
+        "GET /untyped": { "events": {} },
+        "GET /changed": {
+          "responses": {
+            "200": {
+              "description": "Changed",
+              "content": { "text/event-stream": {} },
+            },
+          },
+        },
+      }
+    `);
+  });
 });
