@@ -28,6 +28,20 @@ interface TreeNode {
   children: (TreeNode & Timestamps)[];
 }
 
+function dataSchema(properties: object) {
+  return {
+    content: {
+      'application/json': {
+        schema: {
+          properties: {
+            result: { properties: { data: { type: 'object', properties } } },
+          },
+        },
+      },
+    },
+  };
+}
+
 describe('intersections', () => {
   it('documents a zod intersection of objects', async () => {
     const doc = await generateOpenApiDoc(
@@ -291,17 +305,31 @@ describe('intersections', () => {
     });
   });
 
-  it.fails('merges members that share a property name (known failure: an allOf of closed schemas that no value satisfies)', async () => {
+  it.fails('merges a named type with an object that repeats one of its properties (known failure: an allOf of closed schemas that no value satisfies)', async () => {
     const doc = await generateOpenApiDoc(
       t.router({
-        named: baseProcedure.query(
+        procedure: baseProcedure.query(
           (): Entity & { id: string; name: string } => ({
             id: '1',
             createdAt: 'now',
             name: 'a',
           }),
         ),
-        inline: baseProcedure.query(
+      }),
+    );
+    expect(doc.paths?.['/procedure']?.get?.responses?.['200']).toMatchObject(
+      dataSchema({
+        id: { type: 'string' },
+        createdAt: { type: 'string' },
+        name: { type: 'string' },
+      }),
+    );
+  });
+
+  it.fails('merges two inline objects that share a property (known failure: an allOf of closed schemas that no value satisfies)', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure.query(
           (): { id: string; a: string } & { id: string; b: number } => ({
             id: '1',
             a: 'a',
@@ -310,28 +338,8 @@ describe('intersections', () => {
         ),
       }),
     );
-    const merged = (properties: object) => ({
-      content: {
-        'application/json': {
-          schema: {
-            properties: {
-              result: {
-                properties: { data: { type: 'object', properties } },
-              },
-            },
-          },
-        },
-      },
-    });
-    expect(doc.paths?.['/named']?.get?.responses?.['200']).toMatchObject(
-      merged({
-        id: { type: 'string' },
-        createdAt: { type: 'string' },
-        name: { type: 'string' },
-      }),
-    );
-    expect(doc.paths?.['/inline']?.get?.responses?.['200']).toMatchObject(
-      merged({
+    expect(doc.paths?.['/procedure']?.get?.responses?.['200']).toMatchObject(
+      dataSchema({
         id: { type: 'string' },
         a: { type: 'string' },
         b: { type: 'number' },
@@ -360,24 +368,32 @@ describe('intersections', () => {
     });
   });
 
-  it.fails('keeps a numeric index signature intersected with a string one (known failure: the numeric-key value type is dropped)', async () => {
+  it.fails('keeps a numeric index signature after a string one (known failure: the numeric-key value type is dropped)', async () => {
     const doc = await generateOpenApiDoc(
       t.router({
-        stringFirst: baseProcedure.query(
+        procedure: baseProcedure.query(
           (): Record<string, { a: string }> &
             Record<number, { b: number }> => ({}),
         ),
-        numberFirst: baseProcedure.query(
+      }),
+    );
+    expect(
+      JSON.stringify(doc.paths?.['/procedure']?.get?.responses?.['200']),
+    ).toContain('"b":{"type":"number"}');
+  });
+
+  it.fails('keeps a numeric index signature before a string one (known failure: the numeric-key value type is dropped)', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure.query(
           (): Record<number, { b: number }> &
             Record<string, { a: string }> => ({}),
         ),
       }),
     );
-    for (const path of ['/stringFirst', '/numberFirst']) {
-      expect(
-        JSON.stringify(doc.paths?.[path]?.get?.responses?.['200']),
-      ).toContain('"b":{"type":"number"}');
-    }
+    expect(
+      JSON.stringify(doc.paths?.['/procedure']?.get?.responses?.['200']),
+    ).toContain('"b":{"type":"number"}');
   });
 
   it('uses allOf for an intersection with conflicting property types', async () => {
