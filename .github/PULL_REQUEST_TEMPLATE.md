@@ -41,7 +41,7 @@ Write "None" if no page or route changes.
 
 ## Origin
 
-<!-- Agents: ask the person you work for; don't guess. A flyby is found by reading or scanning the code, not by using tRPC: open an issue instead. -->
+<!-- A flyby is found by reading or scanning the code, not by using tRPC: open an issue instead. -->
 
 - Found: <!-- using tRPC, from an issue linked above, or flyby -->
 - AI model: <!-- with effort level, such as "Claude Opus 5.5 High", or "None" -->

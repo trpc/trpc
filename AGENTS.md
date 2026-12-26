@@ -22,7 +22,7 @@ Run them from the repo root.
 - Internal (non-exported) parameters, properties and options are required: pass `null`, `undefined`, a literal or a symbol, whichever fits. Optionals are only for public APIs, normalised once at the boundary.
 - While you work on a PR, follow [`pr-agent-callout`](.agents/skills/pr-agent-callout/SKILL.md): its body starts with a callout saying what you're doing, until you stop planning to push.
 - CodeRabbit usually reviews a PR within about 15 minutes of each push. Before you finish, wait for its review of your last push, then fix or answer its comments.
-- Every PR and issue says how it was found and which AI model helped. Ask the person you work for; don't guess. A flyby, found by reading or scanning the code rather than using tRPC, gets an issue, not a PR. Skip edge cases no real app hits, and link or typo sweeps.
+- Every PR and issue says how it was found and which AI model helped. A flyby, found by reading or scanning the code rather than using tRPC, gets an issue, not a PR. Skip edge cases no real app hits, and link or typo sweeps.
 - PR bodies follow [the template](.github/PULL_REQUEST_TEMPLATE.md): under 200 words of bullets and one `- Closes #N` per issue. Keep credits: `Co-authored-by:` lines, contributor credit and AI disclosures. Drop file-by-file changelogs, test lists, thank-you notes and review history.
 
 ## Skills (read the matching one before starting)

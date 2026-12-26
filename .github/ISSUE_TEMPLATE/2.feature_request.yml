@@ -14,7 +14,6 @@ body:
     id: found-by
     attributes:
       label: How did you find this?
-      description: "Agents: ask the person you work for; don't guess."
       options:
         - Using tRPC
         - 'Flyby: reading, scanning or auditing the code'
