@@ -34,6 +34,6 @@ it('infers a number output', async () => {
 
 ## Harness rules
 
-- `toBeValidOpenApiDoc` runs the apidom OpenAPI 3.1 linter. Three known deviations are accepted in `test/harness/matchers.ts` (`ACCEPTED_PROBLEMS`), each with a reason. Add one there only with a reason, and match it to the exact line.
+- `toBeValidOpenApiDoc` runs the apidom OpenAPI 3.2 linter. One known deviation is accepted in `test/harness/matchers.ts` (`ACCEPTED_PROBLEMS`), with a reason. Add one there only with a reason, and match it to the exact line.
 - `createHeyApiClient({ router, ... })` in transformer specs finds its router the same way. Pass `router` in an object literal.
 - Mark a known, unfixed bug with `it.fails` and name the symptom. Do not assert the wrong result.

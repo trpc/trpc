@@ -10,15 +10,11 @@ let documentCount = 0;
 
 export async function validateOpenApi(spec: string) {
   documentCount += 1;
-  const validatedSpec = spec.replace(
-    /^(\s*"openapi": )"3\.1\.\d+"/m,
-    '$1"3.1.0"',
-  );
   const document = TextDocument.create(
     `file:///spec-${documentCount}.json`,
     'json',
     1,
-    validatedSpec,
+    spec,
   );
   const diagnostics = await languageService.doValidation(document);
 

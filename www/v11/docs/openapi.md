@@ -11,7 +11,7 @@ skill:
   type: composition
   requires:
     - server-setup
-  description: Generate OpenAPI 3.1 spec from a tRPC router with @trpc/openapi CLI
+  description: Generate OpenAPI 3.2 spec from a tRPC router with @trpc/openapi CLI
     (trpc-openapi) or generateOpenAPIDocument(). Generate typed REST client with
     @hey-api/openapi-ts, createTRPCHeyApiTypeResolvers() and
     configureTRPCHeyApiClient(), and read results from result.data. Configure
@@ -25,7 +25,7 @@ This package is in alpha. APIs may change without notice.
 It requires TypeScript 7.1-beta or later to be installed. To use typescript <7.0, you will need to either install `@trpc/openapi@11.28.2-alpha`
 :::
 
-The `@trpc/openapi` package generates an OpenAPI 3.1 specification from your tRPC router. Use the spec to:
+The `@trpc/openapi` package generates an OpenAPI 3.2 specification from your tRPC router. Use the spec to:
 
 - Generate a typed API client in any language
 - Call tRPC endpoints via HTTP tools like Postman or Insomnia

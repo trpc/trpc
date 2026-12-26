@@ -2891,8 +2891,8 @@ function buildOpenAPIDocument(
   const hasNamedSchemas = Object.keys(schemas).length > 0;
 
   return {
-    openapi: '3.1.1',
-    jsonSchemaDialect: 'https://spec.openapis.org/oas/3.1/dialect/base',
+    openapi: '3.2.0',
+    jsonSchemaDialect: 'https://spec.openapis.org/oas/3.2/dialect/2025-09-17',
     info: {
       title: options.title ?? 'tRPC API',
       version: options.version ?? '0.0.0',
@@ -2912,7 +2912,7 @@ function buildOpenAPIDocument(
 
 /**
  * Reads your router file with the TypeScript compiler and returns an OpenAPI
- * 3.1 document for its queries, mutations and subscriptions. A subscription is
+ * 3.2 document for its queries, mutations and subscriptions. A subscription is
  * a `GET` operation that responds with Server-Sent Events.
  *
  * @param routerFilePath - Path to the file that exports your router type.
