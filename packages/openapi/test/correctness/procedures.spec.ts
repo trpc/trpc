@@ -221,23 +221,4 @@ describe('procedures', () => {
       };
     }>();
   });
-
-  it('excludes subscriptions and their types from the document', async () => {
-    const router = t.router({
-      procedure: baseProcedure.subscription(async function* () {
-        yield 'data';
-      }),
-    });
-
-    const doc = await generateOpenApiDoc(router);
-    await expect(doc).toBeValidOpenApiDoc();
-    await expect(doc).toGenerateHeyApiTypes<{}>();
-
-    expect(Object.keys(doc.paths ?? {})).toEqual([]);
-    expect(
-      Object.keys(doc.components?.schemas ?? {}).filter((name) =>
-        name.includes('AsyncIterable'),
-      ),
-    ).toEqual([]);
-  });
 });

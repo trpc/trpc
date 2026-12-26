@@ -32,3 +32,44 @@ export type HeyApiProcedure<
   input: InputOf<TData>;
   output: OutputOf<TResponses[200]['result']>;
 };
+
+type Unbatch<TBatch> = TBatch extends undefined
+  ? undefined
+  : TBatch extends { 0?: infer TInput }
+    ? TInput
+    : never;
+
+type StreamInputOf<TData extends DataShape> =
+  Present<TData['body']> extends true
+    ? Unbatch<TData['body']>
+    : 'input' extends keyof NonNullable<TData['query']>
+      ? Unbatch<NonNullable<TData['query']>['input']>
+      : void;
+
+type StreamEnvelope = { result: 0 } | { data: 0 } | { error: unknown };
+
+type StreamPayloadOf<TLine> = TLine extends readonly [
+  unknown,
+  unknown,
+  infer TValue,
+]
+  ? TValue extends readonly [ReadonlyArray<infer TPayload>, ...unknown[]]
+    ? Exclude<TPayload, StreamEnvelope>
+    : never
+  : never;
+
+export type HeyApiStream<
+  TData extends DataShape,
+  TResponses extends { 200: unknown },
+> = {
+  input: StreamInputOf<TData>;
+  output: StreamPayloadOf<TResponses[200]>;
+};
+
+export type HeyApiSubscription<
+  TData extends DataShape,
+  TResponses extends { 200: unknown },
+> = {
+  input: InputOf<TData>;
+  output: TResponses[200];
+};

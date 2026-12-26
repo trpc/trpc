@@ -47,7 +47,8 @@ The generator works with your existing router — no annotations or decorators r
 
 - **No output types needed** — unlike other OpenAPI tools, `.output()` schemas are optional. The generator infers return types from your implementation automatically.
 - **Transformers** — if your server uses a [data transformer](/docs/server/data-transformers), your OpenAPI clients must use the same one. See [Transformers](#transformers) for setup and cross-language options.
-- **Subscriptions** — currently excluded from the generated spec. SSE support is planned.
+- **Subscriptions** — described as [Server-Sent Events](#subscriptions). `configureTRPCHeyApiClient` reads them for the Hey API client.
+- **Streamed queries and mutations** — a procedure that returns an async generator, or an object that holds a promise, is described in the [JSON lines format](#streamed-queries-and-mutations) that `httpBatchStreamLink` reads. Generated clients do not decode that format for you.
 - **Descriptions** — Zod `.describe()` calls and JSDoc comments on types, routers, and procedures, all become `description` fields in the spec.
 
 ## Generate the spec
@@ -85,6 +86,107 @@ const doc = await generateOpenAPIDocument('./src/server/router.ts', {
 
 The generator builds the spec by statically analysing your router's TypeScript types. It also tries to import the router file to pick up Zod `.describe()` text, and carries on from the types alone if that import fails. Because of that, point it at a module that only defines the router, not one that starts your server.
 
+## Subscriptions
+
+Each [subscription](/docs/server/subscriptions) is a `GET` operation that takes its input the same way a query does. It responds with `text/event-stream`. The response schema describes the JSON in the `data` of one event, without the `result.data` envelope that queries and mutations have.
+
+The stream carries these events:
+
+| Event name         | `data`                                     | When the server sends it                        |
+| ------------------ | ------------------------------------------ | ----------------------------------------------- |
+| None               | The yielded value, as JSON                 | For each value                                  |
+| `connected`        | A JSON object with options for the client  | First                                           |
+| `ping`             | Empty                                      | At an interval, if you turn on pings            |
+| `restore-id`       | Empty                                      | After a plain value that follows a tracked one  |
+| `return`           | Empty                                      | When the subscription ends                      |
+| `serialized-error` | The `error` object of the error response   | When the procedure throws or rejects its input  |
+
+A value sent with [`tracked()`](/docs/server/subscriptions#tracked) has its id in the event's `id` field, not in `data`. A `serialized-error` event arrives on a `200` response, not as an HTTP error status.
+
+### Reading a subscription with Hey API
+
+After you call [`configureTRPCHeyApiClient`](#hey-api-typescript), the `stream` of the generated SDK yields only the values of your procedure. If you pass a [data transformer](#transformers), each value is deserialized.
+
+```ts title='src/usage.ts'
+import { configureTRPCHeyApiClient } from '@trpc/openapi/heyapi';
+import { client } from './generated/client.gen';
+import { Sdk } from './generated/sdk.gen';
+
+configureTRPCHeyApiClient(client, { baseUrl: 'http://localhost:3000' });
+const sdk = new Sdk({ client });
+
+const controller = new AbortController();
+const { stream } = await sdk.onPostAdd({
+  query: { input: { channel: 'news' } },
+  signal: controller.signal,
+  onSseEvent: (event) => {
+    console.log(event.id); // the id of the last tracked() value
+    console.log(event.event); // the name of a control event, such as 'ping'
+  },
+  onSseError: (error) => {
+    console.log((error as Error).cause); // { error: <the tRPC error object> }
+    controller.abort();
+  },
+});
+
+for await (const post of stream) {
+  console.log(post);
+}
+```
+
+- **Ids and control events** arrive in `onSseEvent`. The stream does not yield them.
+- **An error of the procedure** arrives in `onSseError` as an `Error`. Its `cause.error` is the tRPC `error` object. The stream does not throw.
+- **Reconnects** are Hey API's. It connects again after every error and sends the last id in the `Last-Event-ID` header, which tRPC passes to your procedure as [`lastEventId`](/docs/server/subscriptions#tracked). It stops when you abort the `signal`, or after `sseMaxRetryAttempts` attempts.
+
+## Streamed queries and mutations
+
+A query or mutation streams when it returns an async generator, or an object with a promise or an async iterable in one of its properties. The server answers a plain `GET` or `POST` for such a procedure with a `415`. Only the request that [`httpBatchStreamLink`](/docs/client/links/httpBatchStreamLink) sends can call it, so that is the request the spec describes:
+
+- A `batch=1` query parameter and a `trpc-accept: application/jsonl` header, both required.
+- The input under the key `"0"`: `?input={"0":…}` for a query, `{"0":…}` as the body for a mutation.
+- A `200` response of JSON lines. The response schema describes one line.
+
+For this procedure:
+
+```ts
+const appRouter = t.router({
+  numbers: t.procedure.query(async function* () {
+    yield { n: 1 };
+    yield { n: 2 };
+    return 'done' as const;
+  }),
+});
+```
+
+the server sends these lines:
+
+```json
+{"0":[[0],[null,0,0]]}
+[0,0,[[{"result":0}],["result",0,1]]]
+[1,0,[[{"data":0}],["data",0,2]]]
+[2,0,[[0],[null,1,3]]]
+[3,1,[[{"n":1}]]]
+[3,1,[[{"n":2}]]]
+[3,0,[["done"]]]
+```
+
+- The first line is an object with the call under `"0"`. Every later line is a chunk: `[chunkId, status, value]`.
+- A value is `[[data], ...references]`. `[]` in place of `[data]` means `undefined`.
+- A reference is `[key, type, chunkId]`. It says that chunk `chunkId` fills the property `key` of `data`, or `data` itself when `key` is `null`. Until then that place holds `0`.
+- Type `0` is a promise. Status `0` carries its value, and status `1` carries the error object.
+- Type `1` is an async iterable. Status `1` carries a yielded value, status `0` carries the returned value and ends it, and status `2` carries the error object.
+
+In the schema, the `data` of a chunk is one of your own values (`{ n: number }` or `'done'` above), an object with `0` where a promise or iterable belongs, or one of the `result`, `data` and `error` envelopes that tRPC wraps the call in.
+
+:::caution
+
+- OpenAPI 3.1 has no keyword for the schema of one line of a stream, so the spec puts it in `schema` under `application/jsonl` and says so in the response description. A generator may read that as the schema of the whole body.
+- The server sends this body with the `content-type` from [`jsonl.contentType`](/docs/client/links/httpBatchStreamLink#configure-jsonl-streaming-options), which is `application/json` unless you set it.
+- `configureTRPCHeyApiClient` does not decode these lines, and the Hey API client fails to parse the body as JSON. Read the response as a stream and decode it yourself, or call the procedure with a tRPC client.
+- A generator typed `AsyncGenerator<T>` has a return type of `any`. The spec treats that as no return value.
+
+:::
+
 ## Generate a client from the spec
 
 Any OpenAPI client generator should work, but the most tested integration is with [Hey API](https://heyapi.dev/openapi-ts/get-started).
@@ -93,7 +195,8 @@ A generated client will produce typed SDK functions matching your tRPC procedure
 
 - **Queries** → `GET /procedure.path`
 - **Mutations** → `POST /procedure.path`
-- **Subscriptions** are ignored (SSE coming soon)
+- **Subscriptions** → `GET /procedure.path`, answered with [Server-Sent Events](#subscriptions)
+- **Streamed queries and mutations** → the same paths with `?batch=1`, answered with [JSON lines](#streamed-queries-and-mutations)
 
 ### Hey API (TypeScript)
 
@@ -362,4 +465,5 @@ error [api-path-removed-without-deprecation] in API GET /getBigInt
 - **Leaving the tRPC prefix out of the base URL.** The spec's paths are relative to where tRPC is mounted (`/user.create`), so if your adapter serves tRPC under `/trpc`, both `--server-url` and the client's `baseUrl` need to end in `/trpc`.
 - **Skipping `createTRPCHeyApiTypeResolvers()` when you use a transformer.** Without it, Hey API types `Date` fields as `string` and `bigint` fields as `number`.
 - **Configuring a transformer on the server only.** `configureTRPCHeyApiClient` needs the same `transformer` as your `initTRPC`, or rich types arrive still encoded.
-- **Expecting subscriptions in the spec.** The generator skips subscription procedures.
+- **Calling a streamed query like a plain one.** The server answers with a `415`. See [Streamed queries and mutations](#streamed-queries-and-mutations).
+- **Reading a subscription without `configureTRPCHeyApiClient`.** The Hey API stream then also yields tRPC's control events and the error object, and skips your transformer. See [Subscriptions](#subscriptions).
