@@ -277,6 +277,43 @@ describe('intersections', () => {
     }>();
   });
 
+  it('keeps a value that satisfies both records when their value types share a property', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure.query(
+          (): Record<string, { a: string; b?: string }> &
+            Record<string, { a?: string; b: string; label?: string }> => ({}),
+        ),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": {
+          "output": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "a": { "type": "string" },
+                "b": { "type": "string" },
+                "label": { "type": "string" },
+              },
+              "required": ["b"],
+              "additionalProperties": false,
+            },
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: void;
+        output: { [key: string]: { a?: string; b: string; label?: string } };
+      };
+    }>();
+  });
+
   it('nests the value types of a record intersection 14 levels deep', async () => {
     const doc = await generateOpenApiDoc(
       t.router({

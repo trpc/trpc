@@ -1259,9 +1259,15 @@ function convertIntersectionType(
   );
   const indexType = others.length > 0 ? type.getStringIndexType() : undefined;
   if (merged && constraint) {
-    merged.additionalProperties = indexType
+    const combined = indexType
       ? typeToJsonSchema(indexType, ctx, depth + 1)
       : constraint;
+    // Value types that share a property can't be merged yet, and their allOf of
+    // closed schemas would refuse every value. Keep the last constraint then,
+    // as before the combined type was converted.
+    merged.additionalProperties = combined.allOf
+      ? (others.at(-1) ?? constraint)
+      : combined;
   }
 
   return merged ?? { allOf: schemas };
