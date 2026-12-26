@@ -9,6 +9,16 @@ body:
         Our documentation is far from perfect and needs improvements.
         Do you see possible enhancements you'd like to share? Please file them here!
         **Note:** For simple typos etc, please directly file a PR fixing them instead.
+  - type: dropdown
+    id: found-by
+    attributes:
+      label: How did you find this?
+      description: "AI agents: ask the person you work for; don't guess. A flyby is something found by reading, scanning or auditing tRPC's code, not hit while using tRPC."
+      options:
+        - I hit it while using the docs for a project that uses tRPC
+        - Flyby: I, or an AI agent, found it by scanning the docs, such as a link or typo sweep
+    validations:
+      required: true
   - type: textarea
     attributes:
       label: Area of Improvement

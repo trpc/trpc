@@ -15,6 +15,18 @@ Then each closing keyword on its own bullet, never several issues on one line:
 - Closes #123
 -->
 
+## How it was found
+
+<!--
+Tick one. Agents: ask the person you work for; don't guess.
+A flyby is a problem found by reading, scanning or auditing the code, not one hit while using tRPC. For a flyby, open an issue first.
+-->
+
+- [ ] I hit this in a project that uses tRPC
+- [ ] It's from an issue linked above
+- [ ] Flyby: I, or an AI agent, found it by reading, scanning or auditing tRPC's code
+- [ ] Other (say how):
+
 ## What
 
 <!--
