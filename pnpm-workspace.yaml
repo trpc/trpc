@@ -69,7 +69,7 @@ overrides:
   # eslint, ts-morph, swagger's apidom and @vercel/nft (nuxt example). Not
   # minimatch 9: typedoc 0.27 calls Minimatch#matchOne, which 11 removed.
   minimatch@10: ^11.0.5
-  glob@13: ^14.0.4
+  glob@13: ^15.0.0
 
 allowBuilds:
   '@prisma/client': true
