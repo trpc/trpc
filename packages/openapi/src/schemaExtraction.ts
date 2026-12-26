@@ -128,7 +128,13 @@ export function extractZodDescriptions(schema: unknown): DescriptionMap | null {
   }
 
   // Walk object shape
-  walkZodShape(schema, '', { registry, map, seenLazy: new Set() });
+  walkZodShape(schema, '', {
+    registry,
+    map,
+    seenLazy: new Set(),
+    activeObjects: new Set(),
+    recursiveObjects: new Set(),
+  });
   if (map.properties.size > 0) hasAny = true;
 
   return hasAny ? map : null;
@@ -141,6 +147,10 @@ function walkZodShape(
     registry: $ZodRegistry<GlobalMeta>;
     map: DescriptionMap;
     seenLazy: Set<$ZodType>;
+    /** The objects being walked, outermost first. */
+    activeObjects: Set<$ZodType>;
+    /** Objects found to contain themselves. */
+    recursiveObjects: Set<$ZodType>;
   },
 ): void {
   const unwrapped = unwrapZodSchema(schema);
@@ -178,8 +188,16 @@ function walkZodShape(
   }
 
   const shape = zodObjectShape(unwrapped);
-  if (!shape) return;
+  if (!shape || ctx.recursiveObjects.has(unwrapped)) return;
+  if (ctx.activeObjects.has(unwrapped)) {
+    // A getter property led back to its own object. A recursive type becomes one
+    // component, so a single walk describes every use of it. Walking it again
+    // from each property would take exponential time for densely linked objects.
+    ctx.recursiveObjects.add(unwrapped);
+    return;
+  }
 
+  ctx.activeObjects.add(unwrapped);
   for (const [key, fieldSchema] of Object.entries(shape)) {
     const path = prefix ? `${prefix}.${key}` : key;
 
@@ -198,6 +216,7 @@ function walkZodShape(
     // Recurse into nested objects and arrays
     walkZodShape(unwrappedField, path, ctx);
   }
+  ctx.activeObjects.delete(unwrapped);
 }
 
 // ---------------------------------------------------------------------------

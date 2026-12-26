@@ -18,6 +18,24 @@ describe('extractZodDescriptions', () => {
   it('returns null for non-Zod values', () => {
     expect(extractZodDescriptions({ parse: () => undefined })).toBeNull();
   });
+
+  it('finishes when many recursive objects link to each other', () => {
+    // Taking every path through them separately would never finish
+    const nodes: z.ZodObject[] = Array.from({ length: 25 }, (_, id) =>
+      z.object({
+        id: z.string().describe(`ID ${id}`),
+        get links() {
+          return z.object(
+            Object.fromEntries(nodes.map((node, i) => [`node${i}`, node])),
+          );
+        },
+      }),
+    );
+
+    const properties = extractZodDescriptions(nodes[0])?.properties;
+    expect(properties?.get('id')).toBe('ID 0');
+    expect(properties?.get('links.node1.id')).toBe('ID 1');
+  });
 });
 
 describe('collectRuntimeDescriptions', () => {

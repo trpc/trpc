@@ -747,6 +747,52 @@ describe('descriptions', () => {
       }>();
     });
 
+    it('collects descriptions from a zod object that refers to itself through a getter', async () => {
+      const getterCategorySchema: z.ZodType<LazyCategory> = z.object({
+        name: z.string().describe('Category name'),
+        get children() {
+          return z.array(getterCategorySchema);
+        },
+      });
+
+      const doc = await generateOpenApiDoc(
+        t.router({
+          procedure: baseProcedure
+            .input(getterCategorySchema)
+            .query(({ input }) => input.name),
+        }),
+      );
+      await expect(doc).toBeValidOpenApiDoc();
+      expect(doc).toMatchInlineSnapshot(`
+        {
+          "GET /procedure": {
+            "input": { "$ref": "#/components/schemas/LazyCategory" },
+            "output": { "type": "string" },
+          },
+          "#/components/schemas": {
+            "LazyCategory": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string", "description": "Category name" },
+                "children": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/LazyCategory" },
+                },
+              },
+              "required": ["name", "children"],
+              "additionalProperties": false,
+            },
+          },
+        }
+      `);
+      await expect(doc).toGenerateHeyApiTypes<{
+        procedure: {
+          input: LazyCategory;
+          output: string;
+        };
+      }>();
+    });
+
     it('merges chained zod inputs and keeps both sets of descriptions', async () => {
       const doc = await generateOpenApiDoc(
         t.router({
