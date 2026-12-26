@@ -10,6 +10,23 @@ body:
     attributes:
       value: |
         Thank you for taking the time to file a feature request. Please fill out this form as completely as possible.
+  - type: dropdown
+    id: found-by
+    attributes:
+      label: How did you find this?
+      options:
+        - Using tRPC
+        - 'Flyby: reading, scanning or auditing the code'
+    validations:
+      required: true
+  - type: input
+    id: ai-model
+    attributes:
+      label: AI model
+      description: The model that helped write this, with its effort level, or "None".
+      placeholder: Claude Opus 5.5 High
+    validations:
+      required: true
   - type: textarea
     attributes:
       label: Describe the feature you'd like to request

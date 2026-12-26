@@ -39,6 +39,9 @@ Write "None" if no page or route changes.
 
 <!-- The regression check: the test that fails without this change, in one line. Or how you checked it by hand. Don't list every test you ran; CI shows that. -->
 
-## AI model
+## Origin
 
-<!-- The AI model that wrote or helped with this change, with its effort level if it has one: "Claude Opus 5.5 High". Write "None" if you used none. -->
+<!-- A flyby is found by reading or scanning the code, not by using tRPC: open an issue instead. -->
+
+- Found: <!-- using tRPC, from an issue linked above, or flyby -->
+- AI model: <!-- with effort level, such as "Claude Opus 5.5 High", or "None" -->
