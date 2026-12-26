@@ -741,7 +741,7 @@ export function createRootHooks<
         const defaultOpts = queryClient.getQueryDefaults(queryOption.queryKey);
         if (
           queryOption.trpc?.ssr !== false &&
-          (query.enabled ?? defaultOpts?.enabled) !== false &&
+          { ...defaultOpts, ...query }.enabled !== false &&
           !queryClient.getQueryCache().find({ queryKey: queryOption.queryKey })
         ) {
           void prefetchQuery(queryOption.queryKey, queryOption as any);
