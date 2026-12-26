@@ -19,7 +19,10 @@ import type { SchemaObject } from './types';
 export interface DescriptionMap {
   /** Top-level description on the schema itself (empty-string key). */
   self?: string;
-  /** Property-path → description, e.g. `"name"` or `"address.street"`. */
+  /**
+   * Property-path → description, e.g. `"name"` or `"address.street"`. `[]` stands
+   * for the items of an array: `"tags.[]"`, `"users.[].name"`.
+   */
   properties: Map<string, string>;
 }
 
@@ -169,11 +172,11 @@ function walkZodShape(
         ? ctx.registry.get(unwrappedElement)
         : undefined;
     const elemDesc = elemMeta?.description ?? innerElemMeta?.description;
+    const itemsPath = prefix ? `${prefix}.[]` : '[]';
     if (elemDesc) {
-      const itemsPath = prefix ? `${prefix}.[]` : '[]';
       ctx.map.properties.set(itemsPath, elemDesc);
     }
-    walkZodShape(element, prefix, ctx);
+    walkZodShape(element, itemsPath, ctx);
     return;
   }
 
@@ -363,7 +366,10 @@ function resolveSchemaRef(
   schema: SchemaObject,
   schemas?: Record<string, SchemaObject>,
 ): SchemaObject | null {
-  const ref = schema.$ref;
+  // `setLeafDescription` wraps a described `$ref` in an `allOf`
+  const ref =
+    schema.$ref ??
+    (schema.allOf?.length === 1 ? schema.allOf[0]?.$ref : undefined);
   if (!ref) {
     return schema;
   }
@@ -384,7 +390,7 @@ function getArrayItemsSchema(schema: SchemaObject): SchemaObject | null {
 }
 
 function unwrapNullable(schema: SchemaObject): SchemaObject {
-  const members = schema.anyOf ?? [];
+  const members = schema.oneOf ?? schema.anyOf ?? [];
   const nonNull = members.filter((member) => member.type !== 'null');
   const [only] = nonNull;
   return members.length === 2 && nonNull.length === 1 && only ? only : schema;
@@ -422,39 +428,22 @@ function setNestedDescription({
   const [head, ...rest] = pathParts;
   if (!head) return;
 
-  // `[]` means "array items" — navigate to the `items` sub-schema
-  if (head === '[]') {
-    const items = getArrayItemsSchema(schema);
-    if (!items) return;
-    if (rest.length === 0) {
-      setLeafDescription(items, description);
-    } else {
-      const item = unwrapNullable(items);
-      const target = resolveSchemaRef(item, schemas) ?? item;
-      setNestedDescription({
-        schema: target,
-        pathParts: rest,
-        description,
-        schemas,
-      });
-    }
-    return;
-  }
-
-  const propSchema = getPropertySchema(schema, head);
-  if (!propSchema) return;
+  // The path doesn't name the nullable or `$ref` around a schema
+  const nonNull = unwrapNullable(schema);
+  const parent = unwrapNullable(resolveSchemaRef(nonNull, schemas) ?? nonNull);
+  // `[]` means "array items"
+  const child =
+    head === '[]'
+      ? getArrayItemsSchema(parent)
+      : getPropertySchema(parent, head);
+  if (!child) return;
 
   if (rest.length === 0) {
     // Leaf — Zod .describe() takes priority over JSDoc
-    setLeafDescription(propSchema, description);
+    setLeafDescription(child, description);
   } else {
-    // For arrays, step through `items` transparently
-    const target = unwrapNullable(
-      getArrayItemsSchema(propSchema) ?? propSchema,
-    );
-    const resolvedTarget = resolveSchemaRef(target, schemas) ?? target;
     setNestedDescription({
-      schema: resolvedTarget,
+      schema: child,
       pathParts: rest,
       description,
       schemas,

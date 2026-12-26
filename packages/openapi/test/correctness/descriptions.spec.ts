@@ -39,6 +39,11 @@ type LazyCategory = {
   children: LazyCategory[];
 };
 
+type NullableCategory = {
+  name: string;
+  children: NullableCategory[];
+} | null;
+
 type DeepCategory = {
   name: string;
   children: Array<{
@@ -494,6 +499,243 @@ describe('descriptions', () => {
         procedure: {
           input: { address: { street: string } };
           output: string;
+        };
+      }>();
+    });
+
+    it('describes properties of the zod objects in a direct array', async () => {
+      const doc = await generateOpenApiDoc(
+        t.router({
+          procedure: baseProcedure
+            .output(z.array(z.object({ id: z.string().describe('User ID') })))
+            .query(() => [{ id: '1' }]),
+        }),
+      );
+      await expect(doc).toBeValidOpenApiDoc();
+      expect(doc).toMatchInlineSnapshot(`
+        {
+          "GET /procedure": {
+            "output": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": { "id": { "type": "string", "description": "User ID" } },
+                "required": ["id"],
+                "additionalProperties": false,
+              },
+            },
+          },
+        }
+      `);
+      await expect(doc).toGenerateHeyApiTypes<{
+        procedure: { input: void; output: Array<{ id: string }> };
+      }>();
+    });
+
+    it('describes the elements of an array property at each level', async () => {
+      const doc = await generateOpenApiDoc(
+        t.router({
+          procedure: baseProcedure
+            .input(
+              z.object({
+                tags: z.array(z.string().describe('Tag')),
+                grid: z.array(
+                  z.array(z.number().describe('Cell')).describe('Row'),
+                ),
+              }),
+            )
+            .query(({ input }) => input.tags.length),
+        }),
+      );
+      await expect(doc).toBeValidOpenApiDoc();
+      expect(doc).toMatchInlineSnapshot(`
+        {
+          "GET /procedure": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "tags": {
+                  "type": "array",
+                  "items": { "type": "string", "description": "Tag" },
+                },
+                "grid": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "items": { "type": "number", "description": "Cell" },
+                    "description": "Row",
+                  },
+                },
+              },
+              "required": ["tags", "grid"],
+              "additionalProperties": false,
+            },
+            "output": { "type": "number" },
+          },
+        }
+      `);
+      await expect(doc).toGenerateHeyApiTypes<{
+        procedure: {
+          input: { tags: Array<string>; grid: Array<Array<number>> };
+          output: number;
+        };
+      }>();
+    });
+
+    it('describes the items of a $ref array and their properties', async () => {
+      const lazyCategorySchema: z.ZodType<LazyCategory> = z.lazy(() =>
+        z.object({
+          name: z.string().describe('Category name'),
+          children: z.array(lazyCategorySchema),
+        }),
+      );
+
+      const doc = await generateOpenApiDoc(
+        t.router({
+          procedure: baseProcedure
+            .output(z.array(lazyCategorySchema.describe('Root category')))
+            .query(() => []),
+        }),
+      );
+      await expect(doc).toBeValidOpenApiDoc();
+      expect(doc).toMatchInlineSnapshot(`
+        {
+          "GET /procedure": {
+            "output": {
+              "type": "array",
+              "items": {
+                "allOf": [{ "$ref": "#/components/schemas/LazyCategory" }],
+                "description": "Root category",
+              },
+            },
+          },
+          "#/components/schemas": {
+            "LazyCategory": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string", "description": "Category name" },
+                "children": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/LazyCategory" },
+                },
+              },
+              "required": ["name", "children"],
+              "additionalProperties": false,
+            },
+          },
+        }
+      `);
+      await expect(doc).toGenerateHeyApiTypes<{
+        procedure: { input: void; output: Array<LazyCategory> };
+      }>();
+    });
+
+    it('describes properties of a nullable component', async () => {
+      const nullableCategorySchema: z.ZodType<NullableCategory> = z.lazy(() =>
+        z
+          .object({
+            name: z.string().describe('Category name'),
+            children: z.array(nullableCategorySchema),
+          })
+          .nullable(),
+      );
+
+      const doc = await generateOpenApiDoc(
+        t.router({
+          procedure: baseProcedure
+            .output(z.array(nullableCategorySchema))
+            .query(() => []),
+        }),
+      );
+      await expect(doc).toBeValidOpenApiDoc();
+      expect(doc).toMatchInlineSnapshot(`
+        {
+          "GET /procedure": {
+            "output": {
+              "type": "array",
+              "items": { "$ref": "#/components/schemas/NullableCategory" },
+            },
+          },
+          "#/components/schemas": {
+            "NullableCategory": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "name": { "type": "string", "description": "Category name" },
+                    "children": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/NullableCategory" },
+                    },
+                  },
+                  "required": ["name", "children"],
+                  "additionalProperties": false,
+                },
+                { "type": "null" },
+              ],
+            },
+          },
+        }
+      `);
+      await expect(doc).toGenerateHeyApiTypes<{
+        procedure: { input: void; output: Array<NullableCategory> };
+      }>();
+    });
+
+    it('describes properties of nullable zod objects', async () => {
+      const doc = await generateOpenApiDoc(
+        t.router({
+          procedure: baseProcedure
+            .output(
+              z
+                .object({
+                  name: z.string().describe('User name'),
+                  address: z
+                    .object({ street: z.string().describe('Street name') })
+                    .nullable(),
+                })
+                .nullable(),
+            )
+            .query(() => null),
+        }),
+      );
+      await expect(doc).toBeValidOpenApiDoc();
+      expect(doc).toMatchInlineSnapshot(`
+        {
+          "GET /procedure": {
+            "output": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "name": { "type": "string", "description": "User name" },
+                    "address": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "street": { "type": "string", "description": "Street name" },
+                          },
+                          "required": ["street"],
+                          "additionalProperties": false,
+                        },
+                        { "type": "null" },
+                      ],
+                    },
+                  },
+                  "required": ["name", "address"],
+                  "additionalProperties": false,
+                },
+                { "type": "null" },
+              ],
+            },
+          },
+        }
+      `);
+      await expect(doc).toGenerateHeyApiTypes<{
+        procedure: {
+          input: void;
+          output: { name: string; address: { street: string } | null } | null;
         };
       }>();
     });
