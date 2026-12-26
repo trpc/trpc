@@ -913,15 +913,23 @@ export default function transform(
             ]),
           );
         }
-      } else if (dataElement && !queryElement) {
-        declarator.id = j.objectPattern([
-          j.objectProperty.from({
-            key: j.identifier('data'),
-            value: dataElement as Identifier,
-            shorthand:
-              j.Identifier.check(dataElement) && dataElement.name === 'data',
-          }),
-        ]);
+      } else if (
+        j.ObjectPattern.check(queryElement) ||
+        (dataElement && !queryElement)
+      ) {
+        // `[data, { refetch }]` → `{ data, refetch }`
+        const properties = queryElement?.properties ?? [];
+        if (dataElement) {
+          properties.unshift(
+            j.objectProperty.from({
+              key: j.identifier('data'),
+              value: dataElement as Identifier,
+              shorthand:
+                j.Identifier.check(dataElement) && dataElement.name === 'data',
+            }),
+          );
+        }
+        declarator.id = j.objectPattern(properties);
       } else {
         return;
       }
