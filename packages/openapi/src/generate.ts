@@ -2615,7 +2615,7 @@ const EVENT_STREAM_DESCRIPTION =
   'A stream of server-sent events. Each value the subscription yields is an event without an `event` name, with the value as JSON in `data`. A value sent with `tracked()` also sets the event `id`. tRPC also sends `connected`, `ping`, `restore-id` and `return` events, and a `serialized-error` event whose `data` is the `error` object of the error response.';
 
 const JSONL_STREAM_DESCRIPTION =
-  'A stream of JSON lines, as `httpBatchStreamLink` reads it. The schema describes one line. The first line is an object with the call under `"0"`. Each later line is a chunk `[chunkId, status, value]` that settles a promise or an async iterable an earlier line announced. A value is `[[data], ...references]`, and `[]` in place of `[data]` means `undefined`. A reference `[key, type, chunkId]` says that chunk `chunkId` fills the property `key` of `data`, or `data` itself when `key` is `null`; until then that place holds `0`. Type `0` is a promise: status `0` carries its value and status `1` the error object. Type `1` is an async iterable: status `1` carries a yielded value, status `0` the returned value and ends it, and status `2` carries the error object. The server sends this body with the `content-type` set in `jsonl.contentType`, which is `application/json` unless you change it.';
+  'A stream of JSON lines, as `httpBatchStreamLink` reads it. The first line is an object with the call under `"0"`. Each later line is a chunk `[chunkId, status, value]` that settles a promise or an async iterable an earlier line announced. A value is `[[data], ...references]`, and `[]` in place of `[data]` means `undefined`. A reference `[key, type, chunkId]` says that chunk `chunkId` fills the property `key` of `data`, or `data` itself when `key` is `null`; until then that place holds `0`. Type `0` is a promise: status `0` carries its value and status `1` the error object. Type `1` is an async iterable: status `1` carries a yielded value, status `0` the returned value and ends it, and status `2` carries the error object. The server sends this body with the `content-type` set in `jsonl.contentType`, which is `application/json` unless you change it.';
 
 const JSONL_REFERENCE: SchemaObject = {
   type: 'array',
@@ -2679,6 +2679,40 @@ function buildJsonlLineSchema(
   };
 }
 
+const EVENT_STREAM_CONTROL_EVENT: SchemaObject = {
+  type: 'object',
+  properties: {
+    event: {
+      enum: ['connected', 'ping', 'restore-id', 'return', 'serialized-error'],
+    },
+    id: { type: 'string' },
+  },
+  required: ['event'],
+};
+
+function buildEventSchema(value: SchemaObject | null): SchemaObject {
+  return {
+    oneOf: [
+      {
+        type: 'object',
+        properties: {
+          data: {
+            type: 'string',
+            contentMediaType: 'application/json',
+            ...(value && isNonEmptySchema(value)
+              ? { contentSchema: value }
+              : {}),
+          },
+          id: { type: 'string' },
+        },
+        required: ['data'],
+        not: { required: ['event'] },
+      },
+      EVENT_STREAM_CONTROL_EVENT,
+    ],
+  };
+}
+
 function wrapInBatch(schema: SchemaObject, required: boolean): SchemaObject {
   return {
     type: 'object',
@@ -2697,7 +2731,10 @@ function buildSuccessResponse(
       description: JSONL_STREAM_DESCRIPTION,
       content: {
         'application/jsonl': {
-          schema: buildJsonlLineSchema(proc.jsonlPayloadSchemas, errorShape),
+          itemSchema: buildJsonlLineSchema(
+            proc.jsonlPayloadSchemas,
+            errorShape,
+          ),
         },
       },
     };
@@ -2711,14 +2748,10 @@ function buildSuccessResponse(
     };
   }
 
-  const { outputSchema } = proc;
   return {
     description: EVENT_STREAM_DESCRIPTION,
     content: {
-      'text/event-stream':
-        outputSchema && isNonEmptySchema(outputSchema)
-          ? { schema: outputSchema }
-          : {},
+      'text/event-stream': { itemSchema: buildEventSchema(proc.outputSchema) },
     },
   };
 }

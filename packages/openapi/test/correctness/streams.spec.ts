@@ -23,6 +23,20 @@ describe('streams', () => {
     }>();
   });
 
+  it('gets no response type from hey-api, which does not read JSON lines', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure.query(async function* () {
+          yield 'tick';
+        }),
+      }),
+    );
+
+    await expect(doc).toGenerateHeyApiNamedTypes<{
+      ProcedureResponses: { 200: unknown };
+    }>();
+  });
+
   it('prints the whole operation of a stream', async () => {
     const doc = await generateOpenApiDoc(
       t.router({
@@ -36,221 +50,221 @@ describe('streams', () => {
 
     expect(JSON.stringify(doc.paths?.['/procedure'], null, 2))
       .toMatchInlineSnapshot(`
-      "{
-        "get": {
-          "operationId": "procedure",
-          "tags": [
-            "procedure"
-          ],
-          "responses": {
-            "200": {
-              "description": "A stream of JSON lines, as \`httpBatchStreamLink\` reads it. The schema describes one line. The first line is an object with the call under \`\\"0\\"\`. Each later line is a chunk \`[chunkId, status, value]\` that settles a promise or an async iterable an earlier line announced. A value is \`[[data], ...references]\`, and \`[]\` in place of \`[data]\` means \`undefined\`. A reference \`[key, type, chunkId]\` says that chunk \`chunkId\` fills the property \`key\` of \`data\`, or \`data\` itself when \`key\` is \`null\`; until then that place holds \`0\`. Type \`0\` is a promise: status \`0\` carries its value and status \`1\` the error object. Type \`1\` is an async iterable: status \`1\` carries a yielded value, status \`0\` the returned value and ends it, and status \`2\` carries the error object. The server sends this body with the \`content-type\` set in \`jsonl.contentType\`, which is \`application/json\` unless you change it.",
-              "content": {
-                "application/jsonl": {
-                  "schema": {
-                    "oneOf": [
-                      {
-                        "type": "object",
-                        "properties": {
-                          "0": {
-                            "type": "array",
-                            "prefixItems": [
-                              {
-                                "type": "array",
-                                "items": {
-                                  "const": 0
-                                },
-                                "maxItems": 1
-                              }
-                            ],
-                            "items": {
+        "{
+          "get": {
+            "operationId": "procedure",
+            "tags": [
+              "procedure"
+            ],
+            "responses": {
+              "200": {
+                "description": "A stream of JSON lines, as \`httpBatchStreamLink\` reads it. The first line is an object with the call under \`\\"0\\"\`. Each later line is a chunk \`[chunkId, status, value]\` that settles a promise or an async iterable an earlier line announced. A value is \`[[data], ...references]\`, and \`[]\` in place of \`[data]\` means \`undefined\`. A reference \`[key, type, chunkId]\` says that chunk \`chunkId\` fills the property \`key\` of \`data\`, or \`data\` itself when \`key\` is \`null\`; until then that place holds \`0\`. Type \`0\` is a promise: status \`0\` carries its value and status \`1\` the error object. Type \`1\` is an async iterable: status \`1\` carries a yielded value, status \`0\` the returned value and ends it, and status \`2\` carries the error object. The server sends this body with the \`content-type\` set in \`jsonl.contentType\`, which is \`application/json\` unless you change it.",
+                "content": {
+                  "application/jsonl": {
+                    "itemSchema": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "0": {
                               "type": "array",
                               "prefixItems": [
                                 {
-                                  "type": [
-                                    "string",
-                                    "integer",
-                                    "null"
-                                  ]
-                                },
-                                {
-                                  "enum": [
-                                    0,
-                                    1
-                                  ]
-                                },
-                                {
-                                  "type": "integer"
+                                  "type": "array",
+                                  "items": {
+                                    "const": 0
+                                  },
+                                  "maxItems": 1
                                 }
                               ],
-                              "items": false,
-                              "minItems": 3
-                            },
-                            "minItems": 1
-                          }
-                        },
-                        "required": [
-                          "0"
-                        ],
-                        "additionalProperties": false
-                      },
-                      {
-                        "type": "array",
-                        "prefixItems": [
-                          {
-                            "type": "integer"
-                          },
-                          {
-                            "enum": [
-                              0,
-                              1,
-                              2
-                            ]
-                          },
-                          {
-                            "anyOf": [
-                              {
+                              "items": {
                                 "type": "array",
                                 "prefixItems": [
                                   {
-                                    "type": "array",
-                                    "items": {
-                                      "anyOf": [
-                                        {
-                                          "type": "object",
-                                          "properties": {
-                                            "result": {
-                                              "const": 0
-                                            }
-                                          },
-                                          "required": [
-                                            "result"
-                                          ],
-                                          "additionalProperties": false
-                                        },
-                                        {
-                                          "type": "object",
-                                          "properties": {
-                                            "data": {
-                                              "const": 0
-                                            }
-                                          },
-                                          "required": [
-                                            "data"
-                                          ],
-                                          "additionalProperties": false
-                                        },
-                                        {
-                                          "type": "object",
-                                          "properties": {
-                                            "error": {
-                                              "$ref": "#/components/schemas/DefaultErrorShape"
-                                            }
-                                          },
-                                          "required": [
-                                            "error"
-                                          ],
-                                          "additionalProperties": false
-                                        },
-                                        {
-                                          "const": 0
-                                        },
-                                        {
-                                          "type": "string"
-                                        }
-                                      ]
-                                    },
-                                    "maxItems": 1
+                                    "type": [
+                                      "string",
+                                      "integer",
+                                      "null"
+                                    ]
+                                  },
+                                  {
+                                    "enum": [
+                                      0,
+                                      1
+                                    ]
+                                  },
+                                  {
+                                    "type": "integer"
                                   }
                                 ],
-                                "items": {
+                                "items": false,
+                                "minItems": 3
+                              },
+                              "minItems": 1
+                            }
+                          },
+                          "required": [
+                            "0"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "array",
+                          "prefixItems": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "enum": [
+                                0,
+                                1,
+                                2
+                              ]
+                            },
+                            {
+                              "anyOf": [
+                                {
                                   "type": "array",
                                   "prefixItems": [
                                     {
-                                      "type": [
-                                        "string",
-                                        "integer",
-                                        "null"
-                                      ]
-                                    },
-                                    {
-                                      "enum": [
-                                        0,
-                                        1
-                                      ]
-                                    },
-                                    {
-                                      "type": "integer"
+                                      "type": "array",
+                                      "items": {
+                                        "anyOf": [
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "result": {
+                                                "const": 0
+                                              }
+                                            },
+                                            "required": [
+                                              "result"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "data": {
+                                                "const": 0
+                                              }
+                                            },
+                                            "required": [
+                                              "data"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "error": {
+                                                "$ref": "#/components/schemas/DefaultErrorShape"
+                                              }
+                                            },
+                                            "required": [
+                                              "error"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "const": 0
+                                          },
+                                          {
+                                            "type": "string"
+                                          }
+                                        ]
+                                      },
+                                      "maxItems": 1
                                     }
                                   ],
-                                  "items": false,
-                                  "minItems": 3
+                                  "items": {
+                                    "type": "array",
+                                    "prefixItems": [
+                                      {
+                                        "type": [
+                                          "string",
+                                          "integer",
+                                          "null"
+                                        ]
+                                      },
+                                      {
+                                        "enum": [
+                                          0,
+                                          1
+                                        ]
+                                      },
+                                      {
+                                        "type": "integer"
+                                      }
+                                    ],
+                                    "items": false,
+                                    "minItems": 3
+                                  },
+                                  "minItems": 1
                                 },
-                                "minItems": 1
-                              },
-                              {
-                                "$ref": "#/components/schemas/DefaultErrorShape"
-                              }
-                            ]
-                          }
-                        ],
-                        "items": false,
-                        "minItems": 3
-                      }
-                    ]
+                                {
+                                  "$ref": "#/components/schemas/DefaultErrorShape"
+                                }
+                              ]
+                            }
+                          ],
+                          "items": false,
+                          "minItems": 3
+                        }
+                      ]
+                    }
                   }
                 }
+              },
+              "default": {
+                "$ref": "#/components/responses/Error"
               }
             },
-            "default": {
-              "$ref": "#/components/responses/Error"
-            }
-          },
-          "parameters": [
-            {
-              "name": "batch",
-              "in": "query",
-              "required": true,
-              "schema": {
-                "type": "integer",
-                "const": 1
-              }
-            },
-            {
-              "name": "input",
-              "in": "query",
-              "required": true,
-              "style": "deepObject",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "properties": {
-                      "0": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "0"
-                    ],
-                    "additionalProperties": false
+            "parameters": [
+              {
+                "name": "batch",
+                "in": "query",
+                "required": true,
+                "schema": {
+                  "type": "integer",
+                  "const": 1
+                }
+              },
+              {
+                "name": "input",
+                "in": "query",
+                "required": true,
+                "style": "deepObject",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "type": "object",
+                      "properties": {
+                        "0": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "0"
+                      ],
+                      "additionalProperties": false
+                    }
                   }
                 }
+              },
+              {
+                "name": "trpc-accept",
+                "in": "header",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "application/jsonl"
+                }
               }
-            },
-            {
-              "name": "trpc-accept",
-              "in": "header",
-              "required": true,
-              "schema": {
-                "type": "string",
-                "const": "application/jsonl"
-              }
-            }
-          ]
-        }
-      }"
-    `);
+            ]
+          }
+        }"
+      `);
   });
 
   it('takes the input under the batch index', async () => {

@@ -23,6 +23,79 @@ describe('subscriptions', () => {
     }>();
   });
 
+  it('prints the whole response of a subscription', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure.subscription(async function* () {
+          yield 'tick';
+        }),
+      }),
+    );
+
+    expect(
+      JSON.stringify(
+        doc.paths?.['/procedure']?.get?.responses?.['200'],
+        null,
+        2,
+      ),
+    ).toMatchInlineSnapshot(`
+      "{
+        "description": "A stream of server-sent events. Each value the subscription yields is an event without an \`event\` name, with the value as JSON in \`data\`. A value sent with \`tracked()\` also sets the event \`id\`. tRPC also sends \`connected\`, \`ping\`, \`restore-id\` and \`return\` events, and a \`serialized-error\` event whose \`data\` is the \`error\` object of the error response.",
+        "content": {
+          "text/event-stream": {
+            "itemSchema": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "string",
+                      "contentMediaType": "application/json",
+                      "contentSchema": {
+                        "type": "string"
+                      }
+                    },
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "not": {
+                    "required": [
+                      "event"
+                    ]
+                  }
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "event": {
+                      "enum": [
+                        "connected",
+                        "ping",
+                        "restore-id",
+                        "return",
+                        "serialized-error"
+                      ]
+                    },
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "event"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }"
+    `);
+  });
+
   it('takes the input as a query parameter', async () => {
     const doc = await generateOpenApiDoc(
       t.router({
@@ -75,7 +148,6 @@ describe('subscriptions', () => {
         },
       }
     `);
-    expect(JSON.stringify(doc)).not.toContain('"id"');
     await expect(doc).toGenerateHeyApiTypes<{
       procedure: { input: void; output: { text: string } };
     }>();
@@ -122,7 +194,7 @@ describe('subscriptions', () => {
     }>();
   });
 
-  it('leaves the schema out when a tracked value is unknown', async () => {
+  it('leaves the content schema out when a tracked value is unknown', async () => {
     const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.subscription(async function* () {

@@ -58,12 +58,9 @@ type StreamPayloadOf<TLine> = TLine extends readonly [
     : never
   : never;
 
-export type HeyApiStream<
-  TData extends DataShape,
-  TResponses extends { 200: unknown },
-> = {
+export type HeyApiStream<TData extends DataShape, TLine> = {
   input: StreamInputOf<TData>;
-  output: StreamPayloadOf<TResponses[200]>;
+  output: StreamPayloadOf<TLine>;
 };
 
 export type HeyApiSubscription<

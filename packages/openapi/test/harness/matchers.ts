@@ -8,7 +8,7 @@ import {
 } from 'typescript/ast';
 import { expect } from 'vitest';
 import { createTRPCHeyApiTypeResolvers } from '../../src/heyapi';
-import type { Document, OperationObject } from '../../src/types';
+import type { Document, OperationObject, SchemaObject } from '../../src/types';
 import { generateHeyApiOutput } from './heyApiCodegen';
 import {
   collectVisibleTypeDeclarations,
@@ -41,10 +41,34 @@ function hash(value: string): string {
   return createHash('sha256').update(value).digest('hex').slice(0, 16);
 }
 
+function streamLineSchemas(doc: Document): Record<string, SchemaObject> {
+  const lines: Record<string, SchemaObject> = {};
+  for (const pathItem of Object.values(doc.paths ?? {})) {
+    for (const operation of Object.values(pathItem ?? {})) {
+      const { operationId, responses } = operation as OperationObject;
+      const success = responses?.['200'];
+      const line =
+        success && 'content' in success
+          ? success.content?.['application/jsonl']?.itemSchema
+          : undefined;
+      if (operationId && line) {
+        lines[`${pascalCase(operationId)}Line`] = line;
+      }
+    }
+  }
+  return lines;
+}
+
 function generateHeyApiTypes(doc: Document): Promise<string> {
   return generateHeyApiOutput({
     cacheRoot,
-    doc,
+    doc: {
+      ...doc,
+      components: {
+        ...doc.components,
+        schemas: { ...doc.components?.schemas, ...streamLineSchemas(doc) },
+      },
+    },
     plugins: [
       {
         name: '@hey-api/typescript',
@@ -68,10 +92,16 @@ function successMediaType(operation: OperationObject): string | undefined {
     : undefined;
 }
 
-const HELPER_BY_MEDIA_TYPE: Record<string, string> = {
-  'text/event-stream': 'HeyApiSubscription',
-  'application/jsonl': 'HeyApiStream',
-};
+function heyApiProcedureType(operation: OperationObject, name: string): string {
+  switch (successMediaType(operation)) {
+    case 'text/event-stream':
+      return `HeyApiSubscription<Gen.${name}Data, Gen.${name}Responses>`;
+    case 'application/jsonl':
+      return `HeyApiStream<Gen.${name}Data, Gen.${name}Line>`;
+    default:
+      return `HeyApiProcedure<Gen.${name}Data, Gen.${name}Responses>`;
+  }
+}
 
 function procedureTypes(doc: Document): string {
   const entries = Object.values(doc.paths ?? {}).flatMap((pathItem) =>
@@ -80,12 +110,11 @@ function procedureTypes(doc: Document): string {
       if (!operationId) {
         return [];
       }
-      const name = pascalCase(operationId);
-      const helper =
-        HELPER_BY_MEDIA_TYPE[
-          successMediaType(operation as OperationObject) ?? ''
-        ] ?? 'HeyApiProcedure';
-      return `${JSON.stringify(operationId)}: ${helper}<Gen.${name}Data, Gen.${name}Responses>`;
+      const type = heyApiProcedureType(
+        operation as OperationObject,
+        pascalCase(operationId),
+      );
+      return `${JSON.stringify(operationId)}: ${type}`;
     }),
   );
   return `{ ${entries.join('; ')} }`;

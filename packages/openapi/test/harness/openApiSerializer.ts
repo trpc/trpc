@@ -14,7 +14,7 @@ const EVENT_STREAM_DESCRIPTION =
   'A stream of server-sent events. Each value the subscription yields is an event without an `event` name, with the value as JSON in `data`. A value sent with `tracked()` also sets the event `id`. tRPC also sends `connected`, `ping`, `restore-id` and `return` events, and a `serialized-error` event whose `data` is the `error` object of the error response.';
 
 const JSONL_STREAM_DESCRIPTION =
-  'A stream of JSON lines, as `httpBatchStreamLink` reads it. The schema describes one line. The first line is an object with the call under `"0"`. Each later line is a chunk `[chunkId, status, value]` that settles a promise or an async iterable an earlier line announced. A value is `[[data], ...references]`, and `[]` in place of `[data]` means `undefined`. A reference `[key, type, chunkId]` says that chunk `chunkId` fills the property `key` of `data`, or `data` itself when `key` is `null`; until then that place holds `0`. Type `0` is a promise: status `0` carries its value and status `1` the error object. Type `1` is an async iterable: status `1` carries a yielded value, status `0` the returned value and ends it, and status `2` carries the error object. The server sends this body with the `content-type` set in `jsonl.contentType`, which is `application/json` unless you change it.';
+  'A stream of JSON lines, as `httpBatchStreamLink` reads it. The first line is an object with the call under `"0"`. Each later line is a chunk `[chunkId, status, value]` that settles a promise or an async iterable an earlier line announced. A value is `[[data], ...references]`, and `[]` in place of `[data]` means `undefined`. A reference `[key, type, chunkId]` says that chunk `chunkId` fills the property `key` of `data`, or `data` itself when `key` is `null`; until then that place holds `0`. Type `0` is a promise: status `0` carries its value and status `1` the error object. Type `1` is an async iterable: status `1` carries a yielded value, status `0` the returned value and ends it, and status `2` carries the error object. The server sends this body with the `content-type` set in `jsonl.contentType`, which is `application/json` unless you change it.';
 
 const JSONL_PLACEHOLDER = { const: 0 };
 
@@ -107,11 +107,46 @@ function successEnvelope(data: SchemaObject | undefined, required: boolean) {
   };
 }
 
-function eventStream(schema: SchemaObject | undefined) {
-  const hasSchema = schema !== undefined && Object.keys(schema).length > 0;
+function eventStream(value: SchemaObject | undefined) {
   return {
     description: EVENT_STREAM_DESCRIPTION,
-    content: { 'text/event-stream': hasSchema ? { schema } : {} },
+    content: {
+      'text/event-stream': {
+        itemSchema: {
+          oneOf: [
+            {
+              type: 'object',
+              properties: {
+                data: {
+                  type: 'string',
+                  contentMediaType: 'application/json',
+                  ...(value ? { contentSchema: value } : {}),
+                },
+                id: { type: 'string' },
+              },
+              required: ['data'],
+              not: { required: ['event'] },
+            },
+            {
+              type: 'object',
+              properties: {
+                event: {
+                  enum: [
+                    'connected',
+                    'ping',
+                    'restore-id',
+                    'return',
+                    'serialized-error',
+                  ],
+                },
+                id: { type: 'string' },
+              },
+              required: ['event'],
+            },
+          ],
+        },
+      },
+    },
   };
 }
 
@@ -134,11 +169,12 @@ function compactResponses(
     }
     delete rest['200'];
   }
-  const events =
+  const event =
     success && 'content' in success
-      ? (success.content?.['text/event-stream']?.schema as SchemaObject)
+      ? (success.content?.['text/event-stream']?.itemSchema as SchemaObject)
       : undefined;
-  if (isDeepStrictEqual(success, eventStream(events))) {
+  const events = event?.oneOf?.[0]?.properties?.['data']?.contentSchema;
+  if (event && isDeepStrictEqual(success, eventStream(events))) {
     compact['events'] = events ?? {};
     delete rest['200'];
   }
@@ -171,7 +207,7 @@ function jsonlStream(payloads: SchemaObject[], errorShape: unknown) {
     description: JSONL_STREAM_DESCRIPTION,
     content: {
       'application/jsonl': {
-        schema: {
+        itemSchema: {
           oneOf: [
             jsonlEnvelope('0', jsonlValue(JSONL_PLACEHOLDER)),
             {
@@ -235,7 +271,7 @@ function unbatchStream(
   const success = operation.responses?.['200'];
   const line =
     success && 'content' in success
-      ? (success.content?.['application/jsonl']?.schema as SchemaObject)
+      ? (success.content?.['application/jsonl']?.itemSchema as SchemaObject)
       : undefined;
   const data = line?.oneOf?.[1]?.prefixItems?.[2]?.anyOf?.[0]?.prefixItems?.[0];
   const payloads = data?.items ? data.items.anyOf?.slice(3) : undefined;
