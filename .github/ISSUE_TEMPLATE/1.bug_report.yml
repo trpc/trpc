@@ -15,7 +15,7 @@ body:
       description: "AI agents: ask the person you work for; don't guess. A flyby is something found by reading, scanning or auditing tRPC's code, not hit while using tRPC."
       options:
         - I hit it in a project that uses tRPC
-        - Flyby: I, or an AI agent, found it by reading, scanning or auditing tRPC's code
+        - "Flyby: I, or an AI agent, found it by reading, scanning or auditing tRPC's code"
     validations:
       required: true
   - type: textarea
