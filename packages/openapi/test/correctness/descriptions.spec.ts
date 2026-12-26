@@ -498,6 +498,124 @@ describe('descriptions', () => {
       }>();
     });
 
+    it('describes properties of the zod objects in a direct array', async () => {
+      const doc = await generateOpenApiDoc(
+        t.router({
+          procedure: baseProcedure
+            .output(z.array(z.object({ id: z.string().describe('User ID') })))
+            .query(() => [{ id: '1' }]),
+        }),
+      );
+      await expect(doc).toBeValidOpenApiDoc();
+      expect(operationFragment(doc, '/procedure', 'get').output).toEqual({
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: { id: { type: 'string', description: 'User ID' } },
+          required: ['id'],
+          additionalProperties: false,
+        },
+      });
+      await expect(doc).toGenerateHeyApiTypes<{
+        procedure: { input: void; output: Array<{ id: string }> };
+      }>();
+    });
+
+    it('describes the elements of an array property at each level', async () => {
+      const doc = await generateOpenApiDoc(
+        t.router({
+          procedure: baseProcedure
+            .input(
+              z.object({
+                tags: z.array(z.string().describe('Tag')),
+                grid: z.array(
+                  z.array(z.number().describe('Cell')).describe('Row'),
+                ),
+              }),
+            )
+            .query(({ input }) => input.tags.length),
+        }),
+      );
+      await expect(doc).toBeValidOpenApiDoc();
+      expect(operationFragment(doc, '/procedure', 'get').input).toEqual({
+        type: 'object',
+        properties: {
+          tags: {
+            type: 'array',
+            items: { type: 'string', description: 'Tag' },
+          },
+          grid: {
+            type: 'array',
+            items: {
+              type: 'array',
+              items: { type: 'number', description: 'Cell' },
+              description: 'Row',
+            },
+          },
+        },
+        required: ['tags', 'grid'],
+        additionalProperties: false,
+      });
+      await expect(doc).toGenerateHeyApiTypes<{
+        procedure: {
+          input: { tags: Array<string>; grid: Array<Array<number>> };
+          output: number;
+        };
+      }>();
+    });
+
+    it('describes properties of nullable zod objects', async () => {
+      const doc = await generateOpenApiDoc(
+        t.router({
+          procedure: baseProcedure
+            .output(
+              z
+                .object({
+                  name: z.string().describe('User name'),
+                  address: z
+                    .object({ street: z.string().describe('Street name') })
+                    .nullable(),
+                })
+                .nullable(),
+            )
+            .query(() => null),
+        }),
+      );
+      await expect(doc).toBeValidOpenApiDoc();
+      expect(operationFragment(doc, '/procedure', 'get').output).toEqual({
+        oneOf: [
+          {
+            type: 'object',
+            properties: {
+              name: { type: 'string', description: 'User name' },
+              address: {
+                oneOf: [
+                  {
+                    type: 'object',
+                    properties: {
+                      street: { type: 'string', description: 'Street name' },
+                    },
+                    required: ['street'],
+                    additionalProperties: false,
+                  },
+                  { type: 'null' },
+                ],
+              },
+            },
+            required: ['name', 'address'],
+            additionalProperties: false,
+          },
+          { type: 'null' },
+        ],
+      });
+      await expect(doc).toGenerateHeyApiTypes<{
+        procedure: {
+          input: void;
+          output: { name: string; address: { street: string } | null } | null;
+        };
+      }>();
+    });
+
     it('keeps the description of an optional zod property', async () => {
       const doc = await generateOpenApiDoc(
         t.router({
