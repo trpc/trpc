@@ -1239,13 +1239,38 @@ function convertIntersectionType(
     return onlySchema;
   }
 
-  // When all members are plain inline object schemas (no $ref), merge them
-  // into a single object instead of wrapping in allOf.
-  if (schemas.every(isInlineObjectSchema)) {
-    return mergeObjectSchemas(schemas);
+  // When all members are object schemas, merge them into a single object
+  // instead of wrapping in allOf: named members are closed components, and each
+  // would reject the other members' keys. A component still being converted
+  // stays a `$ref`.
+  const objects = schemas.map((s) => resolveBareRef(s, ctx.schemas));
+  const merged = objects.every(isInlineObjectSchema)
+    ? mergeObjectSchemas(objects)
+    : null;
+
+  // A value has to satisfy every index signature, not just the last one. An
+  // unconstrained `{}` adds nothing, so a single constraint is reused rather
+  // than converting the combined value type again.
+  const [constraint, ...others] = objects.flatMap((s) =>
+    typeof s.additionalProperties === 'object' &&
+    isNonEmptySchema(s.additionalProperties)
+      ? [s.additionalProperties]
+      : [],
+  );
+  const indexType = others.length > 0 ? type.getStringIndexType() : undefined;
+  if (merged && constraint) {
+    const combined = indexType
+      ? typeToJsonSchema(indexType, ctx, depth + 1)
+      : constraint;
+    // Value types that share a property can't be merged yet, and their allOf of
+    // closed schemas would refuse every value. Keep the last constraint then,
+    // as before the combined type was converted.
+    merged.additionalProperties = combined.allOf
+      ? (others.at(-1) ?? constraint)
+      : combined;
   }
 
-  return { allOf: schemas };
+  return merged ?? { allOf: schemas };
 }
 
 /** True when the schema is an inline `{ type: "object", ... }` (not a $ref). */
@@ -1255,17 +1280,16 @@ function isInlineObjectSchema(s: SchemaObject): boolean {
 
 /**
  * Merge multiple `{ type: "object" }` schemas into one.
- * Falls back to `allOf` if any property names conflict across schemas.
+ * Returns null if any property names conflict across schemas.
  */
-function mergeObjectSchemas(schemas: SchemaObject[]): SchemaObject {
+function mergeObjectSchemas(schemas: SchemaObject[]): SchemaObject | null {
   // Check for property name conflicts before merging.
   const seen = new Set<string>();
   for (const s of schemas) {
     if (s.properties) {
       for (const prop of Object.keys(s.properties)) {
         if (seen.has(prop)) {
-          // Conflicting property — fall back to allOf to preserve both definitions.
-          return { allOf: schemas };
+          return null;
         }
         seen.add(prop);
       }
@@ -1283,7 +1307,8 @@ function mergeObjectSchemas(schemas: SchemaObject[]): SchemaObject {
     if (s.required) {
       required.push(...s.required);
     }
-    if (s.additionalProperties !== undefined) {
+    // An index signature opens the merged object, whichever member has it
+    if (s.additionalProperties || additionalProperties === undefined) {
       additionalProperties = s.additionalProperties;
     }
   }
