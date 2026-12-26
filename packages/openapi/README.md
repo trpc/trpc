@@ -1,6 +1,6 @@
 # OpenAPI schema generation for tRPC
 
-The `@trpc/openapi` package generates an OpenAPI 3.1 specification from your tRPC router. Use the spec to:
+The `@trpc/openapi` package generates an OpenAPI 3.2 specification from your tRPC router. Use the spec to:
 
 - Generate a typed API client in any language
 - Call tRPC endpoints via HTTP tools like Postman or Insomnia

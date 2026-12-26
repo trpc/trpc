@@ -107,7 +107,7 @@ describe('CLI', () => {
     expect(result.stdout).toContain('OpenAPI document written to');
 
     const doc = JSON.parse(fs.readFileSync(outputPath, 'utf8'));
-    expect(doc.openapi).toBe('3.1.1');
+    expect(doc.openapi).toBe('3.2.0');
     expect(doc.info.title).toBe('CLI Test');
     expect(doc.info.version).toBe('2.0.0');
     expect(doc.paths).toHaveProperty('/greeting');
@@ -155,7 +155,7 @@ describe('CLI', () => {
 
     expect(result.exitCode).toBe(0);
     const doc = JSON.parse(fs.readFileSync(outputPath, 'utf8'));
-    expect(doc.openapi).toBe('3.1.1');
+    expect(doc.openapi).toBe('3.2.0');
     expect(doc.paths).toHaveProperty('/ping');
     expect(doc.paths).not.toHaveProperty('/greeting');
   });
@@ -189,7 +189,7 @@ describe('CLI', () => {
 
     expect(result.exitCode).toBe(0);
     const doc = JSON.parse(fs.readFileSync(outputPath, 'utf8'));
-    expect(doc.openapi).toBe('3.1.1');
+    expect(doc.openapi).toBe('3.2.0');
     expect(doc.paths).toHaveProperty('/ping');
     expect(doc.paths).not.toHaveProperty('/greeting');
   });

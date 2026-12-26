@@ -35,7 +35,7 @@ type Slug = `${string}-${string}` & { readonly [slugBrand]: 'Slug' };
 const tag = Symbol('tag');
 
 describe('document', () => {
-  it('produces documents that pass OpenAPI 3.1 validation', async () => {
+  it('produces documents that pass OpenAPI 3.2 validation', async () => {
     const tMixed = initTRPC.create({
       errorFormatter(opts) {
         return {
@@ -131,7 +131,7 @@ describe('document', () => {
     ]);
   });
 
-  it('emits OpenAPI 3.1.1 with the base dialect, the given title and version, and dot-joined path keys', async () => {
+  it('emits OpenAPI 3.2.0 with its schema dialect, the given title and version, and dot-joined path keys', async () => {
     const router = t.router({
       greeting: t.procedure.query(() => 'hello'),
       user: t.router({
@@ -151,9 +151,9 @@ describe('document', () => {
       'user.create': { input: { name: string }; output: { name: string } };
     }>();
 
-    expect(doc.openapi).toEqual('3.1.1');
+    expect(doc.openapi).toEqual('3.2.0');
     expect(doc.jsonSchemaDialect).toEqual(
-      'https://spec.openapis.org/oas/3.1/dialect/base',
+      'https://spec.openapis.org/oas/3.2/dialect/2025-09-17',
     );
     expect(doc.info).toEqual({ title: 'Test API', version: '1.0.0' });
     expect(Object.keys(doc.paths ?? {})).toEqual(['/greeting', '/user.create']);

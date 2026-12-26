@@ -155,18 +155,6 @@ const ACCEPTED_PROBLEMS = [
     reason:
       'The query input parameter keeps `style: deepObject` next to `content`, because hey-api needs it to serialise the query (see the FIXME in src/generate.ts).',
   },
-  {
-    code: 5150800,
-    at: /^"style": "deepObject",/,
-    reason:
-      'Same parameter: the linter only allows `form` and `simple` once `content` is present.',
-  },
-  {
-    code: 10018,
-    at: /^"items": false\b/,
-    reason:
-      'OpenAPI 3.1 schemas are JSON Schema 2020-12, where `items: false` is a valid boolean schema that closes a tuple.',
-  },
 ];
 
 function isAcceptedProblem(
