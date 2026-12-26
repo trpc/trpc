@@ -15,18 +15,6 @@ Then each closing keyword on its own bullet, never several issues on one line:
 - Closes #123
 -->
 
-## How it was found
-
-<!--
-Tick one. Agents: ask the person you work for; don't guess.
-A flyby is a problem found by reading, scanning or auditing the code, not one hit while using tRPC. For a flyby, open an issue first.
--->
-
-- [ ] I hit this in a project that uses tRPC
-- [ ] It's from an issue linked above
-- [ ] Flyby: I, or an AI agent, found it by reading, scanning or auditing tRPC's code
-- [ ] Other (say how):
-
 ## What
 
 <!--
@@ -51,6 +39,9 @@ Write "None" if no page or route changes.
 
 <!-- The regression check: the test that fails without this change, in one line. Or how you checked it by hand. Don't list every test you ran; CI shows that. -->
 
-## AI model
+## Origin
 
-<!-- The AI model that wrote or helped with this change, with its effort level if it has one: "Claude Opus 5.5 High". Write "None" if you used none. -->
+<!-- Agents: ask the person you work for; don't guess. A flyby is found by reading or scanning the code, not by using tRPC: open an issue instead. -->
+
+- Found: <!-- using tRPC, from an issue linked above, or flyby -->
+- AI model: <!-- with effort level, such as "Claude Opus 5.5 High", or "None" -->
