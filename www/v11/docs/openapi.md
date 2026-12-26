@@ -88,7 +88,7 @@ The generator builds the spec by statically analysing your router's TypeScript t
 
 ## Subscriptions
 
-Each [subscription](/docs/server/subscriptions) is a `GET` operation that takes its input the same way a query does. It responds with `text/event-stream`. The response schema describes the JSON in the `data` of one event, without the `result.data` envelope that queries and mutations have.
+Each [subscription](/docs/server/subscriptions) is a `GET` operation that takes its input the same way a query does. It responds with `text/event-stream`. The response's `itemSchema` describes one event. A value your procedure yields is an event without an `event` name. Its `data` is a JSON string, and the `contentSchema` of `data` is the schema of the value, without the `result.data` envelope that queries and mutations have.
 
 The stream carries these events:
 
@@ -101,7 +101,7 @@ The stream carries these events:
 | `return`           | Empty                                      | When the subscription ends                      |
 | `serialized-error` | The `error` object of the error response   | When the procedure throws or rejects its input  |
 
-A value sent with [`tracked()`](/docs/server/subscriptions#tracked) has its id in the event's `id` field, not in `data`. A `serialized-error` event arrives on a `200` response, not as an HTTP error status.
+A value sent with [`tracked()`](/docs/server/subscriptions#tracked) has its id in the event's `id` field, not in `data`. A `serialized-error` event arrives on a `200` response, not as an HTTP error status. The `itemSchema` names the other events and does not describe their `data`.
 
 ### Reading a subscription with Hey API
 
@@ -138,13 +138,17 @@ for await (const post of stream) {
 - **An error of the procedure** arrives in `onSseError` as an `Error`. Its `cause.error` is the tRPC `error` object. The stream does not throw.
 - **Reconnects** are Hey API's. It connects again after every error and sends the last id in the `Last-Event-ID` header, which tRPC passes to your procedure as [`lastEventId`](/docs/server/subscriptions#tracked). It stops when you abort the `signal`, or after `sseMaxRetryAttempts` attempts.
 
+:::caution
+Hey API does not read `itemSchema` yet ([hey-api/hey-api#2921](https://github.com/hey-api/hey-api/issues/2921)). Until it does, the generated SDK types each value of the `stream` as `unknown`. The values themselves are not affected.
+:::
+
 ## Streamed queries and mutations
 
 A query or mutation streams when it returns an async generator, or an object with a promise or an async iterable in one of its properties. The server answers a plain `GET` or `POST` for such a procedure with a `415`. Only the request that [`httpBatchStreamLink`](/docs/client/links/httpBatchStreamLink) sends can call it, so that is the request the spec describes:
 
 - A `batch=1` query parameter and a `trpc-accept: application/jsonl` header, both required.
 - The input under the key `"0"`: `?input={"0":…}` for a query, `{"0":…}` as the body for a mutation.
-- A `200` response of JSON lines. The response schema describes one line.
+- A `200` response of JSON lines. The response's `itemSchema` describes one line.
 
 For this procedure:
 
@@ -180,7 +184,6 @@ In the schema, the `data` of a chunk is one of your own values (`{ n: number }` 
 
 :::caution
 
-- OpenAPI 3.1 has no keyword for the schema of one line of a stream, so the spec puts it in `schema` under `application/jsonl` and says so in the response description. A generator may read that as the schema of the whole body.
 - The server sends this body with the `content-type` from [`jsonl.contentType`](/docs/client/links/httpBatchStreamLink#configure-jsonl-streaming-options), which is `application/json` unless you set it.
 - `configureTRPCHeyApiClient` does not decode these lines, and the Hey API client fails to parse the body as JSON. Read the response as a stream and decode it yourself, or call the procedure with a tRPC client.
 - A generator typed `AsyncGenerator<T>` has a return type of `any`. The spec treats that as no return value.
