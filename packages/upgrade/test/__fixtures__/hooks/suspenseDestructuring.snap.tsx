@@ -58,5 +58,11 @@ export function Component() {
     ),
   );
 
+  const { data: data5, refetch } = useSuspenseQuery(
+    trpc.post.list.queryOptions(),
+  );
+
+  const { isFetching } = useSuspenseQuery(trpc.post.list.queryOptions());
+
   return useQueryClient().isFetching() ? 'loading' : 'loaded';
 }
