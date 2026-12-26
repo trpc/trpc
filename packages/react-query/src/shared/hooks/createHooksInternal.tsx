@@ -738,8 +738,10 @@ export function createRootHooks<
     if (typeof window === 'undefined' && ssrState === 'prepass') {
       for (const query of queries) {
         const queryOption = query as TRPCQueryOptions<any, any>;
+        const defaultOpts = queryClient.getQueryDefaults(queryOption.queryKey);
         if (
           queryOption.trpc?.ssr !== false &&
+          (query.enabled ?? defaultOpts?.enabled) !== false &&
           !queryClient.getQueryCache().find({ queryKey: queryOption.queryKey })
         ) {
           void prefetchQuery(queryOption.queryKey, queryOption as any);

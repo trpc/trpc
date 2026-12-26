@@ -693,6 +693,39 @@ describe('withTRPC()', () => {
       });
     });
 
+    describe('useQueries', () => {
+      test('disabled query is not fetched', async () => {
+        await using ctx = createAppRouter();
+        const { window } = global;
+
+        // @ts-ignore
+        delete globalThis.window;
+        const { trpc, trpcClientOptions } = ctx;
+        const App: AppType = () => {
+          const [query1, query2] = trpc.useQueries((t) => [
+            t.postById('1'),
+            t.postById('2', { enabled: false }),
+          ]);
+          return <>{JSON.stringify([query1.data, query2.data])}</>;
+        };
+
+        const Wrapped = withTRPC({
+          config: () => trpcClientOptions,
+          ssr: true,
+          ssrPrepass,
+        })(App);
+
+        await Wrapped.getInitialProps!({
+          AppTree: Wrapped,
+          Component: <div />,
+        } as any);
+
+        globalThis.window = window;
+
+        expect(ctx.resolvers.postById.mock.calls).toEqual([['1']]);
+      });
+    });
+
     describe('useInfiniteQuery', () => {
       test('queryKey does not change', async () => {
         await using ctx = createAppRouter();
