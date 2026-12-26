@@ -430,7 +430,9 @@ function setNestedDescription({
 
   // The path doesn't name the nullable or `$ref` around a schema
   const nonNull = unwrapNullable(schema);
-  const parent = resolveSchemaRef(nonNull, schemas) ?? nonNull;
+  const parent = unwrapNullable(
+    resolveSchemaRef(nonNull, schemas) ?? nonNull,
+  );
   // `[]` means "array items"
   const child =
     head === '[]'

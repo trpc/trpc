@@ -39,6 +39,11 @@ type LazyCategory = {
   children: LazyCategory[];
 };
 
+type NullableCategory = {
+  name: string;
+  children: NullableCategory[];
+} | null;
+
 type DeepCategory = {
   name: string;
   children: Array<{
@@ -622,6 +627,58 @@ describe('descriptions', () => {
       `);
       await expect(doc).toGenerateHeyApiTypes<{
         procedure: { input: void; output: Array<LazyCategory> };
+      }>();
+    });
+
+    it('describes properties of a nullable component', async () => {
+      const nullableCategorySchema: z.ZodType<NullableCategory> = z.lazy(() =>
+        z
+          .object({
+            name: z.string().describe('Category name'),
+            children: z.array(nullableCategorySchema),
+          })
+          .nullable(),
+      );
+
+      const doc = await generateOpenApiDoc(
+        t.router({
+          procedure: baseProcedure
+            .output(z.array(nullableCategorySchema))
+            .query(() => []),
+        }),
+      );
+      await expect(doc).toBeValidOpenApiDoc();
+      expect(doc).toMatchInlineSnapshot(`
+        {
+          "GET /procedure": {
+            "output": {
+              "type": "array",
+              "items": { "$ref": "#/components/schemas/NullableCategory" },
+            },
+          },
+          "#/components/schemas": {
+            "NullableCategory": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "name": { "type": "string", "description": "Category name" },
+                    "children": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/NullableCategory" },
+                    },
+                  },
+                  "required": ["name", "children"],
+                  "additionalProperties": false,
+                },
+                { "type": "null" },
+              ],
+            },
+          },
+        }
+      `);
+      await expect(doc).toGenerateHeyApiTypes<{
+        procedure: { input: void; output: Array<NullableCategory> };
       }>();
     });
 
