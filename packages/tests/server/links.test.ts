@@ -680,6 +680,65 @@ describe('loggerLink', () => {
     );
   });
 
+  test('preserves `this` when calling methods on a custom console', () => {
+    class CustomConsole {
+      logs: unknown[][] = [];
+      errors: unknown[][] = [];
+
+      log(...args: unknown[]) {
+        this.logs.push(args);
+      }
+
+      error(...args: unknown[]) {
+        this.errors.push(args);
+      }
+    }
+
+    const customConsole = new CustomConsole();
+    createChain({
+      links: [
+        loggerLink({ console: customConsole, colorMode: 'none' })(mockRuntime),
+        okLink,
+      ],
+      op: {
+        id: 1,
+        type: 'query',
+        input: null,
+        path: 'n/a',
+        context: {},
+        signal: null,
+      },
+    })
+      .subscribe({})
+      .unsubscribe();
+
+    createChain({
+      links: [
+        loggerLink({ console: customConsole, colorMode: 'none' })(mockRuntime),
+        errorLink,
+      ],
+      op: {
+        id: 2,
+        type: 'query',
+        input: null,
+        path: 'n/a',
+        context: {},
+        signal: null,
+      },
+    })
+      .subscribe({ error: () => undefined })
+      .unsubscribe();
+
+    expect(customConsole.logs.map((args) => args[0])).toEqual([
+      '>> query #1 n/a',
+      '<< query #1 n/a',
+      '>> query #2 n/a',
+    ]);
+    expect(customConsole.errors.map((args) => args[0])).toEqual([
+      '<< query #2 n/a',
+    ]);
+  });
+
   test('custom logger', () => {
     const logFn = vi.fn();
     createChain({
