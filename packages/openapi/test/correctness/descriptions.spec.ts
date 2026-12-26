@@ -507,15 +507,21 @@ describe('descriptions', () => {
         }),
       );
       await expect(doc).toBeValidOpenApiDoc();
-      expect(operationFragment(doc, '/procedure', 'get').output).toEqual({
-        type: 'array',
-        items: {
-          type: 'object',
-          properties: { id: { type: 'string', description: 'User ID' } },
-          required: ['id'],
-          additionalProperties: false,
-        },
-      });
+      expect(doc).toMatchInlineSnapshot(`
+        {
+          "GET /procedure": {
+            "output": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": { "id": { "type": "string", "description": "User ID" } },
+                "required": ["id"],
+                "additionalProperties": false,
+              },
+            },
+          },
+        }
+      `);
       await expect(doc).toGenerateHeyApiTypes<{
         procedure: { input: void; output: Array<{ id: string }> };
       }>();
@@ -537,30 +543,85 @@ describe('descriptions', () => {
         }),
       );
       await expect(doc).toBeValidOpenApiDoc();
-      expect(operationFragment(doc, '/procedure', 'get').input).toEqual({
-        type: 'object',
-        properties: {
-          tags: {
-            type: 'array',
-            items: { type: 'string', description: 'Tag' },
-          },
-          grid: {
-            type: 'array',
-            items: {
-              type: 'array',
-              items: { type: 'number', description: 'Cell' },
-              description: 'Row',
+      expect(doc).toMatchInlineSnapshot(`
+        {
+          "GET /procedure": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "tags": {
+                  "type": "array",
+                  "items": { "type": "string", "description": "Tag" },
+                },
+                "grid": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "items": { "type": "number", "description": "Cell" },
+                    "description": "Row",
+                  },
+                },
+              },
+              "required": ["tags", "grid"],
+              "additionalProperties": false,
             },
+            "output": { "type": "number" },
           },
-        },
-        required: ['tags', 'grid'],
-        additionalProperties: false,
-      });
+        }
+      `);
       await expect(doc).toGenerateHeyApiTypes<{
         procedure: {
           input: { tags: Array<string>; grid: Array<Array<number>> };
           output: number;
         };
+      }>();
+    });
+
+    it('describes the items of a $ref array and their properties', async () => {
+      const lazyCategorySchema: z.ZodType<LazyCategory> = z.lazy(() =>
+        z.object({
+          name: z.string().describe('Category name'),
+          children: z.array(lazyCategorySchema),
+        }),
+      );
+
+      const doc = await generateOpenApiDoc(
+        t.router({
+          procedure: baseProcedure
+            .output(z.array(lazyCategorySchema.describe('Root category')))
+            .query(() => []),
+        }),
+      );
+      await expect(doc).toBeValidOpenApiDoc();
+      expect(doc).toMatchInlineSnapshot(`
+        {
+          "GET /procedure": {
+            "output": {
+              "type": "array",
+              "items": {
+                "allOf": [{ "$ref": "#/components/schemas/LazyCategory" }],
+                "description": "Root category",
+              },
+            },
+          },
+          "#/components/schemas": {
+            "LazyCategory": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string", "description": "Category name" },
+                "children": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/LazyCategory" },
+                },
+              },
+              "required": ["name", "children"],
+              "additionalProperties": false,
+            },
+          },
+        }
+      `);
+      await expect(doc).toGenerateHeyApiTypes<{
+        procedure: { input: void; output: Array<LazyCategory> };
       }>();
     });
 
@@ -582,32 +643,38 @@ describe('descriptions', () => {
         }),
       );
       await expect(doc).toBeValidOpenApiDoc();
-      expect(operationFragment(doc, '/procedure', 'get').output).toEqual({
-        oneOf: [
-          {
-            type: 'object',
-            properties: {
-              name: { type: 'string', description: 'User name' },
-              address: {
-                oneOf: [
-                  {
-                    type: 'object',
-                    properties: {
-                      street: { type: 'string', description: 'Street name' },
+      expect(doc).toMatchInlineSnapshot(`
+        {
+          "GET /procedure": {
+            "output": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "name": { "type": "string", "description": "User name" },
+                    "address": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "street": { "type": "string", "description": "Street name" },
+                          },
+                          "required": ["street"],
+                          "additionalProperties": false,
+                        },
+                        { "type": "null" },
+                      ],
                     },
-                    required: ['street'],
-                    additionalProperties: false,
                   },
-                  { type: 'null' },
-                ],
-              },
+                  "required": ["name", "address"],
+                  "additionalProperties": false,
+                },
+                { "type": "null" },
+              ],
             },
-            required: ['name', 'address'],
-            additionalProperties: false,
           },
-          { type: 'null' },
-        ],
-      });
+        }
+      `);
       await expect(doc).toGenerateHeyApiTypes<{
         procedure: {
           input: void;
