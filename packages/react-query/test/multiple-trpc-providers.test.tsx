@@ -3,15 +3,19 @@ import { testServerAndClientResource } from '@trpc/client/__tests__/testClientRe
 import { QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
 import { getUntypedClient } from '@trpc/client';
-import { createTRPCReact } from '@trpc/react-query';
+import { createTRPCReact, getQueryKey } from '@trpc/react-query';
 import { initTRPC } from '@trpc/server';
 import { makeAsyncResource } from '@trpc/server/unstable-core-do-not-import';
 import React, { createContext } from 'react';
+import { z } from 'zod';
 
 function setup() {
   const t = initTRPC.create();
   const appRouterA = t.router({
     serverAQuery: t.procedure.query(() => 'serverA'),
+    serverAInfiniteQuery: t.procedure
+      .input(z.object({ cursor: z.number().nullish(), limit: z.number() }))
+      .query(() => 'serverA page'),
   });
   const appRouterB = t.router({
     serverBQuery: t.procedure.query(() => 'serverB'),
@@ -112,4 +116,42 @@ test('multiple trpcProviders', async () => {
   await vi.waitFor(() => {
     expect(utils.container).toHaveTextContent('C:serverC');
   });
+});
+
+test('prefetch hooks use the query client of their own provider', async () => {
+  await using ctx = setup();
+  const trpc = createTRPCReact<(typeof ctx)['A']['router']>();
+  const queryClient = createQueryClient();
+  const otherQueryClient = createQueryClient();
+
+  function MyComponent() {
+    trpc.serverAQuery.usePrefetchQuery();
+    trpc.serverAInfiniteQuery.usePrefetchInfiniteQuery({ limit: 1 }, {});
+    return null;
+  }
+
+  render(
+    <trpc.Provider
+      queryClient={queryClient}
+      client={getUntypedClient(ctx.A.client)}
+    >
+      <QueryClientProvider client={otherQueryClient}>
+        <MyComponent />
+      </QueryClientProvider>
+    </trpc.Provider>,
+  );
+
+  await vi.waitFor(() => {
+    expect(
+      queryClient.getQueryData(
+        getQueryKey(trpc.serverAQuery, undefined, 'query'),
+      ),
+    ).toBe('serverA');
+    expect(
+      queryClient.getQueryData(
+        getQueryKey(trpc.serverAInfiniteQuery, { limit: 1 }, 'infinite'),
+      ),
+    ).toMatchObject({ pages: ['serverA page'] });
+  });
+  expect(otherQueryClient.getQueryCache().getAll()).toHaveLength(0);
 });
