@@ -382,7 +382,10 @@ function resolveSchemaRef(
   schema: SchemaObject,
   schemas?: Record<string, SchemaObject>,
 ): SchemaObject | null {
-  const ref = schema.$ref;
+  // `setLeafDescription` wraps a described `$ref` in an `allOf`
+  const ref =
+    schema.$ref ??
+    (schema.allOf?.length === 1 ? schema.allOf[0]?.$ref : undefined);
   if (!ref) {
     return schema;
   }
