@@ -67,7 +67,7 @@
   },
   "devDependencies": {
     "@hey-api/openapi-ts": "catalog:",
-    "@swagger-api/apidom-ls": "^1.6.0",
+    "@swagger-api/apidom-ls": "1.15.0",
     "@tanstack/intent": "catalog:",
     "@trpc/server": "workspace:*",
     "@types/node": "catalog:",
