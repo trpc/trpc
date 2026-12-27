@@ -240,4 +240,34 @@ describe('procedures', () => {
       ),
     ).toEqual([]);
   });
+
+  it('includes procedures of a nested mergeRouters() router', async () => {
+    const a = t.router({ fromA: baseProcedure.query(() => 1) });
+    const b = t.router({ fromB: baseProcedure.query(() => 2) });
+    const merged = t.mergeRouters(a, b);
+
+    const doc = await generateOpenApiDoc(
+      t.router({
+        plain: a,
+        merged,
+        inlineMerged: t.mergeRouters(a, b),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    await expect(doc).toGenerateHeyApiTypes<{
+      'plain.fromA': { input: void; output: number };
+      'merged.fromA': { input: void; output: number };
+      'merged.fromB': { input: void; output: number };
+      'inlineMerged.fromA': { input: void; output: number };
+      'inlineMerged.fromB': { input: void; output: number };
+    }>();
+
+    expect(Object.keys(doc.paths ?? {}).sort()).toEqual([
+      '/inlineMerged.fromA',
+      '/inlineMerged.fromB',
+      '/merged.fromA',
+      '/merged.fromB',
+      '/plain.fromA',
+    ]);
+  });
 });
