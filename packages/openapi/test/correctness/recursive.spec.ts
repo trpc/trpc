@@ -846,6 +846,132 @@ describe('recursive types', () => {
     }>();
   });
 
+  it('documents a zod object that refers to itself through a getter', async () => {
+    type GetterCategory = { name: string; children: GetterCategory[] };
+    const getterCategorySchema = z.object({
+      name: z.string(),
+      get children() {
+        return z.array(getterCategorySchema);
+      },
+    });
+
+    const doc = await generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure
+          .input(getterCategorySchema)
+          .query(({ input }) => input.name),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": {
+          "input": { "$ref": "#/components/schemas/RecursiveType" },
+          "output": { "type": "string" },
+        },
+        "#/components/schemas": {
+          "RecursiveType": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "children": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/RecursiveType" },
+              },
+            },
+            "required": ["name", "children"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: { input: GetterCategory; output: string };
+    }>();
+  });
+
+  it.fails('documents a recursive getter input and its inferred output with one component (known failure: the output gets a RecursiveType2 copy)', async () => {
+    const getterCategorySchema = z.object({
+      name: z.string(),
+      get children() {
+        return z.array(getterCategorySchema);
+      },
+    });
+
+    const doc = await generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure
+          .input(getterCategorySchema)
+          .query(({ input }) => input),
+      }),
+    );
+    const names = Object.keys(doc.components?.schemas ?? {});
+    expect(names.filter((name) => name.startsWith('RecursiveType'))).toEqual([
+      'RecursiveType',
+    ]);
+  });
+
+  it('documents zod objects that refer to each other through getters', async () => {
+    type Author = {
+      name: string;
+      posts: { title: string; author: Author }[];
+    };
+    const authorSchema = z.object({
+      name: z.string(),
+      get posts() {
+        return z.array(postSchema);
+      },
+    });
+    const postSchema = z.object({
+      title: z.string(),
+      get author() {
+        return authorSchema;
+      },
+    });
+
+    const doc = await generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure
+          .input(authorSchema)
+          .query(({ input }) => input.name),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": {
+          "input": { "$ref": "#/components/schemas/RecursiveType" },
+          "output": { "type": "string" },
+        },
+        "#/components/schemas": {
+          "RecursiveType": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "posts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "title": { "type": "string" },
+                    "author": { "$ref": "#/components/schemas/RecursiveType" },
+                  },
+                  "required": ["title", "author"],
+                  "additionalProperties": false,
+                },
+              },
+            },
+            "required": ["name", "posts"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: { input: Author; output: string };
+    }>();
+  });
+
   it('emits no empty component schemas and no dangling $refs for recursive types', async () => {
     const router = t.router({
       tree: baseProcedure.query((): TreeNode => ({
