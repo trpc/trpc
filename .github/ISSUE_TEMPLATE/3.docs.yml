@@ -8,7 +8,24 @@ body:
       value: |
         Our documentation is far from perfect and needs improvements.
         Do you see possible enhancements you'd like to share? Please file them here!
-        **Note:** For simple typos etc, please directly file a PR fixing them instead.
+        **Note:** For a typo you hit while reading the docs, send a PR fixing it instead. Please don't send link or typo sweeps.
+  - type: dropdown
+    id: found-by
+    attributes:
+      label: How did you find this?
+      options:
+        - Reading the docs to use or learn tRPC
+        - 'Flyby: scanning the docs, such as a link or typo sweep'
+    validations:
+      required: true
+  - type: input
+    id: ai-model
+    attributes:
+      label: AI model
+      description: The model that helped write this, with its effort level, or "None".
+      placeholder: Claude Opus 5.5 High
+    validations:
+      required: true
   - type: textarea
     attributes:
       label: Area of Improvement
