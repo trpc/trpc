@@ -69,18 +69,22 @@ test('a throwing errorFormatter gets an error response', async () => {
 
 /** A raw request, so the test can send a `Host` header that `fetch` won't */
 function rawGet(url: string, headers: http.OutgoingHttpHeaders) {
-  return new Promise<{ status: number | undefined; body: string }>(
-    (resolve, reject) => {
-      const req = http.get(url, { headers }, (res) => {
-        let body = '';
-        res.setEncoding('utf8');
-        res.on('data', (chunk: string) => (body += chunk));
-        res.on('end', () => resolve({ status: res.statusCode, body }));
-      });
-      req.setTimeout(1000, () => req.destroy(new Error('No response')));
-      req.on('error', reject);
-    },
-  );
+  return new Promise<{
+    status: number | undefined;
+    headers: http.IncomingHttpHeaders;
+    body: string;
+  }>((resolve, reject) => {
+    const req = http.get(url, { headers }, (res) => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (chunk: string) => (body += chunk));
+      res.on('end', () =>
+        resolve({ status: res.statusCode, headers: res.headers, body }),
+      );
+    });
+    req.setTimeout(1000, () => req.destroy(new Error('No response')));
+    req.on('error', reject);
+  });
 }
 
 test('an errorFormatter that leaves out data.httpStatus gets an error response', async () => {
@@ -99,6 +103,25 @@ test('an errorFormatter that leaves out data.httpStatus gets an error response',
   expect(res.status).toBe(400);
   expect(JSON.parse(res.body)).toMatchObject({
     error: { message: expect.any(String), data: {} },
+  });
+  expect(uncaught.errors).toEqual([]);
+});
+
+test('an invalid Host header error has a JSON content-type', async () => {
+  using uncaught = uncaughtErrors();
+  const t = initTRPC.create();
+  const router = t.router({
+    hello: t.procedure.query(() => 'world'),
+  });
+  await using ctx = testServerAndClientResource(router);
+
+  // an invalid `Host` makes the request fail before `resolveResponse`
+  const res = await rawGet(`${ctx.httpUrl}/hello`, { host: 'bad host' });
+
+  expect(res.status).toBe(400);
+  expect(res.headers['content-type']).toBe('application/json');
+  expect(JSON.parse(res.body)).toMatchObject({
+    error: { message: 'Invalid URL', data: { code: 'BAD_REQUEST' } },
   });
   expect(uncaught.errors).toEqual([]);
 });
