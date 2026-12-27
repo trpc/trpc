@@ -80,29 +80,29 @@ function isJsonlBatchHead(opts: {
   line: string;
   batchLength: number;
   deserialize: (value: unknown) => unknown;
-}): boolean {
+}): Record<string, unknown> | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(opts.line);
   } catch {
-    return false;
+    return null;
   }
   let head: unknown;
   try {
     head = opts.deserialize(parsed);
   } catch {
-    return false;
+    return null;
   }
   if (!isObject(head)) {
-    return false;
+    return null;
   }
   for (let i = 0; i < opts.batchLength; i++) {
     const entry = head[String(i)];
     if (!Array.isArray(entry) || !Array.isArray(entry[0])) {
-      return false;
+      return null;
     }
   }
-  return true;
+  return head;
 }
 
 /**
@@ -114,7 +114,11 @@ async function inspectNonOkBody(opts: {
   batchLength: number;
   deserialize: (value: unknown) => unknown;
 }): Promise<
-  | { type: 'stream'; stream: WebReadableStreamEsque }
+  | {
+      type: 'stream';
+      stream: WebReadableStreamEsque;
+      head: Record<string, unknown>;
+    }
   | { type: 'json'; json: unknown }
 > {
   const reader = opts.body.getReader();
@@ -138,34 +142,34 @@ async function inspectNonOkBody(opts: {
     }
   }
 
-  if (
-    foundNewline &&
-    isJsonlBatchHead({
+  if (foundNewline) {
+    const head = isJsonlBatchHead({
       line: firstLine,
       batchLength: opts.batchLength,
       deserialize: opts.deserialize,
-    })
-  ) {
-    let index = 0;
-    const stream = new ReadableStream<Uint8Array>({
-      async pull(controller) {
-        const chunk = chunks[index++];
-        if (chunk !== undefined) {
-          controller.enqueue(chunk);
-          return;
-        }
-        const { done, value } = await reader.read();
-        if (done) {
-          controller.close();
-        } else {
-          controller.enqueue(value);
-        }
-      },
-      cancel(reason) {
-        return reader.cancel(reason);
-      },
     });
-    return { type: 'stream', stream };
+    if (head) {
+      let index = 0;
+      const stream = new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          const chunk = chunks[index++];
+          if (chunk !== undefined) {
+            controller.enqueue(chunk);
+            return;
+          }
+          const { done, value } = await reader.read();
+          if (done) {
+            controller.close();
+          } else {
+            controller.enqueue(value);
+          }
+        },
+        cancel(reason) {
+          return reader.cancel(reason);
+        },
+      });
+      return { type: 'stream', stream, head };
+    }
   }
 
   while (true) {
@@ -271,6 +275,7 @@ export function httpBatchStreamLink<TRouter extends AnyRouter>(
 
           const res = await responsePromise;
           let streamBody = res.body;
+          let jsonlHead: Record<string, unknown> | null = null;
 
           if (!res.ok) {
             // A non-2xx response can be plain JSON from before streaming
@@ -288,6 +293,7 @@ export function httpBatchStreamLink<TRouter extends AnyRouter>(
               });
               if (inspected.type === 'stream') {
                 streamBody = inspected.stream;
+                jsonlHead = inspected.head;
                 isJsonl = true;
               } else {
                 plainJson = inspected.json;
@@ -320,8 +326,15 @@ export function httpBatchStreamLink<TRouter extends AnyRouter>(
           >({
             // oxlint-disable-next-line typescript/no-non-null-assertion
             from: streamBody!,
-            deserialize: (data) =>
-              resolvedOpts.transformer.output.deserialize(data),
+            deserialize: (data) => {
+              // The head line was already decoded while inspecting the body.
+              if (jsonlHead) {
+                const head = jsonlHead;
+                jsonlHead = null;
+                return head;
+              }
+              return resolvedOpts.transformer.output.deserialize(data);
+            },
             onError: () => abortController.abort(),
             // An op with nothing left to stream must not hold the batch open.
             onSettled: (settled) => batchOps[Number(settled.key)]?.settle(),

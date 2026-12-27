@@ -86,3 +86,41 @@ describe.each([
     });
   });
 });
+
+test('decodes the JSONL head once on a non-2xx response', async () => {
+  let headDecodes = 0;
+  const transformer = {
+    input: superjson,
+    output: {
+      serialize: superjson.serialize,
+      deserialize(value: unknown) {
+        const parsed = value as { json?: unknown } | null;
+        if (
+          parsed &&
+          typeof parsed === 'object' &&
+          parsed.json &&
+          typeof parsed.json === 'object' &&
+          !Array.isArray(parsed.json) &&
+          '0' in parsed.json
+        ) {
+          headDecodes++;
+        }
+        return superjson.deserialize(value as any);
+      },
+    },
+  };
+  const t = initTRPC.create({ transformer });
+  const router = t.router({
+    greeting: t.procedure.query(() => 'hello'),
+  });
+
+  await using ctx = testServerAndClientResource(router, {
+    server: {
+      responseMeta: () => ({ status: 401 }),
+    },
+    clientLink: 'httpBatchStreamLink',
+  });
+
+  await expect(ctx.client.greeting.query()).resolves.toBe('hello');
+  expect(headDecodes).toBe(1);
+});
