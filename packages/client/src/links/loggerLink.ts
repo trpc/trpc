@@ -293,7 +293,7 @@ export function loggerLink<TRouter extends AnyRouter = AnyRouter>(
 }
 
 function formDataToObject(formData: FormData) {
-  const result: Record<string, FormDataEntryValue | FormDataEntryValue[]> = {};
+  const result: Record<string, FormDataEntryValue | FormDataEntryValue[]> = Object.create(null);
   for (const [key, value] of formData.entries()) {
     const existing = result[key];
     if (existing === undefined) result[key] = value;
