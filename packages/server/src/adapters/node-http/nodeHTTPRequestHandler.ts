@@ -93,7 +93,21 @@ export function internal_exceptionResponse<
   }
 
   return {
-    body: () => JSON.stringify(transformTRPCResponse(config, { error: shape })),
+    body: () => {
+      try {
+        return JSON.stringify(transformTRPCResponse(config, { error: shape }));
+      } catch {
+        // a formatted shape that cannot be serialized, such as one with a
+        // BigInt under the identity transformer, must not stop the response
+        try {
+          return JSON.stringify(
+            transformTRPCResponse(config, { error: fallbackErrorShape }),
+          );
+        } catch {
+          return JSON.stringify({ error: fallbackErrorShape });
+        }
+      }
+    },
     status: getHTTPStatusCode({ error: shape }, [error]),
   };
 }

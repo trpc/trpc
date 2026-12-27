@@ -1,6 +1,6 @@
 // @vitest-environment node
 import http from 'node:http';
-import { initTRPC } from '@trpc/server';
+import { initTRPC, type AnyRouter } from '@trpc/server';
 import { fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
 import { makeAsyncResource } from '@trpc/server/unstable-core-do-not-import';
 import fastify from 'fastify';
@@ -11,11 +11,14 @@ const router = t.router({
   ping: t.procedure.query(() => 'pong'),
 });
 
-async function startServer(onError = vi.fn()) {
+async function startServer(
+  onError = vi.fn(),
+  trpcRouter: AnyRouter = router,
+) {
   const instance = fastify();
   instance.register(fastifyTRPCPlugin, {
     prefix: '/trpc',
-    trpcOptions: { router, onError },
+    trpcOptions: { router: trpcRouter, onError },
   });
   const url = await instance.listen({ port: 0 });
 
@@ -75,4 +78,28 @@ test('a throwing onError still gets the 400 response', async () => {
     },
   });
   expect(onError).toHaveBeenCalledTimes(1);
+});
+
+test('an errorFormatter that adds a BigInt still gets a 400 response', async () => {
+  const tBig = initTRPC.create({
+    errorFormatter: ({ shape }) => ({
+      ...shape,
+      data: { ...shape.data, extra: 1n },
+    }),
+  });
+  const bigRouter = tBig.router({
+    ping: tBig.procedure.query(() => 'pong'),
+  });
+  await using $ = await startServer(vi.fn(), bigRouter);
+
+  const res = await rawGet(`${$.url}/trpc/ping`, { host: '[]' });
+
+  expect(res.status).toBe(400);
+  expect(JSON.parse(res.body)).toMatchObject({
+    error: {
+      message: expect.any(String),
+      code: expect.any(Number),
+      data: expect.any(Object),
+    },
+  });
 });
