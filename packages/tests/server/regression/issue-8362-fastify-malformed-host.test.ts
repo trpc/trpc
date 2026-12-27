@@ -11,10 +11,7 @@ const router = t.router({
   ping: t.procedure.query(() => 'pong'),
 });
 
-async function startServer(
-  onError = vi.fn(),
-  trpcRouter: AnyRouter = router,
-) {
+async function startServer(onError = vi.fn(), trpcRouter: AnyRouter = router) {
   const instance = fastify();
   instance.register(fastifyTRPCPlugin, {
     prefix: '/trpc',
