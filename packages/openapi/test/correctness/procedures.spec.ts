@@ -254,6 +254,15 @@ describe('procedures', () => {
       }),
     );
     await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /plain.fromA": { "output": { "type": "number" } },
+        "GET /merged.fromB": { "output": { "type": "number" } },
+        "GET /merged.fromA": { "output": { "type": "number" } },
+        "GET /inlineMerged.fromB": { "output": { "type": "number" } },
+        "GET /inlineMerged.fromA": { "output": { "type": "number" } },
+      }
+    `);
     await expect(doc).toGenerateHeyApiTypes<{
       'plain.fromA': { input: void; output: number };
       'merged.fromA': { input: void; output: number };
