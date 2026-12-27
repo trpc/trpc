@@ -780,7 +780,7 @@ describe('descriptions', () => {
       }>();
     });
 
-    it.fails('keeps the descriptions that two procedures give a shared named type (known failure: the last procedure wins)', async () => {
+    describe('a named type that two procedures describe differently', () => {
       type User = { id: string };
       const userA: z.ZodType<User> = z.object({
         id: z.string().describe('A id'),
@@ -788,16 +788,25 @@ describe('descriptions', () => {
       const userB: z.ZodType<User> = z.object({
         id: z.string().describe('B id'),
       });
+      const router = t.router({
+        a: baseProcedure.output(userA).query(() => ({ id: 'a' })),
+        b: baseProcedure.output(userB).query(() => ({ id: 'b' })),
+      });
 
-      const doc = await generateOpenApiDoc(
-        t.router({
-          a: baseProcedure.output(userA).query(() => ({ id: 'a' })),
-          b: baseProcedure.output(userB).query(() => ({ id: 'b' })),
-        }),
-      );
-      const json = JSON.stringify(doc);
-      expect(json).toContain('B id');
-      expect(json).toContain('A id');
+      it('generates the types of both procedures', async () => {
+        const doc = await generateOpenApiDoc(router);
+        await expect(doc).toBeValidOpenApiDoc();
+        await expect(doc).toGenerateHeyApiTypes<{
+          a: { input: void; output: User };
+          b: { input: void; output: User };
+        }>();
+      });
+
+      it.fails('keeps both descriptions (known failure: the last procedure wins)', async () => {
+        const json = JSON.stringify(await generateOpenApiDoc(router));
+        expect(json).toContain('B id');
+        expect(json).toContain('A id');
+      });
     });
 
     it('keeps the description of an optional zod property', async () => {
