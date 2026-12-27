@@ -103,8 +103,16 @@ describe('tuples', () => {
         },
       }
     `);
+  });
+
+  it.fails('infers empty tuple input and output types (known failure: Hey API widens both to unknown[])', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure.input(z.tuple([])).query(({ input }) => input),
+      }),
+    );
     await expect(doc).toGenerateHeyApiTypes<{
-      procedure: { input: unknown[]; output: unknown[] };
+      procedure: { input: []; output: [] };
     }>();
   });
 
