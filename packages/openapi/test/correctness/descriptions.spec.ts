@@ -532,6 +532,46 @@ describe('descriptions', () => {
       }>();
     });
 
+    it('describes properties of nullable objects in an array', async () => {
+      const doc = await generateOpenApiDoc(
+        t.router({
+          procedure: baseProcedure
+            .output(
+              z.array(
+                z.object({ id: z.string().describe('Item ID') }).nullable(),
+              ),
+            )
+            .query(() => []),
+        }),
+      );
+      await expect(doc).toBeValidOpenApiDoc();
+      expect(doc).toMatchInlineSnapshot(`
+        {
+          "GET /procedure": {
+            "output": {
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": { "id": { "type": "string", "description": "Item ID" } },
+                    "required": ["id"],
+                    "additionalProperties": false,
+                  },
+                  { "type": "null" },
+                ],
+              },
+            },
+          },
+        }
+      `);
+      await expect(doc).toGenerateHeyApiTypes<{
+        procedure: { input: void; output: Array<{ id: string } | null> };
+      }>();
+    });
+
+    // hey-api has nowhere to put the description of an array item, so only the
+    // document can show these.
     it('describes the elements of an array property at each level', async () => {
       const doc = await generateOpenApiDoc(
         t.router({
@@ -738,6 +778,26 @@ describe('descriptions', () => {
           output: { name: string; address: { street: string } | null } | null;
         };
       }>();
+    });
+
+    it.fails('keeps the descriptions that two procedures give a shared named type (known failure: the last procedure wins)', async () => {
+      type User = { id: string };
+      const userA: z.ZodType<User> = z.object({
+        id: z.string().describe('A id'),
+      });
+      const userB: z.ZodType<User> = z.object({
+        id: z.string().describe('B id'),
+      });
+
+      const doc = await generateOpenApiDoc(
+        t.router({
+          a: baseProcedure.output(userA).query(() => ({ id: 'a' })),
+          b: baseProcedure.output(userB).query(() => ({ id: 'b' })),
+        }),
+      );
+      const json = JSON.stringify(doc);
+      expect(json).toContain('B id');
+      expect(json).toContain('A id');
     });
 
     it('keeps the description of an optional zod property', async () => {
