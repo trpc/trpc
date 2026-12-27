@@ -15,7 +15,10 @@ import {
   transformTRPCResponse,
   type AnyRouter,
 } from '../../@trpc/server';
-import type { ResolveHTTPRequestOptionsContextFn } from '../../@trpc/server/http';
+import type {
+  HTTPErrorHandler,
+  ResolveHTTPRequestOptionsContextFn,
+} from '../../@trpc/server/http';
 import { getHTTPStatusCode, resolveResponse } from '../../@trpc/server/http';
 // oxlint-disable-next-line no-restricted-imports
 import {
@@ -43,6 +46,55 @@ const fallbackErrorShape: TRPCErrorShape = {
 };
 
 /**
+ * The body and status of the error response for a request that failed before
+ * `resolveResponse`. Calls `onError` and formats the error like a procedure
+ * error would be.
+ * @internal
+ */
+export function internal_exceptionResponse<
+  TRouter extends AnyRouter,
+  TRequest,
+>(opts: {
+  router: TRouter;
+  req: TRequest;
+  onError: HTTPErrorHandler<TRouter, TRequest> | undefined;
+  cause: unknown;
+}): { body: string; status: number } {
+  const error = getTRPCErrorFromUnknown(opts.cause);
+  const config = opts.router._def._config;
+  const shape = run(() => {
+    try {
+      return getErrorShape({
+        config,
+        error,
+        type: 'unknown',
+        path: undefined,
+        input: undefined,
+        ctx: undefined,
+      });
+    } catch {
+      // a throwing `errorFormatter` must not stop the response
+      return fallbackErrorShape;
+    }
+  });
+
+  opts.onError?.({
+    req: opts.req,
+    error,
+    type: 'unknown',
+    path: undefined,
+    input: undefined,
+    ctx: undefined,
+  });
+
+  const transformed = transformTRPCResponse(config, { error: shape });
+  return {
+    body: JSON.stringify(transformed),
+    status: getHTTPStatusCode({ error: shape }, [error]),
+  };
+}
+
+/**
  * Answers with an error response when handling a request throws.
  * @internal
  */
@@ -53,32 +105,11 @@ export function internal_exceptionHandler<
 >(opts: NodeHTTPRequestHandlerOptions<TRouter, TRequest, TResponse>) {
   return (cause: unknown) => {
     const { res, req } = opts;
-    const error = getTRPCErrorFromUnknown(cause);
-
-    const config = opts.router._def._config;
-    const shape = run(() => {
-      try {
-        return getErrorShape({
-          config,
-          error,
-          type: 'unknown',
-          path: undefined,
-          input: undefined,
-          ctx: undefined,
-        });
-      } catch {
-        // a throwing `errorFormatter` must not stop the response
-        return fallbackErrorShape;
-      }
-    });
-
-    opts.onError?.({
+    const { body, status } = internal_exceptionResponse({
+      router: opts.router,
       req,
-      error,
-      type: 'unknown',
-      path: undefined,
-      input: undefined,
-      ctx: undefined,
+      onError: opts.onError,
+      cause,
     });
 
     if (res.headersSent) {
@@ -87,12 +118,8 @@ export function internal_exceptionHandler<
       return;
     }
 
-    const transformed = transformTRPCResponse(opts.router._def._config, {
-      error: shape,
-    });
-
-    res.statusCode = getHTTPStatusCode({ error: shape }, [error]);
-    res.end(JSON.stringify(transformed));
+    res.statusCode = status;
+    res.end(body);
   };
 }
 
