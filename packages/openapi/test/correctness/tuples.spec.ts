@@ -88,6 +88,26 @@ describe('tuples', () => {
     }>();
   });
 
+  it('omits prefixItems for an empty tuple', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure.input(z.tuple([])).query(({ input }) => input),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": {
+          "input": { "type": "array", "items": false, "minItems": 0, "maxItems": 0 },
+          "output": { "type": "array", "items": false, "minItems": 0, "maxItems": 0 },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: { input: unknown[]; output: unknown[] };
+    }>();
+  });
+
   it('infers a fixed [string, number] tuple output', async () => {
     const doc = await generateOpenApiDoc(
       t.router({

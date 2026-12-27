@@ -1438,7 +1438,7 @@ function convertTupleType(
   if (restIndex === -1) {
     return {
       type: 'array',
-      prefixItems: schemas,
+      ...(schemas.length > 0 ? { prefixItems: schemas } : {}),
       items: false,
       minItems,
       maxItems: args.length,
