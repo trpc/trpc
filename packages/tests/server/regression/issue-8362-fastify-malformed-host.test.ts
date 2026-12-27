@@ -94,9 +94,8 @@ test('an errorFormatter that adds a BigInt still gets a 400 response', async () 
   expect(res.status).toBe(400);
   expect(JSON.parse(res.body)).toMatchObject({
     error: {
-      message: expect.any(String),
-      code: expect.any(Number),
-      data: expect.any(Object),
+      message: 'Internal server error',
+      data: { code: 'BAD_REQUEST', httpStatus: 400 },
     },
   });
 });

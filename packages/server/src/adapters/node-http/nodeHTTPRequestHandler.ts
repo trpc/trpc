@@ -23,6 +23,7 @@ import { getHTTPStatusCode, resolveResponse } from '../../@trpc/server/http';
 // oxlint-disable-next-line no-restricted-imports
 import {
   getErrorShape,
+  getStatusKeyFromCode,
   run,
   TRPC_ERROR_CODES_BY_KEY,
   type TRPCErrorShape,
@@ -92,6 +93,17 @@ export function internal_exceptionResponse<
     // a throwing `onError` must not stop the response
   }
 
+  const status = getHTTPStatusCode({ error: shape }, [error]);
+  // A formatted shape that cannot be serialized falls back to a sanitized
+  // shape whose code and HTTP status match the response, with a generic
+  // message so formatter redaction is preserved.
+  const statusKey = getStatusKeyFromCode(status);
+  const serializableFallback: TRPCErrorShape = {
+    code: TRPC_ERROR_CODES_BY_KEY[statusKey],
+    message: 'Internal server error',
+    data: { code: statusKey, httpStatus: status },
+  };
+
   return {
     body: () => {
       try {
@@ -101,14 +113,14 @@ export function internal_exceptionResponse<
         // BigInt under the identity transformer, must not stop the response
         try {
           return JSON.stringify(
-            transformTRPCResponse(config, { error: fallbackErrorShape }),
+            transformTRPCResponse(config, { error: serializableFallback }),
           );
         } catch {
-          return JSON.stringify({ error: fallbackErrorShape });
+          return JSON.stringify({ error: serializableFallback });
         }
       }
     },
-    status: getHTTPStatusCode({ error: shape }, [error]),
+    status,
   };
 }
 
