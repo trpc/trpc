@@ -90,7 +90,7 @@ export async function fastifyRequestHandler<
     await opts.res
       .status(status)
       .header('content-type', 'application/json')
-      .send(body);
+      .send(body());
     return;
   }
 

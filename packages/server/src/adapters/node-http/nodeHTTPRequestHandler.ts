@@ -48,7 +48,8 @@ const fallbackErrorShape: TRPCErrorShape = {
 /**
  * The body and status of the error response for a request that failed before
  * `resolveResponse`. Calls `onError` and formats the error like a procedure
- * error would be.
+ * error would be. The body is built lazily so a caller can skip serializing it
+ * when the response has already started.
  * @internal
  */
 export function internal_exceptionResponse<
@@ -59,7 +60,7 @@ export function internal_exceptionResponse<
   req: TRequest;
   onError: HTTPErrorHandler<TRouter, TRequest> | undefined;
   cause: unknown;
-}): { body: string; status: number } {
+}): { body: () => string; status: number } {
   const error = getTRPCErrorFromUnknown(opts.cause);
   const config = opts.router._def._config;
   const shape = run(() => {
@@ -78,18 +79,21 @@ export function internal_exceptionResponse<
     }
   });
 
-  opts.onError?.({
-    req: opts.req,
-    error,
-    type: 'unknown',
-    path: undefined,
-    input: undefined,
-    ctx: undefined,
-  });
+  try {
+    opts.onError?.({
+      req: opts.req,
+      error,
+      type: 'unknown',
+      path: undefined,
+      input: undefined,
+      ctx: undefined,
+    });
+  } catch {
+    // a throwing `onError` must not stop the response
+  }
 
-  const transformed = transformTRPCResponse(config, { error: shape });
   return {
-    body: JSON.stringify(transformed),
+    body: () => JSON.stringify(transformTRPCResponse(config, { error: shape })),
     status: getHTTPStatusCode({ error: shape }, [error]),
   };
 }
@@ -119,7 +123,8 @@ export function internal_exceptionHandler<
     }
 
     res.statusCode = status;
-    res.end(body);
+    res.setHeader('content-type', 'application/json');
+    res.end(body());
   };
 }
 

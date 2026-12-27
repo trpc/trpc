@@ -11,8 +11,7 @@ const router = t.router({
   ping: t.procedure.query(() => 'pong'),
 });
 
-async function startServer() {
-  const onError = vi.fn();
+async function startServer(onError = vi.fn()) {
   const instance = fastify();
   instance.register(fastifyTRPCPlugin, {
     prefix: '/trpc',
@@ -58,4 +57,22 @@ test('a malformed Host header gets a 400 and calls onError', async () => {
     error: { code: 'BAD_REQUEST', message: 'Invalid URL' },
     type: 'unknown',
   });
+});
+
+test('a throwing onError still gets the 400 response', async () => {
+  const onError = vi.fn(() => {
+    throw new Error('onError failed');
+  });
+  await using $ = await startServer(onError);
+
+  const res = await rawGet(`${$.url}/trpc/ping`, { host: '[]' });
+
+  expect(res.status).toBe(400);
+  expect(JSON.parse(res.body)).toMatchObject({
+    error: {
+      message: 'Invalid URL',
+      data: { code: 'BAD_REQUEST', httpStatus: 400 },
+    },
+  });
+  expect(onError).toHaveBeenCalledTimes(1);
 });
