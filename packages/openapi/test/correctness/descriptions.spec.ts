@@ -1335,6 +1335,47 @@ describe('descriptions', () => {
         };
       }>();
     });
+    it('describes an object every time it is used', async () => {
+      const address = z.object({ street: z.string().describe('Street') });
+
+      const doc = await generateOpenApiDoc(
+        t.router({
+          procedure: baseProcedure
+            .output(z.object({ first: address, second: address }))
+            .query(() => ({ first: { street: 'a' }, second: { street: 'b' } })),
+        }),
+      );
+      await expect(doc).toBeValidOpenApiDoc();
+      const json = JSON.stringify(doc);
+      expect(json.split('"description":"Street"')).toHaveLength(3);
+    });
+
+    describe('a recursive component whose first use is branded', () => {
+      interface Cat {
+        name: string;
+        children: Cat[];
+      }
+      const cat: z.ZodType<Cat> = z.object({
+        name: z.string().describe('Category name'),
+        children: z.array(z.lazy(() => cat)),
+      });
+      const leaf = { name: 'a', children: [] };
+      const router = t.router({
+        procedure: baseProcedure
+          .output(z.object({ first: cat.brand<'B'>(), second: cat }))
+          .query(() => ({ first: leaf, second: leaf })),
+      });
+
+      it('generates a valid document', async () => {
+        const doc = await generateOpenApiDoc(router);
+        await expect(doc).toBeValidOpenApiDoc();
+      });
+
+      it.fails('keeps the description (known failure: later uses are skipped)', async () => {
+        const json = JSON.stringify(await generateOpenApiDoc(router));
+        expect(json).toContain('Category name');
+      });
+    });
   });
 
   describe('JSDoc', () => {

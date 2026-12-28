@@ -890,25 +890,35 @@ describe('recursive types', () => {
     }>();
   });
 
-  it.fails('documents a recursive getter input and its inferred output with one component (known failure: the output gets a RecursiveType2 copy)', async () => {
+  describe('a recursive getter input that is also the output', () => {
+    type GetterCategory = { name: string; children: GetterCategory[] };
     const getterCategorySchema = z.object({
       name: z.string(),
       get children() {
         return z.array(getterCategorySchema);
       },
     });
+    const router = t.router({
+      procedure: baseProcedure
+        .input(getterCategorySchema)
+        .query(({ input }) => input),
+    });
 
-    const doc = await generateOpenApiDoc(
-      t.router({
-        procedure: baseProcedure
-          .input(getterCategorySchema)
-          .query(({ input }) => input),
-      }),
-    );
-    const names = Object.keys(doc.components?.schemas ?? {});
-    expect(names.filter((name) => name.startsWith('RecursiveType'))).toEqual([
-      'RecursiveType',
-    ]);
+    it('generates the types of both', async () => {
+      const doc = await generateOpenApiDoc(router);
+      await expect(doc).toBeValidOpenApiDoc();
+      await expect(doc).toGenerateHeyApiTypes<{
+        procedure: { input: GetterCategory; output: GetterCategory };
+      }>();
+    });
+
+    it.fails('uses one component (known failure: the output gets a RecursiveType2 copy)', async () => {
+      const doc = await generateOpenApiDoc(router);
+      const names = Object.keys(doc.components?.schemas ?? {});
+      expect(names.filter((name) => name.startsWith('RecursiveType'))).toEqual([
+        'RecursiveType',
+      ]);
+    });
   });
 
   it('documents zod objects that refer to each other through getters', async () => {
