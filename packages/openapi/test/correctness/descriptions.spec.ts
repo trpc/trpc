@@ -1350,7 +1350,7 @@ describe('descriptions', () => {
       expect(json.split('"description":"Street"')).toHaveLength(3);
     });
 
-    describe('a recursive component whose first use is branded', () => {
+    describe('a recursive component whose first use is readonly', () => {
       interface Cat {
         name: string;
         children: Cat[];
@@ -1362,18 +1362,21 @@ describe('descriptions', () => {
       const leaf = { name: 'a', children: [] };
       const router = t.router({
         procedure: baseProcedure
-          .output(z.object({ first: cat.brand<'B'>(), second: cat }))
+          .output(z.object({ first: cat.readonly(), second: cat }))
           .query(() => ({ first: leaf, second: leaf })),
       });
 
       it('generates a valid document', async () => {
         const doc = await generateOpenApiDoc(router);
         await expect(doc).toBeValidOpenApiDoc();
+        expect(doc.components?.schemas).toHaveProperty('Cat');
       });
 
       it.fails('keeps the description (known failure: later uses are skipped)', async () => {
-        const json = JSON.stringify(await generateOpenApiDoc(router));
-        expect(json).toContain('Category name');
+        const doc = await generateOpenApiDoc(router);
+        expect(doc.components?.schemas?.['Cat']).toMatchObject({
+          properties: { name: { description: 'Category name' } },
+        });
       });
     });
   });
