@@ -2,7 +2,10 @@
 import http from 'node:http';
 import { initTRPC, type AnyRouter } from '@trpc/server';
 import { fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
-import { makeAsyncResource } from '@trpc/server/unstable-core-do-not-import';
+import {
+  makeAsyncResource,
+  TRPC_ERROR_CODES_BY_KEY,
+} from '@trpc/server/unstable-core-do-not-import';
 import fastify from 'fastify';
 
 const t = initTRPC.create();
@@ -94,6 +97,7 @@ test('an errorFormatter that adds a BigInt still gets a 400 response', async () 
   expect(res.status).toBe(400);
   expect(JSON.parse(res.body)).toMatchObject({
     error: {
+      code: TRPC_ERROR_CODES_BY_KEY.BAD_REQUEST,
       message: 'Internal server error',
       data: { code: 'BAD_REQUEST', httpStatus: 400 },
     },
