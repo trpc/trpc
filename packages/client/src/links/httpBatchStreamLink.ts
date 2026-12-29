@@ -2,7 +2,10 @@ import type { AnyRouter, ProcedureType } from '@trpc/server';
 import { observable } from '@trpc/server/observable';
 import type { TRPCErrorShape, TRPCResponse } from '@trpc/server/rpc';
 import type { AnyClientTypes } from '@trpc/server/unstable-core-do-not-import';
-import { jsonlStreamConsumer } from '@trpc/server/unstable-core-do-not-import';
+import {
+  jsonlStreamConsumer,
+  transformResult,
+} from '@trpc/server/unstable-core-do-not-import';
 import type { BatchLoader } from '../internals/dataLoader';
 import { dataLoader } from '../internals/dataLoader';
 import {
@@ -136,21 +139,28 @@ export function httpBatchStreamLink<TRouter extends AnyRouter>(
             // Server returned a non-2xx response (e.g. batching disabled).
             // The body is plain JSON, not JSONL, so parse it directly and
             // propagate the same error to every operation in the batch.
+            // It may not come from tRPC (e.g. a 401 from a gateway), so
+            // validate it like `httpBatchLink` does.
             const json = (await res.json()) as TRPCResponse;
-            if ('error' in json) {
-              json.error = resolvedOpts.transformer.output.deserialize(
-                json.error,
-              );
-            }
+            const meta = { response: res, responseJSON: json };
 
-            return batchOps.map((): Promise<HTTPResult> =>
-              Promise.resolve({
-                json,
-                meta: {
-                  response: res,
-                },
-              }),
-            );
+            return batchOps.map(async (): Promise<HTTPResult> => {
+              let transformed: ReturnType<typeof transformResult>;
+              try {
+                transformed = transformResult(
+                  json,
+                  resolvedOpts.transformer.output,
+                );
+              } catch (cause) {
+                throw TRPCClientError.from(cause as Error, { meta });
+              }
+              return {
+                json: transformed.ok
+                  ? { result: { data: transformed.result.data } }
+                  : transformed.error,
+                meta,
+              };
+            });
           }
 
           const [head] = await jsonlStreamConsumer<
