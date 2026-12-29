@@ -1710,6 +1710,51 @@ function shouldIncludeProcedureInOpenAPI(type: ProcedureInfo['type']): boolean {
   return type !== 'subscription';
 }
 
+function isAsyncIterableType(type: Type): boolean {
+  return type
+    .getProperties()
+    .some((prop) => prop.name.startsWith('__@asyncIterator'));
+}
+
+/**
+ * Whether a query or mutation output is a stream, as `isDataStream` in
+ * `resolveResponse` decides: an async iterable, or an object with a promise or
+ * async iterable property. A plain GET or POST for one gets a 415, so only
+ * `httpBatchStreamLink` can call it.
+ *
+ * A nullable output counts, and so does a nullable or optional property. One
+ * that may hold a plain value does not, because a plain request works when it
+ * does.
+ */
+function isStreamOutputType(outputType: Type, checker: Checker): boolean {
+  const type = checker.getNonNullableType(outputType);
+  if (type.isUnionType()) {
+    return type
+      .getTypes()
+      .every((member) => isStreamOutputType(member, checker));
+  }
+  if (
+    !isObjectType(type) ||
+    checker.isArrayType(type) ||
+    checker.isTupleType(type)
+  ) {
+    return false;
+  }
+  return (
+    isAsyncIterableType(type) ||
+    type.getProperties().some((prop) => {
+      const propType = checker.getNonNullableType(
+        checker.getTypeOfSymbol(prop),
+      );
+      const members = propType.isUnionType() ? propType.getTypes() : [propType];
+      return members.every(
+        (member) =>
+          member.getSymbol()?.name === 'Promise' || isAsyncIterableType(member),
+      );
+    })
+  );
+}
+
 function getProcedureInputTypeName(type: Type, path: string): string {
   const directName = getTypeName(type);
   if (directName) {
@@ -1918,6 +1963,9 @@ function extractProcedure(def: ProcedureDef, ctx: WalkCtx): void {
 
   const inputType = inputSym ? checker.getTypeOfSymbol(inputSym) : null;
   const outputType = outputSym ? checker.getTypeOfSymbol(outputSym) : null;
+  if (outputType && isStreamOutputType(outputType, checker)) {
+    return;
+  }
   const resolvedInputType =
     inputType && isCollapsedProcedureInputType(inputType)
       ? (recoverProcedureInputType(def, checker) ?? inputType)
