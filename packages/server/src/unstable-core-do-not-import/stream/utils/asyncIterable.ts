@@ -14,7 +14,16 @@ export function iteratorResource<TYield, TReturn, TNext>(
     return iterator as AsyncIterator<TYield, TReturn, TNext> & AsyncDisposable;
   }
 
-  return makeAsyncResource(iterator, async () => {
+  // makeAsyncResource adds Symbol.asyncDispose, which a frozen iterator cannot accept.
+  const resource = Object.isExtensible(iterator)
+    ? iterator
+    : {
+        next: iterator.next.bind(iterator),
+        return: iterator.return?.bind(iterator),
+        throw: iterator.throw?.bind(iterator),
+      };
+
+  return makeAsyncResource(resource, async () => {
     await iterator.return?.();
   });
 }

@@ -1045,6 +1045,29 @@ describe('tracked and untracked yields', () => {
   });
 });
 
+test('SSE pings support a frozen async iterator', async () => {
+  const t = initTRPC.create({ sse: { ping: { enabled: true } } });
+  const close = vi.fn(async () => ({ done: true, value: undefined }) as const);
+  const router = t.router({
+    feed: t.procedure.subscription(() => ({
+      [Symbol.asyncIterator]() {
+        const values = ['ready'].values();
+        return Object.freeze({
+          next: async () => values.next(),
+          return: close,
+        });
+      },
+    })),
+  });
+  await using ctx = testServerAndClientResource(router);
+  const response = await fetch(`${ctx.httpUrl}/feed`);
+  const body = await response.text();
+
+  expect(body).toContain('data: "ready"');
+  expect(body).toContain('event: return');
+  expect(close).toHaveBeenCalledOnce();
+});
+
 describe('per-subscription SSE options', () => {
   test('selects options from the request context and procedure metadata', async () => {
     type Context = { timeoutMs: number };
