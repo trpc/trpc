@@ -19,7 +19,7 @@
     "@trpc/react-query": "workspace:*",
     "@trpc/server": "workspace:*",
     "@trpc/tanstack-react-query": "workspace:*",
-    "@unkey/ratelimit": "2.1.4",
+    "@unkey/ratelimit": "3.0.0",
     "arktype": "catalog:www",
     "astro": "7.4.7",
     "cors": "catalog:www",
