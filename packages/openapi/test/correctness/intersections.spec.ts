@@ -450,6 +450,40 @@ describe('intersections', () => {
     }>();
   });
 
+  it.fails('merges record value types whose shared property has different schemas (known failure: an allOf of closed schemas that refuses the other keys of each side)', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure.query(
+          (): Record<string, { a: string; b?: string }> &
+            Record<string, { a: 'x'; c?: string }> => ({}),
+        ),
+      }),
+    );
+    expect(doc.paths?.['/procedure']?.get?.responses?.['200']).toMatchObject({
+      content: {
+        'application/json': {
+          schema: {
+            properties: {
+              result: {
+                properties: {
+                  data: {
+                    additionalProperties: {
+                      properties: {
+                        a: expect.anything(),
+                        b: { type: 'string' },
+                        c: { type: 'string' },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+  });
+
   it('nests the value types of a record intersection 14 levels deep', async () => {
     const doc = await generateOpenApiDoc(
       t.router({
