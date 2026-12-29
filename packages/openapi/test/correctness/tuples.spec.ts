@@ -98,22 +98,50 @@ describe('tuples', () => {
     expect(doc).toMatchInlineSnapshot(`
       {
         "GET /procedure": {
-          "input": { "type": "array", "items": false, "minItems": 0, "maxItems": 0 },
-          "output": { "type": "array", "items": false, "minItems": 0, "maxItems": 0 },
+          "input": {
+            "type": "array",
+            "const": [],
+            "items": false,
+            "minItems": 0,
+            "maxItems": 0,
+          },
+          "output": {
+            "type": "array",
+            "const": [],
+            "items": false,
+            "minItems": 0,
+            "maxItems": 0,
+          },
         },
       }
     `);
-  });
-
-  it.fails('infers empty tuple input and output types (known failure: Hey API widens both to unknown[])', async () => {
-    const doc = await generateOpenApiDoc(
-      t.router({
-        procedure: baseProcedure.input(z.tuple([])).query(({ input }) => input),
-      }),
-    );
     await expect(doc).toGenerateHeyApiTypes<{
       procedure: { input: []; output: [] };
     }>();
+  });
+
+  it('keeps overlapping branches with identical empty tuples in anyOf', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure.query(
+          (): { args: []; a?: string } | { args: []; b?: number } => ({
+            args: [],
+          }),
+        ),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc.paths?.['/procedure']?.get?.responses?.['200']).toMatchObject({
+      content: {
+        'application/json': {
+          schema: {
+            properties: {
+              result: { properties: { data: { anyOf: expect.any(Array) } } },
+            },
+          },
+        },
+      },
+    });
   });
 
   it('infers a fixed [string, number] tuple output', async () => {

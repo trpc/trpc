@@ -983,21 +983,22 @@ function schemasConflict(
   if (
     left.const !== undefined &&
     right.const !== undefined &&
-    left.const !== right.const
+    left.const !== right.const &&
+    !(Array.isArray(left.const) && Array.isArray(right.const))
   ) {
     return true;
   }
   if (
     left.const !== undefined &&
     right.enum !== undefined &&
-    !right.enum.includes(left.const)
+    (Array.isArray(left.const) || !right.enum.includes(left.const))
   ) {
     return true;
   }
   if (
     right.const !== undefined &&
     left.enum !== undefined &&
-    !left.enum.includes(right.const)
+    (Array.isArray(right.const) || !left.enum.includes(right.const))
   ) {
     return true;
   }
@@ -1142,7 +1143,11 @@ function detectDiscriminatorProperty(schemas: SchemaObject[]): string | null {
   for (const prop of firstProps) {
     const allHaveConst = schemas.every((s) => {
       const propSchema = s.properties?.[prop];
-      return propSchema?.const !== undefined && s.required?.includes(prop);
+      return (
+        propSchema?.const !== undefined &&
+        !Array.isArray(propSchema.const) &&
+        s.required?.includes(prop)
+      );
     });
     if (allHaveConst) {
       return prop;
@@ -1438,7 +1443,8 @@ function convertTupleType(
   if (restIndex === -1) {
     return {
       type: 'array',
-      ...(schemas.length > 0 ? { prefixItems: schemas } : {}),
+      // Empty prefixItems is invalid, and Hey API needs const to infer [].
+      ...(schemas.length > 0 ? { prefixItems: schemas } : { const: [] as [] }),
       items: false,
       minItems,
       maxItems: args.length,

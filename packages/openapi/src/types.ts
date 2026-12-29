@@ -36,7 +36,7 @@ export type SchemaObject = Replace<
     required?: string[];
     items?: SchemaObject | false;
     prefixItems?: SchemaObject[];
-    const?: string | number | boolean | null;
+    const?: string | number | boolean | null | [];
     enum?: (string | number | boolean | null)[];
     oneOf?: SchemaObject[];
     anyOf?: SchemaObject[];
