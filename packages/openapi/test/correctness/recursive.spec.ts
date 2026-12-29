@@ -41,6 +41,19 @@ type JsonValue =
   | JsonValue[]
   | { [key: string]: JsonValue };
 
+/** The type of a Prisma `Json` column */
+type PrismaJsonValue =
+  | string
+  | number
+  | boolean
+  | { [Key in string]?: PrismaJsonValue }
+  | PrismaJsonArray
+  | null;
+interface PrismaJsonArray extends Array<PrismaJsonValue> {}
+
+/** Array interface that is its own element */
+interface NestedLists extends Array<NestedLists> {}
+
 /** Recursive type with optional self-reference */
 interface Comment {
   text: string;
@@ -422,6 +435,93 @@ describe('recursive types', () => {
         input: void;
         output: { data: JsonValue };
       };
+    }>();
+  });
+
+  it('documents the JSON value of a Prisma column, whose array is an interface', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure.query((): { data: PrismaJsonValue } => ({
+          data: ['two', { nested: [1] }],
+        })),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": {
+          "output": {
+            "type": "object",
+            "properties": { "data": { "$ref": "#/components/schemas/PrismaJsonValue" } },
+            "required": ["data"],
+            "additionalProperties": false,
+          },
+        },
+        "#/components/schemas": {
+          "PrismaJsonValue": {
+            "oneOf": [
+              { "type": "string" },
+              { "type": "number" },
+              {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/PrismaJsonValue" },
+              },
+              {
+                "type": "object",
+                "additionalProperties": { "$ref": "#/components/schemas/RecursiveType" },
+              },
+              { "type": "boolean" },
+              { "type": "null" },
+            ],
+          },
+          "RecursiveType": {
+            "oneOf": [
+              { "type": "string" },
+              { "type": "number" },
+              {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/PrismaJsonValue" },
+              },
+              {
+                "type": "object",
+                "additionalProperties": { "$ref": "#/components/schemas/RecursiveType" },
+              },
+              { "type": "boolean" },
+              { "type": "null" },
+            ],
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: void;
+        // `PrismaJsonValue` as sent: JSON drops the `undefined` that `?` adds
+        output: { data: JsonValue };
+      };
+    }>();
+  });
+
+  it('documents an interface that extends an array of itself', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure.query((): NestedLists => [[], [[]]]),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": { "output": { "$ref": "#/components/schemas/NestedLists" } },
+        "#/components/schemas": {
+          "NestedLists": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/NestedLists" },
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: { input: void; output: NestedLists };
     }>();
   });
 
