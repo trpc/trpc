@@ -22,12 +22,12 @@ export type QueryLike<
 > = {
   useQuery: (
     variables: inferProcedureInput<TProcedure>,
-    opts?: InferQueryOptions<TRoot, TProcedure, any>,
+    opts?: Omit<InferQueryOptions<TRoot, TProcedure, any>, 'select'>,
   ) => InferQueryResult<TRoot, TProcedure>;
 
   useSuspenseQuery: (
     variables: inferProcedureInput<TProcedure>,
-    opts?: InferQueryOptions<TRoot, TProcedure, any>,
+    opts?: Omit<InferQueryOptions<TRoot, TProcedure, any>, 'select'>,
   ) => UseTRPCSuspenseQueryResult<
     inferProcedureOutput<TProcedure>,
     TRPCClientErrorLike<TRoot>
