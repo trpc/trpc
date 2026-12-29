@@ -131,17 +131,52 @@ describe('tuples', () => {
       }),
     );
     await expect(doc).toBeValidOpenApiDoc();
-    expect(doc.paths?.['/procedure']?.get?.responses?.['200']).toMatchObject({
-      content: {
-        'application/json': {
-          schema: {
-            properties: {
-              result: { properties: { data: { anyOf: expect.any(Array) } } },
-            },
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": {
+          "output": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "args": {
+                    "type": "array",
+                    "const": [],
+                    "items": false,
+                    "minItems": 0,
+                    "maxItems": 0,
+                  },
+                  "a": { "type": "string" },
+                },
+                "required": ["args"],
+                "additionalProperties": false,
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "args": {
+                    "type": "array",
+                    "const": [],
+                    "items": false,
+                    "minItems": 0,
+                    "maxItems": 0,
+                  },
+                  "b": { "type": "number" },
+                },
+                "required": ["args"],
+                "additionalProperties": false,
+              },
+            ],
           },
         },
-      },
-    });
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: void;
+        output: { args: []; a?: string } | { args: []; b?: number };
+      };
+    }>();
   });
 
   it('infers a fixed [string, number] tuple output', async () => {
