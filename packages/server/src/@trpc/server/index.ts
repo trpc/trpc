@@ -27,6 +27,7 @@ export {
   type inferTransformedSubscriptionOutput,
   type AnyProcedure as AnyTRPCProcedure,
   type AnyRouter as AnyTRPCRouter,
+  type StrictAnyRouter as StrictAnyTRPCRouter,
   type RouterDef as TRPCRouterDef,
   type RouterBuilder as TRPCRouterBuilder,
   type RouterCallerFactory as TRPCRouterCallerFactory,
