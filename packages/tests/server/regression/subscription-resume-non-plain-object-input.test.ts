@@ -138,58 +138,64 @@ test('wsLink: a subscription with a null own `constructor` input resumes after a
   sub.unsubscribe();
 });
 
-test('httpSubscriptionLink: a subscription with a Date input resumes after an inactivity reconnect', async () => {
-  const subscribeInputs: unknown[] = [];
-  const router = makeApp(subscribeInputs, {
-    client: { reconnectAfterInactivityMs: 100 },
-  });
-  await using ctx = testServerAndClientResource(router, {
-    clientLink: 'httpSubscriptionLink',
-  });
-  const onData = vi.fn();
-  const onError = vi.fn();
-  const sub = ctx.client.events.subscribe(since, { onData, onError });
-  await vi.waitFor(() => {
-    expect(subscribeInputs.length + onError.mock.calls.length).toBeGreaterThan(
-      1,
-    );
-  });
-  expect(onError).not.toHaveBeenCalled();
-  expect(subscribeInputs).toEqual([since, since]);
-  sub.unsubscribe();
-});
+test.each(['httpSubscriptionLink', 'httpSSELink'] as const)(
+  '%s: a subscription with a Date input resumes after an inactivity reconnect',
+  async (clientLink) => {
+    const subscribeInputs: unknown[] = [];
+    const router = makeApp(subscribeInputs, {
+      client: { reconnectAfterInactivityMs: 100 },
+    });
+    await using ctx = testServerAndClientResource(router, {
+      clientLink,
+    });
+    const onData = vi.fn();
+    const onError = vi.fn();
+    const sub = ctx.client.events.subscribe(since, { onData, onError });
+    await vi.waitFor(() => {
+      expect(
+        subscribeInputs.length + onError.mock.calls.length,
+      ).toBeGreaterThan(1);
+    });
+    expect(onError).not.toHaveBeenCalled();
+    expect(subscribeInputs).toEqual([since, since]);
+    sub.unsubscribe();
+  },
+);
 
-test('httpSubscriptionLink: a subscription with a Date input resumes after an EventSource reconnect', async () => {
-  const subscribeInputs: unknown[] = [];
-  const router = makeApp(subscribeInputs, undefined);
-  await using ctx = testServerAndClientResource(router, {
-    clientLink: 'httpSubscriptionLink',
-  });
-  const onData = vi.fn();
-  const onError = vi.fn();
-  const sub = ctx.client.events.subscribe(since, { onData, onError });
-  await vi.waitFor(() => {
-    expect(onData).toHaveBeenCalledTimes(1);
-  });
+test.each(['httpSubscriptionLink', 'httpSSELink'] as const)(
+  '%s: a subscription with a Date input resumes after a dropped connection',
+  async (clientLink) => {
+    const subscribeInputs: unknown[] = [];
+    const router = makeApp(subscribeInputs, undefined);
+    await using ctx = testServerAndClientResource(router, {
+      clientLink,
+    });
+    const onData = vi.fn();
+    const onError = vi.fn();
+    const sub = ctx.client.events.subscribe(since, { onData, onError });
+    await vi.waitFor(() => {
+      expect(onData).toHaveBeenCalledTimes(1);
+    });
 
-  const release = suppressLogs();
-  try {
-    ctx.destroyConnections();
-    await vi.waitFor(
-      () => {
-        expect(
-          subscribeInputs.length + onError.mock.calls.length,
-        ).toBeGreaterThan(1);
-      },
-      { timeout: 3_000 },
-    );
-  } finally {
-    release();
-  }
-  expect(onError).not.toHaveBeenCalled();
-  expect(subscribeInputs).toEqual([since, since]);
-  sub.unsubscribe();
-});
+    const release = suppressLogs();
+    try {
+      ctx.destroyConnections();
+      await vi.waitFor(
+        () => {
+          expect(
+            subscribeInputs.length + onError.mock.calls.length,
+          ).toBeGreaterThan(1);
+        },
+        { timeout: 3_000 },
+      );
+    } finally {
+      release();
+    }
+    expect(onError).not.toHaveBeenCalled();
+    expect(subscribeInputs).toEqual([since, since]);
+    sub.unsubscribe();
+  },
+);
 
 test('localLink: a subscription with a Date input resumes after a retryable error', async () => {
   const t = initTRPC.create();

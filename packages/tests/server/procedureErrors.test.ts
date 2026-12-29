@@ -547,7 +547,7 @@ test.each(['httpLink', 'wsLink'] as const)(
   },
 );
 
-describe.each(['httpSubscriptionLink', 'wsLink'] as const)(
+describe.each(['httpSubscriptionLink', 'httpSSELink', 'wsLink'] as const)(
   'subscriptions (%s)',
   (clientLink) => {
     const subRouter = t.router({

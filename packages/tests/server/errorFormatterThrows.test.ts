@@ -115,30 +115,33 @@ test('a throwing onError does not stop the fallback over httpBatchStreamLink', a
   expect(await collect(slow)).toEqual(['a', 'b']);
 });
 
-test('a throwing errorFormatter still sends the error over httpSubscriptionLink', async () => {
-  await using ctx = testServerAndClientResource(router, {
-    clientLink: 'httpSubscriptionLink',
-  });
+test.each(['httpSubscriptionLink', 'httpSSELink'] as const)(
+  'a throwing errorFormatter still sends the error over %s',
+  async (clientLink) => {
+    await using ctx = testServerAndClientResource(router, {
+      clientLink,
+    });
 
-  const onConnectionStateChange = vi.fn();
-  const subscription = ctx.client.onEvent.subscribe(undefined, {
-    onConnectionStateChange,
-  });
-  using _subscription = makeResource(subscription, () =>
-    subscription.unsubscribe(),
-  );
+    const onConnectionStateChange = vi.fn();
+    const subscription = ctx.client.onEvent.subscribe(undefined, {
+      onConnectionStateChange,
+    });
+    using _subscription = makeResource(subscription, () =>
+      subscription.unsubscribe(),
+    );
 
-  // INTERNAL_SERVER_ERROR is retryable, so the client reconnects with it
-  await vi.waitFor(() =>
-    expect(onConnectionStateChange).toHaveBeenCalledWith(
-      expect.objectContaining({
-        state: 'connecting',
-        error: expect.objectContaining({
-          message: 'Internal server error',
-          data: fallbackData,
+    // INTERNAL_SERVER_ERROR is retryable, so the client reconnects with it
+    await vi.waitFor(() =>
+      expect(onConnectionStateChange).toHaveBeenCalledWith(
+        expect.objectContaining({
+          state: 'connecting',
+          error: expect.objectContaining({
+            message: 'Internal server error',
+            data: fallbackData,
+          }),
         }),
-      }),
-    ),
-  );
-  expectFormatterFailureReported(ctx.onErrorSpy.mock.calls, 'onEvent');
-});
+      ),
+    );
+    expectFormatterFailureReported(ctx.onErrorSpy.mock.calls, 'onEvent');
+  },
+);
