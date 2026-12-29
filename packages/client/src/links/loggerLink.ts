@@ -223,7 +223,7 @@ const defaultLogger =
         ? 'error'
         : 'log';
 
-    c[fn].apply(null, [parts.join(' ')].concat(args));
+    c[fn](parts.join(' '), ...args);
   };
 
 /**
