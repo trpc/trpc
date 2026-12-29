@@ -205,7 +205,7 @@ const defaultLogger =
   (props) => {
     const rawInput = props.input;
     const input = isFormData(rawInput)
-      ? Object.fromEntries(rawInput)
+      ? formDataToObject(rawInput)
       : rawInput;
 
     const { parts, args } = constructPartsAndArgs({
@@ -290,4 +290,15 @@ export function loggerLink<TRouter extends AnyRouter = AnyRouter>(
       });
     };
   };
+}
+
+function formDataToObject(formData: FormData) {
+  const result: Record<string, FormDataEntryValue | FormDataEntryValue[]> = Object.create(null);
+  for (const [key, value] of formData.entries()) {
+    const existing = result[key];
+    if (existing === undefined) result[key] = value;
+    else if (Array.isArray(existing)) existing.push(value);
+    else result[key] = [existing, value];
+  }
+  return result;
 }
