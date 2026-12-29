@@ -198,3 +198,82 @@ test('a server that never answers keeps the backoff growing across pong timeouts
   );
   expect(retryDelayMs.mock.calls.slice(0, 3)).toEqual([[1], [2], [3]]);
 });
+
+test('a "PONG" that takes longer than the ping interval keeps the connection open', async () => {
+  const onClose = vi.fn();
+  await using ctx = testServerAndClientResource(router, {
+    clientLink: 'wsLink',
+    wssServer: { dangerouslyDisablePong: true },
+    wsClient: {
+      ...wsClient,
+      keepAlive: { enabled: true, intervalMs: 50, pongTimeoutMs: 500 },
+      onClose,
+    },
+  });
+  const pings = vi.fn();
+  ctx.wss.on('connection', (ws) => {
+    ws.on('message', (raw) => {
+      // oxlint-disable-next-line typescript/no-base-to-string
+      if (raw.toString() !== 'PING') return;
+      pings();
+      const count = pings.mock.calls.length;
+      if (count === 1) {
+        // Any message restarts the ping interval, so the client sends its
+        // second ping before the first is answered.
+        ws.send('PING');
+        return;
+      }
+      if (count === 2) ws.send('PONG');
+      ws.send('PONG');
+    });
+  });
+  await using _cleanup = makeAsyncResource({}, () => ctx.wsClient.close());
+
+  // Twelve more intervals outlast the first ping's timeout.
+  await vi.waitFor(
+    () => expect(pings.mock.calls.length).toBeGreaterThanOrEqual(14),
+    { timeout: 5_000 },
+  );
+  expect(onClose).not.toHaveBeenCalled();
+});
+
+test('a "PONG" only answers its own ping, so a later unanswered ping still times out', async () => {
+  const onClose = vi.fn();
+  await using ctx = testServerAndClientResource(router, {
+    clientLink: 'wsLink',
+    wssServer: { dangerouslyDisablePong: true },
+    wsClient: {
+      ...wsClient,
+      keepAlive: { enabled: true, intervalMs: 100, pongTimeoutMs: 500 },
+      onClose,
+    },
+  });
+  const pings = vi.fn();
+  let traffic: ReturnType<typeof setInterval> | undefined;
+  ctx.wss.on('connection', (ws) => {
+    ws.on('message', (raw) => {
+      // oxlint-disable-next-line typescript/no-base-to-string
+      if (raw.toString() !== 'PING') return;
+      pings();
+      const count = pings.mock.calls.length;
+      if (count === 1) ws.send('PING');
+      if (count === 2) {
+        ws.send('PONG');
+        // Keeps restarting the ping interval, so no third ping can be the one
+        // that times out.
+        traffic = setInterval(() => ws.send('PING'), 10);
+      }
+    });
+    ws.on('close', () => clearInterval(traffic));
+  });
+  await using _cleanup = makeAsyncResource({}, async () => {
+    clearInterval(traffic);
+    await ctx.wsClient.close();
+  });
+
+  await vi.waitFor(() => expect(onClose).toHaveBeenCalledTimes(1), {
+    timeout: 3_000,
+  });
+  expect(onClose).toHaveBeenCalledWith({ code: 1006 });
+  expect(pings).toHaveBeenCalledTimes(2);
+});
