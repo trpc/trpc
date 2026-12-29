@@ -4,7 +4,9 @@ import type { TRPCPathSeparator } from '@trpc/server';
 import {
   getNameOfDeclaration,
   isCallExpression,
+  isClassLikeDeclaration,
   isComputedPropertyName,
+  isPrivateIdentifier,
   isPropertyAccessExpression,
   isPropertyAssignment,
   isVariableDeclaration,
@@ -437,6 +439,32 @@ function shouldSkipPropertySymbol(prop: TsSymbol): boolean {
     const declarationName = getNameOfDeclaration(declaration);
     return !!declarationName && isComputedPropertyName(declarationName);
   });
+}
+
+// `JSON.stringify` sends own properties only. No value can send a `#private`
+// name, whatever type it is reached through. A class's accessors, auto-accessors
+// included, live on the prototype. Getters in an object literal are own
+// properties, so they stay. So does a member of a mapped type such as
+// `Pick<Account, 'label'>`, or of an interface that extends a class, because
+// either may be a plain object.
+function isNonJsonClassMember(type: Type, prop: TsSymbol): boolean {
+  const declarations = getDeclarations(prop);
+  const isPrivateName = declarations.some((declaration) => {
+    const declarationName = getNameOfDeclaration(declaration);
+    return !!declarationName && isPrivateIdentifier(declarationName);
+  });
+  if (isPrivateName) {
+    return true;
+  }
+  const typeSymbol = type.getSymbol();
+  return (
+    !!typeSymbol &&
+    (typeSymbol.flags & SymbolFlags.Class) !== 0 &&
+    (prop.flags & SymbolFlags.Accessor) !== 0 &&
+    declarations.some((declaration) =>
+      isClassLikeDeclaration(declaration.parent),
+    )
+  );
 }
 
 function getReferencedSchema(
@@ -1502,7 +1530,7 @@ function convertPlainObject(
   const required: string[] = [];
 
   for (const prop of typeProps) {
-    if (shouldSkipPropertySymbol(prop)) {
+    if (shouldSkipPropertySymbol(prop) || isNonJsonClassMember(type, prop)) {
       continue;
     }
 
