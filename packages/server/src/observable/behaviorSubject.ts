@@ -61,9 +61,9 @@ export function behaviorSubject<TValue>(
     return () => {
       removeObserver(observer);
     };
-  }) as BehaviorSubject<TValue>;
+  });
 
-  obs.next = (nextValue: TValue) => {
+  const next = (nextValue: TValue) => {
     if (value === nextValue) {
       return;
     }
@@ -77,7 +77,10 @@ export function behaviorSubject<TValue>(
     }
   };
 
-  obs.get = () => value;
-
-  return obs;
+  return {
+    ...obs,
+    observable: obs,
+    next,
+    get: () => value,
+  };
 }

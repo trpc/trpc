@@ -35,6 +35,21 @@ test('behaviorSubject', () => {
   expect(onNext1).not.toHaveBeenCalledWith(4);
 });
 
+test('behaviorSubject.observable shares the current value and updates', () => {
+  const subject = behaviorSubject(0);
+  subject.next(1);
+
+  const values: number[] = [];
+  const sub = subject.observable.subscribe({
+    next: (value) => values.push(value),
+  });
+  subject.next(2);
+  sub.unsubscribe();
+  subject.next(3);
+
+  expect(values).toEqual([1, 2]);
+});
+
 test('next() notifies every observer when one unsubscribes inside next', () => {
   const subject = behaviorSubject(0);
 
