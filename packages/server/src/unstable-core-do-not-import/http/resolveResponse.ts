@@ -611,6 +611,7 @@ export async function resolveResponse<TRouter extends AnyRouter>(
         case 'subscription': {
           // httpSubscriptionLink
 
+          const callError = error;
           const iterable: AsyncIterable<unknown> = run(() => {
             if (error) {
               return errorToAsyncIterable(error);
@@ -654,14 +655,17 @@ export async function resolveResponse<TRouter extends AnyRouter>(
               const path = call?.path;
               const type = call?.procedure?._def.type ?? 'unknown';
 
-              opts.onError?.({
-                error,
-                path,
-                input,
-                ctx: ctxManager.valueOrUndefined(),
-                req: opts.req,
-                type,
-              });
+              // the call's own error was reported when the call failed
+              if (error !== callError) {
+                opts.onError?.({
+                  error,
+                  path,
+                  input,
+                  ctx: ctxManager.valueOrUndefined(),
+                  req: opts.req,
+                  type,
+                });
+              }
 
               const shape = streamedErrorShape(opts, {
                 ctx: ctxManager.valueOrUndefined(),
