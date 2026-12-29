@@ -419,6 +419,8 @@ describe('httpBatchStreamLink abort listener cleanup', () => {
     const ticks = ctx.client.ticks.query(undefined, {
       signal: streamed.signal,
     });
+    // Once the batch is sent: a call aborted before that is left out of it
+    await vi.waitFor(() => expect(tickSignals.length).toBe(firstSignal + 1));
     streamed.abort();
     const [value] = await Promise.all([plain, ticks]);
     expect(value).toBe('ok');

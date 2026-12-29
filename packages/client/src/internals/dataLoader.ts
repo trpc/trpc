@@ -1,7 +1,10 @@
 /* oxlint-disable typescript/no-non-null-assertion */
 
 type BatchItem<TKey, TValue> = {
-  aborted: boolean;
+  /** Why the item's signal aborted before its batch was sent, or `null`. */
+  abortReason: { reason: unknown } | null;
+  /** Stops watching the signal once the item has been dispatched. */
+  release: () => void;
   key: TKey;
   resolve: ((value: TValue) => void) | null;
   reject: ((error: Error) => void) | null;
@@ -41,6 +44,15 @@ export function dataLoader<TKey, TValue>(
     pendingItems = null;
   };
 
+  /** Rejects an item aborted before its batch was sent, which leaves it out of the request. */
+  function rejectIfAborted(item: BatchItem<TKey, TValue>) {
+    if (!item.abortReason) {
+      return false;
+    }
+    item.reject?.(item.abortReason.reason as Error);
+    return true;
+  }
+
   /**
    * Iterate through the items and split them into groups based on the `batchLoader`'s validate function
    */
@@ -55,9 +67,7 @@ export function dataLoader<TKey, TValue>(
       }
       const lastGroup = groupedItems[groupedItems.length - 1]!;
 
-      if (item.aborted) {
-        // Item was aborted before it was dispatched
-        item.reject?.(new Error('Aborted'));
+      if (rejectIfAborted(item)) {
         index++;
         continue;
       }
@@ -91,11 +101,25 @@ export function dataLoader<TKey, TValue>(
   }
 
   function dispatch() {
-    const groupedItems = groupItems(pendingItems!);
+    const dispatched = pendingItems!;
+    const groupedItems = groupItems(dispatched);
     destroyTimerAndPendingItems();
+    // Signals stay watched until each group is sent: `validate` runs the
+    // transformer and an earlier group's `fetch` runs `headers`, and either
+    // can abort a call already grouped.
+    const grouped = new Set(groupedItems.flat());
+    for (const item of dispatched) {
+      if (!grouped.has(item)) {
+        item.release();
+      }
+    }
 
     // Create batches for each group of items
-    for (const items of groupedItems) {
+    for (const group of groupedItems) {
+      const items = group.filter((item) => !rejectIfAborted(item));
+      for (const item of group) {
+        item.release();
+      }
       if (!items.length) {
         continue;
       }
@@ -139,9 +163,12 @@ export function dataLoader<TKey, TValue>(
         });
     }
   }
-  function load(key: TKey): Promise<TValue> {
+  function load(key: TKey, signal: AbortSignal | null): Promise<TValue> {
     const item: BatchItem<TKey, TValue> = {
-      aborted: false,
+      abortReason: null,
+      release: () => {
+        // nothing to release without a signal
+      },
       key,
       batch: null,
       resolve: throwFatalError,
@@ -155,6 +182,16 @@ export function dataLoader<TKey, TValue>(
       pendingItems ??= [];
       pendingItems.push(item);
     });
+
+    if (signal?.aborted) {
+      item.abortReason = { reason: signal.reason };
+    } else if (signal) {
+      const onAbort = () => {
+        item.abortReason = { reason: signal.reason };
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
+      item.release = () => signal.removeEventListener('abort', onAbort);
+    }
 
     dispatchTimer ??= setTimeout(dispatch);
 

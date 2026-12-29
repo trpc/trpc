@@ -219,12 +219,15 @@ export function httpBatchStreamLink<TRouter extends AnyRouter>(
           op.signal,
           ac.signal,
         );
-        const promise = loader.load({
-          ...op,
+        const promise = loader.load(
+          {
+            ...op,
+            signal,
+            releaseSignal: cleanup,
+            settle: () => ac.abort(),
+          },
           signal,
-          releaseSignal: cleanup,
-          settle: () => ac.abort(),
-        });
+        );
 
         let isDone = false;
         let _res = undefined as HTTPResult | undefined;
