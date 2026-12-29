@@ -680,6 +680,38 @@ describe('loggerLink', () => {
     );
   });
 
+  test('logs every value of a repeated FormData field', () => {
+    const logger = {
+      error: vi.fn(),
+      log: vi.fn(),
+    };
+    const input = new FormData();
+    input.append('title', 'Holiday');
+    input.append('tag', 'beach');
+    input.append('tag', 'summer');
+    createChain({
+      links: [
+        loggerLink({ console: logger, colorMode: 'none' })(mockRuntime),
+        okLink,
+      ],
+      op: {
+        id: 1,
+        type: 'mutation',
+        input,
+        path: 'n/a',
+        context: {},
+        signal: null,
+      },
+    })
+      .subscribe({})
+      .unsubscribe();
+
+    expect(logger.log.mock.calls[0]![1].input).toEqual({
+      title: 'Holiday',
+      tag: ['beach', 'summer'],
+    });
+  });
+
   test('custom logger', () => {
     const logFn = vi.fn();
     createChain({
