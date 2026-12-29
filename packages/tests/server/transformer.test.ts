@@ -648,3 +648,59 @@ describe('superjson - custom instance', async () => {
     expect(res).toBeInstanceOf(MyCustomThing);
   });
 });
+
+describe('client transformer throws while decoding a response', () => {
+  const decodeError = new Error('cannot decode Money');
+  const serverTransformer: DataTransformer = {
+    serialize: (object) => object,
+    deserialize: (object) => object,
+  };
+  // the client cannot read what the server sent
+  const transformer: DataTransformer = {
+    serialize: (object) => object,
+    deserialize: () => {
+      throw decodeError;
+    },
+  };
+
+  const t = initTRPC.create({ transformer: serverTransformer });
+  const router = t.router({
+    price: t.procedure.query(() => 1999),
+  });
+
+  test.each([
+    ['httpLink', httpLink],
+    ['httpBatchLink', httpBatchLink],
+  ] as const)(
+    '%s keeps the transformer error as the cause',
+    async (_name, link) => {
+      await using ctx = testServerAndClientResource(router, {
+        client({ httpUrl }) {
+          return {
+            links: [link({ url: httpUrl, transformer })],
+          };
+        },
+      });
+
+      const err = await waitError(ctx.client.price.query(), TRPCClientError);
+
+      expect(err.message).toBe('Unable to transform response from server');
+      expect(err.cause?.cause).toBe(decodeError);
+    },
+  );
+
+  test('wsLink keeps the transformer error as the cause', async () => {
+    await using ctx = testServerAndClientResource(router, {
+      client({ wsClient }) {
+        return {
+          links: [wsLink({ client: wsClient, transformer })],
+        };
+      },
+    });
+
+    const err = await waitError(ctx.client.price.query(), TRPCClientError);
+
+    expect(err.message).toBe('Unable to transform response from server');
+    expect(err.cause?.cause).toBe(decodeError);
+  });
+});
