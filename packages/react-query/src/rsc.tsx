@@ -30,8 +30,6 @@ import type {
   TRPCFetchQueryOptions,
 } from './shared';
 
-const HELPERS = ['prefetch', 'prefetchInfinite'];
-
 export type DecorateProcedure<
   TRoot extends AnyRootTypes,
   TProcedure extends AnyProcedure,
@@ -114,15 +112,19 @@ export function createHydrationHelpers<TRouter extends AnyRouter>(
   >(async (opts) => {
     const path = [...opts.path];
     const args = [...opts.args];
+    // Only the last segment can be a helper. Routers may share its name.
+    const helper = path[path.length - 1];
+    if (helper === 'prefetch' || helper === 'prefetchInfinite') {
+      path.pop();
+    }
     const proc = path.reduce(
       (acc, key) =>
-        // @ts-expect-error - ??
-        HELPERS.includes(key) ? acc : acc[key],
+        // @ts-expect-error The caller has no string index signature.
+        acc[key],
       caller,
     ) as unknown as DecorateProcedure<RootTypes, AnyProcedure>;
 
     const input = args[0];
-    const helper = path.pop();
     if (helper === 'prefetchInfinite') {
       const args1 = args[1] as Maybe<
         TRPCFetchInfiniteQueryOptions<any, any, any>
