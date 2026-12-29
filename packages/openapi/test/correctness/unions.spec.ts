@@ -652,7 +652,7 @@ describe('unions', () => {
 
   it('treats an allOf branch as object-like for overlap', async () => {
     type Wide = { id: string; payload: any };
-    type Tight = { id: string };
+    type Tight = { id: string | number };
     type ComposedResult = (Wide & Tight) | { id: 'ok' };
     const doc = await generateOpenApiDoc(
       t.router({
