@@ -263,7 +263,7 @@ const formDataContentTypeHandler: ContentTypeHandler = {
         },
       ],
       isBatchCall: false,
-      type: 'mutation',
+      type: procedure?._def.type ?? 'unknown',
       connectionParams: null,
       signal: req.signal,
       url: opts.url,
@@ -287,6 +287,7 @@ const octetStreamContentTypeHandler: ContentTypeHandler = {
     const getInputs = memo(async () => {
       return req.body;
     });
+    const procedure = await getProcedureAtPath(opts.router, opts.path);
     return {
       calls: [
         {
@@ -294,12 +295,12 @@ const octetStreamContentTypeHandler: ContentTypeHandler = {
           path: opts.path,
           getRawInput: getInputs.read,
           result: getInputs.result,
-          procedure: await getProcedureAtPath(opts.router, opts.path),
+          procedure,
         },
       ],
       isBatchCall: false,
       accept: null,
-      type: 'mutation',
+      type: procedure?._def.type ?? 'unknown',
       connectionParams: null,
       signal: req.signal,
       url: opts.url,
