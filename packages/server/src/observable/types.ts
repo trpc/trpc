@@ -31,13 +31,13 @@ export interface Observable<TValue, TError> extends Subscribable<
     op1: OperatorFunction<TValue, TError, TValue1, TError1>,
     op2: OperatorFunction<TValue1, TError1, TValue2, TError2>,
     op3: OperatorFunction<TValue2, TError2, TValue3, TError3>,
-  ): Observable<TValue2, TError2>;
+  ): Observable<TValue3, TError3>;
   pipe<TValue1, TError1, TValue2, TError2, TValue3, TError3, TValue4, TError4>(
     op1: OperatorFunction<TValue, TError, TValue1, TError1>,
     op2: OperatorFunction<TValue1, TError1, TValue2, TError2>,
     op3: OperatorFunction<TValue2, TError2, TValue3, TError3>,
     op4: OperatorFunction<TValue3, TError3, TValue4, TError4>,
-  ): Observable<TValue2, TError2>;
+  ): Observable<TValue4, TError4>;
   pipe<
     TValue1,
     TError1,
@@ -55,7 +55,7 @@ export interface Observable<TValue, TError> extends Subscribable<
     op3: OperatorFunction<TValue2, TError2, TValue3, TError3>,
     op4: OperatorFunction<TValue3, TError3, TValue4, TError4>,
     op5: OperatorFunction<TValue4, TError4, TValue5, TError5>,
-  ): Observable<TValue2, TError2>;
+  ): Observable<TValue5, TError5>;
 }
 
 /** Gets an observable's values, its error, and its end. */

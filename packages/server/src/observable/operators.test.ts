@@ -6,7 +6,7 @@ import {
   map,
   share,
 } from './operators';
-import type { Observer } from './types';
+import type { Observable, Observer } from './types';
 
 interface SubscriptionEvents<TOutput> {
   data: (data: TOutput) => void;
@@ -69,6 +69,32 @@ function terminate(
     observer.complete();
   }
 }
+
+test('pipe infers the last operator’s output for three to five operators', () => {
+  const source = observable<number, Error>((observer) => {
+    observer.next(1);
+    observer.complete();
+  });
+  const increment = map<number, Error, number>((value) => value + 1);
+  const stringify = map<number, Error, string>((value) => String(value));
+
+  const three = source.pipe(increment, increment, stringify);
+  const four = source.pipe(increment, increment, increment, stringify);
+  const five = source.pipe(
+    increment,
+    increment,
+    increment,
+    increment,
+    stringify,
+  );
+  expectTypeOf(three).toEqualTypeOf<Observable<string, Error>>();
+  expectTypeOf(four).toEqualTypeOf<Observable<string, Error>>();
+  expectTypeOf(five).toEqualTypeOf<Observable<string, Error>>();
+
+  const next = vi.fn();
+  five.subscribe({ next });
+  expect(next).toHaveBeenCalledWith('5');
+});
 
 test('map', () => {
   type EventShape = { num: number };
