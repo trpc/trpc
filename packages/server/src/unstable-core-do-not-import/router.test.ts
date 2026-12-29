@@ -14,6 +14,55 @@ describe('router', () => {
     );
   });
 
+  // regression: https://github.com/trpc/trpc/issues/8356
+  test.each(['then', 'call', 'apply'])(
+    '%s is a reserved word in inline sub-routers',
+    (name) => {
+      const proc = t.procedure.query(() => 'hello');
+
+      expect(() => t.router({ phone: { [name]: proc } })).toThrow(
+        `Reserved words used in \`router({})\` call: phone.${name}`,
+      );
+      expect(() => t.router({ a: { b: { [name]: proc } } })).toThrow(
+        `Reserved words used in \`router({})\` call: a.b.${name}`,
+      );
+      // as the name of a sub-router
+      expect(() => t.router({ a: { [name]: { proc } } })).toThrow(
+        `Reserved words used in \`router({})\` call: a.${name}`,
+      );
+      expect(() =>
+        t.router({ a: { [name]: lazy(async () => t.router({ proc })) } }),
+      ).toThrow(`Reserved words used in \`router({})\` call: a.${name}`);
+      // a nested `t.router()` throws on its own, before it has a path
+      expect(() => t.router({ phone: t.router({ [name]: proc }) })).toThrow(
+        `Reserved words used in \`router({})\` call: ${name}`,
+      );
+    },
+  );
+
+  test('lists every reserved word used in an inline sub-router', () => {
+    const proc = t.procedure.query(() => 'hello');
+
+    expect(() =>
+      t.router({ phone: { then: proc, dial: proc, call: proc } }),
+    ).toThrowErrorMatchingInlineSnapshot(
+      `[Error: Reserved words used in \`router({})\` call: phone.then, phone.call]`,
+    );
+  });
+
+  test('inline sub-routers can use names that contain a reserved word', async () => {
+    const router = t.router({
+      phone: {
+        callBack: t.procedure.query(() => 'callBack'),
+        next: { thenHangUp: t.procedure.query(() => 'thenHangUp') },
+      },
+    });
+    const caller = t.router({ nested: router }).createCaller({});
+
+    expect(await caller.nested.phone.callBack()).toBe('callBack');
+    expect(await caller.nested.phone.next.thenHangUp()).toBe('thenHangUp');
+  });
+
   // Regression https://github.com/trpc/trpc/pull/2562
   test('because it creates async fns that returns proxy objects', async () => {
     const appRouter = t.router({});
@@ -82,6 +131,28 @@ describe('lazy loading routers', () => {
     expect(
       await reused.reused.parent.child['group.part']['leaf.name'].hello(),
     ).toBe('world');
+  });
+
+  test('reserved words in an inline sub-router throw when the lazy router loads', async () => {
+    const proc = t.procedure.query(() => 'hello');
+    const badLoader = vi.fn(async () =>
+      t.router({ phone: { dial: proc, call: proc } }),
+    );
+    const caller = t
+      .router({
+        group: {
+          good: lazy(async () => t.router({ phone: { dial: proc } })),
+          bad: lazy(badLoader),
+        },
+      })
+      .createCaller({});
+
+    expect(await caller.group.good.phone.dial()).toBe('hello');
+    expect(badLoader).not.toHaveBeenCalled();
+
+    await expect(caller.group.bad.phone.dial()).rejects.toThrow(
+      'Reserved words used in `router({})` call: phone.call',
+    );
   });
 
   test('merging routers preserves lazy descendants', async () => {
