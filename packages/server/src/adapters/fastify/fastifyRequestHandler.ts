@@ -9,7 +9,7 @@
  */
 import type { FastifyReply, FastifyRequest } from 'fastify';
 // @trpc/server
-import type { AnyRouter } from '../../@trpc/server';
+import { transformTRPCResponse, type AnyRouter } from '../../@trpc/server';
 // @trpc/server/http
 import {
   resolveResponse,
@@ -20,6 +20,7 @@ import {
 import type { NodeHTTPRequest } from '../node-http';
 import {
   incomingMessageToRequest,
+  internal_reportException,
   type NodeHTTPCreateContextOption,
 } from '../node-http';
 import { mergeVary } from '../node-http/writeResponse';
@@ -73,9 +74,24 @@ export async function fastifyRequestHandler<
   if ('body' in opts.req) {
     incomingMessage.body = opts.req.body;
   }
-  const req = incomingMessageToRequest(incomingMessage, opts.res.raw, {
-    maxBodySize: opts.maxBodySize ?? null,
-  });
+  let req: Request;
+  try {
+    req = incomingMessageToRequest(incomingMessage, opts.res.raw, {
+      maxBodySize: opts.maxBodySize ?? null,
+    });
+  } catch (cause) {
+    // such as a `Host` header that `URL` can't parse. Fastify would answer 500
+    // in its own error format, without calling `onError`
+    const { status, shape } = internal_reportException(opts, cause);
+    const transformed = transformTRPCResponse(opts.router._def._config, {
+      error: shape,
+    });
+    await opts.res
+      .status(status)
+      .header('content-type', 'application/json')
+      .send(JSON.stringify(transformed));
+    return;
+  }
 
   const res = await resolveResponse({
     ...opts,
