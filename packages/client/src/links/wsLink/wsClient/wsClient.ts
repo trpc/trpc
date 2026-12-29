@@ -285,6 +285,12 @@ export class WsClient {
     }
 
     await Promise.all(requestsToAwait).catch(() => null);
+    // Subscriptions made while it waited end too.
+    for (const request of this.requestManager.getRequests()) {
+      if (request.message.method === 'subscription') {
+        callUserCallback(() => request.callbacks.complete());
+      }
+    }
     nextConnection?.ws?.close();
     await this.activeConnection.close().catch(() => null);
 
