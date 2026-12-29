@@ -65,6 +65,18 @@ export type NodeJSReadableStreamEsque = {
     eventName: string | symbol,
     listener: (...args: any[]) => void,
   ): NodeJSReadableStreamEsque;
+  off?: (
+    eventName: string | symbol,
+    listener: (...args: any[]) => void,
+  ) => NodeJSReadableStreamEsque;
+  removeListener?: (
+    eventName: string | symbol,
+    listener: (...args: any[]) => void,
+  ) => NodeJSReadableStreamEsque;
+  destroy?: (error?: Error) => unknown;
+  readonly errored?: Error | null;
+  readonly destroyed?: boolean;
+  readonly readableEnded?: boolean;
 };
 
 /**
