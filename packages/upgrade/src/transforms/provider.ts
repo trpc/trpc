@@ -32,6 +32,18 @@ interface TransformOptions extends Options {
 const nextDocs =
   'https://trpc.io/docs/client/nextjs/pages-router/setup#moving-from-createtrpcnext';
 
+/** Server-side helpers from `@trpc/react-query`, and what replaces them */
+const serverHelpers = [
+  {
+    source: '@trpc/react-query/server',
+    todo: 'prefetch with `createTRPCOptionsProxy` and `dehydrate` instead of `createServerSideHelpers` from the deprecated `@trpc/react-query`, see https://trpc.io/docs/client/nextjs/pages-router/server-side-helpers',
+  },
+  {
+    source: '@trpc/react-query/rsc',
+    todo: 'prefetch with `createTRPCOptionsProxy` and hydrate with `HydrationBoundary` instead of `createHydrationHelpers` from the deprecated `@trpc/react-query`, see https://trpc.io/docs/client/tanstack-react-query/server-components',
+  },
+] as const;
+
 /**
  * Codemod that replaces `createTRPCReact` and `createTRPCNext` with
  * `createTRPCContext` from `@trpc/tanstack-react-query`:
@@ -833,23 +845,20 @@ export function withTRPC<TInitialProps extends object>(
   }
 
   /**
-   * `createServerSideHelpers` comes from `@trpc/react-query/server`, which
-   * keeps the deprecated package installed. Its replacement prefetches into
-   * a QueryClient, so each use needs rewriting by hand.
+   * `createServerSideHelpers` (`@trpc/react-query/server`) and
+   * `createHydrationHelpers` (`@trpc/react-query/rsc`) keep the deprecated
+   * package installed. Their replacement prefetches into a QueryClient, so
+   * each use needs rewriting by hand.
    */
   function flagServerSideHelpers(collection: Collection) {
-    collection
-      .find(j.ImportDeclaration, {
-        source: { value: '@trpc/react-query/server' },
-      })
-      .forEach((path) => {
-        addTodo(
-          j,
-          path,
-          'prefetch with `createTRPCOptionsProxy` and `dehydrate` instead of `createServerSideHelpers` from the deprecated `@trpc/react-query`, see https://trpc.io/docs/client/nextjs/pages-router/server-side-helpers',
-        );
-        changed = true;
-      });
+    for (const helper of serverHelpers) {
+      collection
+        .find(j.ImportDeclaration, { source: { value: helper.source } })
+        .forEach((path) => {
+          addTodo(j, path, helper.todo);
+          changed = true;
+        });
+    }
   }
 
   // `export default trpc.withTRPC(MyApp)` → `export default withTRPC(MyApp)`
