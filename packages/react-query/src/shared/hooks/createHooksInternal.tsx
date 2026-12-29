@@ -255,30 +255,33 @@ export function createRootHooks<
       config?.abortOnUnmount ??
       context.abortOnUnmount;
 
-    _usePrefetchQuery({
-      ...opts,
-      queryKey: queryKey as any,
-      // usePrefetchQuery's types exclude skipToken, but query-core handles it at runtime
-      queryFn: isInputSkipToken
-        ? (input as never)
-        : (queryFunctionContext) => {
-            const actualOpts = {
-              trpc: {
-                ...opts?.trpc,
-                ...(shouldAbortOnUnmount
-                  ? { signal: queryFunctionContext.signal }
-                  : {}),
-              },
-            };
+    _usePrefetchQuery(
+      {
+        ...opts,
+        queryKey: queryKey as any,
+        // usePrefetchQuery's types exclude skipToken, but query-core handles it at runtime
+        queryFn: isInputSkipToken
+          ? (input as never)
+          : (queryFunctionContext) => {
+              const actualOpts = {
+                trpc: {
+                  ...opts?.trpc,
+                  ...(shouldAbortOnUnmount
+                    ? { signal: queryFunctionContext.signal }
+                    : {}),
+                },
+              };
 
-            return fetchQueryData({
-              context: queryFunctionContext,
-              fallback: { client: context.queryClient, queryKey },
-              request: () =>
-                context.client.query(...getClientArgs(queryKey, actualOpts)),
-            });
-          },
-    });
+              return fetchQueryData({
+                context: queryFunctionContext,
+                fallback: { client: context.queryClient, queryKey },
+                request: () =>
+                  context.client.query(...getClientArgs(queryKey, actualOpts)),
+              });
+            },
+      },
+      context.queryClient,
+    );
   }
 
   function useSuspenseQuery(
@@ -626,31 +629,35 @@ export function createRootHooks<
       config?.abortOnUnmount ??
       context.abortOnUnmount;
 
-    __usePrefetchInfiniteQuery({
-      ...opts,
-      initialPageParam: opts.initialCursor ?? null,
-      queryKey,
-      queryFn: isInputSkipToken
-        ? (input as never)
-        : (queryFunctionContext) => {
-            const actualOpts = {
-              ...ssrOpts,
-              trpc: {
-                ...ssrOpts?.trpc,
-                ...(shouldAbortOnUnmount
-                  ? { signal: queryFunctionContext.signal }
-                  : {}),
-              },
-            };
+    __usePrefetchInfiniteQuery(
+      {
+        ...opts,
+        initialPageParam: opts.initialCursor ?? null,
+        queryKey,
+        queryFn: isInputSkipToken
+          ? (input as never)
+          : (queryFunctionContext) => {
+              const actualOpts = {
+                ...ssrOpts,
+                trpc: {
+                  ...ssrOpts?.trpc,
+                  ...(shouldAbortOnUnmount
+                    ? { signal: queryFunctionContext.signal }
+                    : {}),
+                },
+              };
 
-            return context.client.query(
-              ...getClientArgs(queryKey, actualOpts, {
-                pageParam: queryFunctionContext.pageParam ?? opts.initialCursor,
-                direction: queryFunctionContext.direction,
-              }),
-            );
-          },
-    });
+              return context.client.query(
+                ...getClientArgs(queryKey, actualOpts, {
+                  pageParam:
+                    queryFunctionContext.pageParam ?? opts.initialCursor,
+                  direction: queryFunctionContext.direction,
+                }),
+              );
+            },
+      },
+      context.queryClient,
+    );
   }
 
   function useSuspenseInfiniteQuery(
