@@ -301,6 +301,21 @@ test('bad url does not crash server', async () => {
   `);
 });
 
+test('bad url gets a JSON content-type', async () => {
+  await using $ = await startServer({
+    router,
+  });
+
+  const res = await fetch(`http://${$.address}:${$.port}`, {
+    headers: {
+      Host: 'hotmail-com.olc.protection.outlook.com%3A25',
+    },
+  });
+
+  expect(res.status).toBe(400);
+  expect(res.headers.get('content-type')).toBe('application/json');
+});
+
 test('recipe: max batch size on the server', async () => {
   const MAX_BATCH_SIZE = 10;
 
