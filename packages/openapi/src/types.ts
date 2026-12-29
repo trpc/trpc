@@ -47,6 +47,7 @@ export type SchemaObject = Replace<
     externalDocs?: ExternalDocumentationObject;
     xml?: XMLObject;
     contentMediaType?: string;
+    contentSchema?: SchemaObject;
     exclusiveMinimum?: boolean | number;
     exclusiveMaximum?: boolean | number;
   }
@@ -63,6 +64,7 @@ export type MediaTypeObject = Replace<
   BaseOpenAPIV3_1.MediaTypeObject,
   {
     schema?: SchemaObject | ReferenceObject;
+    itemSchema?: SchemaObject | ReferenceObject;
     examples?: Record<string, ReferenceObject | ExampleObject>;
   }
 >;

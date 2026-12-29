@@ -1,4 +1,4 @@
-import { initTRPC } from '@trpc/server';
+import { initTRPC, TRPCError } from '@trpc/server';
 import superjson from 'superjson';
 import { z } from 'zod';
 import { createTRPCHeyApiClientConfig } from '../../src/heyapi';
@@ -205,5 +205,37 @@ describe('superjson', () => {
     expect(error.error.data.code).toBe('BAD_REQUEST');
     expect(error.error.data.httpStatus).toBe(400);
     expect(error.error.message).toBeTypeOf('string');
+  });
+
+  it('deserializes the values and the error of a subscription', async () => {
+    const router = t.router({
+      events: t.procedure.subscription(async function* () {
+        yield { at: new Date('2025-06-15T10:00:00.000Z'), size: 10n };
+        throw new TRPCError({ code: 'CONFLICT', message: 'stale' });
+      }),
+    });
+    await using client = await createHeyApiClient({
+      router,
+      transformer: superjson,
+    });
+    const errors: unknown[] = [];
+
+    const { stream } = await client.sdk.events({
+      onSseError: (error) => errors.push(error),
+      sseMaxRetryAttempts: 1,
+    });
+    const values: unknown[] = [];
+    for await (const value of stream) {
+      values.push(value);
+    }
+
+    expect(values).toEqual([
+      { at: new Date('2025-06-15T10:00:00.000Z'), size: 10n },
+    ]);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatchObject({
+      message: 'stale',
+      cause: { error: { data: { code: 'CONFLICT', httpStatus: 409 } } },
+    });
   });
 });

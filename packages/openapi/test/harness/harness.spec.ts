@@ -1,6 +1,7 @@
 import { initTRPC } from '@trpc/server';
 import { z } from 'zod';
 import { generateOpenApiDoc } from './generateOpenApiDoc';
+import { printOpenApiDocument } from './openApiSerializer';
 import { baseProcedure, t } from './trpc';
 
 interface Profile {
@@ -252,5 +253,68 @@ describe('openApiSerializer', () => {
         "GET /procedure": { "output": { "type": "number" } },
       }
     `);
+  });
+
+  it('folds only the standard event stream response into events', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        typed: baseProcedure.subscription(async function* () {
+          yield Math.random();
+        }),
+        untyped: baseProcedure.subscription(
+          async function* (): AsyncGenerator<unknown> {
+            yield 1;
+          },
+        ),
+      }),
+    );
+    const changed = structuredClone(doc);
+    const success = changed.paths?.['/typed']?.get?.responses?.['200'];
+    if (success && 'description' in success) {
+      success.description = 'Changed';
+    }
+
+    const empty = await generateOpenApiDoc(t.router({}));
+
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /typed": { "events": { "type": "number" } },
+        "GET /untyped": { "events": {} },
+      }
+    `);
+    expect(printOpenApiDocument(changed, empty)).toContain('"itemSchema"');
+    expect(printOpenApiDocument(changed, empty)).toContain(
+      '"GET /untyped": { "events": {} }',
+    );
+  });
+
+  it('folds only the standard JSONL stream into lines', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure.input(z.string()).query(async function* ({
+          input,
+        }) {
+          yield input;
+        }),
+      }),
+    );
+    const changed = structuredClone(doc);
+    const batch = changed.paths?.['/procedure']?.get?.parameters?.[0];
+    if (batch && 'schema' in batch) {
+      batch.schema = { type: 'integer', const: 2 };
+    }
+
+    const empty = await generateOpenApiDoc(t.router({}));
+
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": {
+          "input": { "type": "string" },
+          "lines": [{ "const": 0 }, { "type": "string" }],
+        },
+      }
+    `);
+    expect(printOpenApiDocument(changed, empty)).toContain('"parameters"');
+    expect(printOpenApiDocument(changed, empty)).not.toContain('"lines"');
   });
 });

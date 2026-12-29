@@ -8,7 +8,7 @@ import {
 } from 'typescript/ast';
 import { expect } from 'vitest';
 import { createTRPCHeyApiTypeResolvers } from '../../src/heyapi';
-import type { Document } from '../../src/types';
+import type { Document, OperationObject, SchemaObject } from '../../src/types';
 import { generateHeyApiOutput } from './heyApiCodegen';
 import {
   collectVisibleTypeDeclarations,
@@ -41,10 +41,34 @@ function hash(value: string): string {
   return createHash('sha256').update(value).digest('hex').slice(0, 16);
 }
 
+function streamLineSchemas(doc: Document): Record<string, SchemaObject> {
+  const lines: Record<string, SchemaObject> = {};
+  for (const pathItem of Object.values(doc.paths ?? {})) {
+    for (const operation of Object.values(pathItem ?? {})) {
+      const { operationId, responses } = operation as OperationObject;
+      const success = responses?.['200'];
+      const line =
+        success && 'content' in success
+          ? success.content?.['application/jsonl']?.itemSchema
+          : undefined;
+      if (operationId && line) {
+        lines[`${pascalCase(operationId)}Line`] = line;
+      }
+    }
+  }
+  return lines;
+}
+
 function generateHeyApiTypes(doc: Document): Promise<string> {
   return generateHeyApiOutput({
     cacheRoot,
-    doc,
+    doc: {
+      ...doc,
+      components: {
+        ...doc.components,
+        schemas: { ...doc.components?.schemas, ...streamLineSchemas(doc) },
+      },
+    },
     plugins: [
       {
         name: '@hey-api/typescript',
@@ -61,15 +85,36 @@ function pascalCase(name: string): string {
     .join('');
 }
 
+function successMediaType(operation: OperationObject): string | undefined {
+  const success = operation.responses?.['200'];
+  return success && 'content' in success
+    ? Object.keys(success.content ?? {})[0]
+    : undefined;
+}
+
+function heyApiProcedureType(operation: OperationObject, name: string): string {
+  switch (successMediaType(operation)) {
+    case 'text/event-stream':
+      return `HeyApiSubscription<Gen.${name}Data, Gen.${name}Responses>`;
+    case 'application/jsonl':
+      return `HeyApiStream<Gen.${name}Data, Gen.${name}Line>`;
+    default:
+      return `HeyApiProcedure<Gen.${name}Data, Gen.${name}Responses>`;
+  }
+}
+
 function procedureTypes(doc: Document): string {
   const entries = Object.values(doc.paths ?? {}).flatMap((pathItem) =>
     Object.values(pathItem ?? {}).flatMap((operation) => {
-      const operationId = (operation as { operationId?: string }).operationId;
+      const { operationId } = operation as OperationObject;
       if (!operationId) {
         return [];
       }
-      const name = pascalCase(operationId);
-      return `${JSON.stringify(operationId)}: HeyApiProcedure<Gen.${name}Data, Gen.${name}Responses>`;
+      const type = heyApiProcedureType(
+        operation as OperationObject,
+        pascalCase(operationId),
+      );
+      return `${JSON.stringify(operationId)}: ${type}`;
     }),
   );
   return `{ ${entries.join('; ')} }`;
@@ -105,7 +150,7 @@ async function checkHeyApiTypes(opts: {
     .relative(outputDir, heyApiTypesPath)
     .replace(/\\/g, '/');
   const source = [
-    `import type { Equal, HeyApiProcedure } from '${helperImport}';`,
+    `import type { Equal, HeyApiProcedure, HeyApiStream, HeyApiSubscription } from '${helperImport}';`,
     `import type * as Gen from './types.gen';`,
     ...collectVisibleTypeDeclarations(call, typeArgument),
     `type Expected = ${expectedText};`,

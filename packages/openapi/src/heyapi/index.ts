@@ -155,6 +155,157 @@ export function createTRPCErrorInterceptor(
   };
 }
 
+const SSE_VALUE_KEY = '~trpc-sse-value';
+
+interface SseEvent {
+  event?: string;
+  data?: string;
+  id?: string;
+  retry?: string;
+}
+
+type SseOutcome = { forward: string } | { fail: Error };
+
+function parseSseEvent(block: string): SseEvent | null {
+  const event: SseEvent = {};
+  const data: string[] = [];
+  for (const line of block.split('\n')) {
+    if (line === '' || line.startsWith(':')) {
+      continue;
+    }
+    const colon = line.indexOf(':');
+    const field = colon === -1 ? line : line.slice(0, colon);
+    const value = colon === -1 ? '' : line.slice(colon + 1).replace(/^ /, '');
+    if (field === 'data') {
+      data.push(value);
+    } else if (field === 'event' || field === 'id' || field === 'retry') {
+      event[field] = value;
+    }
+  }
+  if (data.length > 0) {
+    event.data = data.join('\n');
+  }
+  return Object.keys(event).length > 0 ? event : null;
+}
+
+function resolveSseEvent(
+  event: SseEvent,
+  transformer: TRPCCombinedDataTransformer | undefined,
+): SseOutcome {
+  const name = event.event ?? 'message';
+  if (name === 'serialized-error') {
+    const serialized: unknown = JSON.parse(event.data ?? 'null');
+    const error: unknown = transformer
+      ? transformer.output.deserialize(serialized)
+      : serialized;
+    const message =
+      !!error &&
+      typeof error === 'object' &&
+      'message' in error &&
+      typeof error.message === 'string'
+        ? error.message
+        : 'The subscription failed';
+    return { fail: new Error(message, { cause: { error } }) };
+  }
+
+  const lines: string[] = [];
+  if (name !== 'message') {
+    lines.push(`event: ${name}`);
+  } else if (event.data !== undefined) {
+    const value = `{${JSON.stringify(SSE_VALUE_KEY)}:[${event.data}]}`;
+    lines.push(...value.split('\n').map((line) => `data: ${line}`));
+  }
+  if (event.id !== undefined) {
+    lines.push(`id: ${event.id}`);
+  }
+  if (event.retry !== undefined) {
+    lines.push(`retry: ${event.retry}`);
+  }
+  return { forward: `${lines.join('\n')}\n\n` };
+}
+
+function rewriteSseStream(
+  body: ReadableStream<Uint8Array>,
+  transformer: TRPCCombinedDataTransformer | undefined,
+): ReadableStream<Uint8Array> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+  const outcomes: SseOutcome[] = [];
+  let buffer = '';
+
+  return new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        let outcome = outcomes.shift();
+        while (!outcome) {
+          const chunk = await reader.read();
+          const text =
+            buffer + decoder.decode(chunk.value, { stream: !chunk.done });
+          const held = !chunk.done && text.endsWith('\r') ? '\r' : '';
+          const blocks = text
+            .slice(0, text.length - held.length)
+            .replace(/\r\n?/g, '\n')
+            .split('\n\n');
+          buffer = (blocks.pop() ?? '') + held;
+          for (const block of blocks) {
+            const event = parseSseEvent(block);
+            if (event) {
+              outcomes.push(resolveSseEvent(event, transformer));
+            }
+          }
+          outcome = outcomes.shift();
+          if (chunk.done && !outcome) {
+            controller.close();
+            return;
+          }
+        }
+
+        if ('fail' in outcome) {
+          controller.error(outcome.fail);
+          await reader.cancel();
+        } else {
+          controller.enqueue(encoder.encode(outcome.forward));
+        }
+      },
+      cancel(reason) {
+        return reader.cancel(reason);
+      },
+    },
+    { highWaterMark: 0 },
+  );
+}
+
+function createSseFetch(
+  baseFetch: HeyApiConfig['fetch'],
+  transformer: TRPCCombinedDataTransformer | undefined,
+): NonNullable<HeyApiConfig['fetch']> {
+  return async (input, init) => {
+    const response = await (baseFetch ?? globalThis.fetch)(input, init);
+    const contentType = response.headers.get('content-type') ?? '';
+    if (!response.body || !contentType.startsWith('text/event-stream')) {
+      return response;
+    }
+    return new Response(rewriteSseStream(response.body, transformer), {
+      status: response.status,
+      statusText: response.statusText,
+      headers: response.headers,
+    });
+  };
+}
+
+function isSseValue(data: unknown): data is Record<string, unknown[]> {
+  if (!data || typeof data !== 'object') {
+    return false;
+  }
+  const keys = Object.keys(data);
+  return (
+    keys.length === 1 &&
+    keys[0] === SSE_VALUE_KEY &&
+    Array.isArray((data as Record<string, unknown>)[SSE_VALUE_KEY])
+  );
+}
+
 function setBodylessPostContentType(request: Request) {
   // Hey API drops Content-Type for empty bodies. tRPC still needs it to
   // recognize a JSON mutation with omitted input.
@@ -194,10 +345,26 @@ export function configureTRPCHeyApiClient(
   opts: TRPCHeyApiClientOptions &
     Omit<HeyApiConfig, keyof TRPCHeyApiClientConfig>,
 ) {
-  const { transformer, ...heyConfig } = opts;
+  const { transformer, fetch: baseFetch, ...heyConfig } = opts;
   const trpcConfig = createTRPCHeyApiClientConfig({ transformer });
+  const resolved = transformer && resolveTransformer(transformer);
 
-  client.setConfig({ ...heyConfig, ...trpcConfig });
+  client.setConfig({
+    ...heyConfig,
+    ...trpcConfig,
+    fetch: createSseFetch(baseFetch, resolved),
+    responseTransformer: async (data: unknown) => {
+      if (isSseValue(data)) {
+        const values = data[SSE_VALUE_KEY] ?? [];
+        return values.length > 0 && resolved
+          ? resolved.output.deserialize(values[0])
+          : values[0];
+      }
+      return trpcConfig.responseTransformer
+        ? trpcConfig.responseTransformer(data)
+        : data;
+    },
+  });
 
   if (!client.interceptors.request.exists(setBodylessPostContentType)) {
     client.interceptors.request.use(setBodylessPostContentType);
