@@ -172,9 +172,10 @@ export type TRPCSubscriptionResult<TOutput, TError> =
   | TRPCSubscriptionErrorResult<TOutput, TError>
   | TRPCSubscriptionPendingResult<TOutput>;
 
-type AnyTRPCSubscriptionOptionsIn =
-  | BaseTRPCSubscriptionOptionsIn<unknown, unknown>
-  | UnusedSkipTokenTRPCSubscriptionOptionsIn<unknown, unknown>;
+type AnyTRPCSubscriptionOptionsIn = BaseTRPCSubscriptionOptionsIn<
+  unknown,
+  unknown
+>;
 
 type AnyTRPCSubscriptionOptionsOut<TFeatureFlags extends FeatureFlags> =
   TRPCSubscriptionOptionsOut<unknown, unknown, TFeatureFlags>;
@@ -196,7 +197,7 @@ export const trpcSubscriptionOptions = <
   opts?: AnyTRPCSubscriptionOptionsIn;
 }): AnyTRPCSubscriptionOptionsOut<TFeatureFlags> => {
   const { subscribe, path, queryKey, input, opts = {} } = args;
-  const enabled = 'enabled' in opts ? !!opts.enabled : input !== skipToken;
+  const enabled = input !== skipToken && (opts.enabled ?? true);
 
   const _subscribe: ReturnType<
     TRPCSubscriptionOptions<any, TFeatureFlags>

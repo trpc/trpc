@@ -102,4 +102,29 @@ describe('skipToken', () => {
       expect(utils.container).toHaveTextContent(`OK`);
     });
   });
+
+  test('subscriptionOptions handles `enabled` like queryOptions does', async () => {
+    await using ctx = testContext();
+
+    const { useTRPC } = ctx;
+    function MyComponent() {
+      const trpc = useTRPC();
+
+      const unset = trpc.events.subscriptionOptions(42, { enabled: undefined });
+      expect(unset.enabled).toBe(true);
+
+      // there's no input to subscribe with, so `enabled` can't turn it on
+      const skipped = trpc.events.subscriptionOptions(skipToken, {
+        enabled: true,
+      });
+      expect(skipped.enabled).toBe(false);
+
+      return <pre>OK</pre>;
+    }
+
+    const utils = ctx.renderApp(<MyComponent />);
+    await vi.waitFor(() => {
+      expect(utils.container).toHaveTextContent(`OK`);
+    });
+  });
 });
