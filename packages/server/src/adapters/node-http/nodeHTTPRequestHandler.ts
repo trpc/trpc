@@ -15,11 +15,15 @@ import {
   transformTRPCResponse,
   type AnyRouter,
 } from '../../@trpc/server';
-import type { ResolveHTTPRequestOptionsContextFn } from '../../@trpc/server/http';
+import type {
+  HTTPErrorHandler,
+  ResolveHTTPRequestOptionsContextFn,
+} from '../../@trpc/server/http';
 import { getHTTPStatusCode, resolveResponse } from '../../@trpc/server/http';
 // oxlint-disable-next-line no-restricted-imports
 import {
   getErrorShape,
+  getStatusKeyFromCode,
   run,
   TRPC_ERROR_CODES_BY_KEY,
   type TRPCErrorShape,
@@ -43,6 +47,84 @@ const fallbackErrorShape: TRPCErrorShape = {
 };
 
 /**
+ * The body and status of the error response for a request that failed before
+ * `resolveResponse`. Calls `onError` and formats the error like a procedure
+ * error would be. The body is built lazily so a caller can skip serializing it
+ * when the response has already started.
+ * @internal
+ */
+export function internal_exceptionResponse<
+  TRouter extends AnyRouter,
+  TRequest,
+>(opts: {
+  router: TRouter;
+  req: TRequest;
+  onError: HTTPErrorHandler<TRouter, TRequest> | undefined;
+  cause: unknown;
+}): { body: () => string; status: number } {
+  const error = getTRPCErrorFromUnknown(opts.cause);
+  const config = opts.router._def._config;
+  const shape = run(() => {
+    try {
+      return getErrorShape({
+        config,
+        error,
+        type: 'unknown',
+        path: undefined,
+        input: undefined,
+        ctx: undefined,
+      });
+    } catch {
+      // a throwing `errorFormatter` must not stop the response
+      return fallbackErrorShape;
+    }
+  });
+
+  try {
+    opts.onError?.({
+      req: opts.req,
+      error,
+      type: 'unknown',
+      path: undefined,
+      input: undefined,
+      ctx: undefined,
+    });
+  } catch {
+    // a throwing `onError` must not stop the response
+  }
+
+  const status = getHTTPStatusCode({ error: shape }, [error]);
+  // A formatted shape that cannot be serialized falls back to a sanitized
+  // shape whose code and HTTP status match the response, with a generic
+  // message so formatter redaction is preserved.
+  const statusKey = getStatusKeyFromCode(status);
+  const serializableFallback: TRPCErrorShape = {
+    code: TRPC_ERROR_CODES_BY_KEY[statusKey],
+    message: 'Internal server error',
+    data: { code: statusKey, httpStatus: status },
+  };
+
+  return {
+    body: () => {
+      try {
+        return JSON.stringify(transformTRPCResponse(config, { error: shape }));
+      } catch {
+        // a formatted shape that cannot be serialized, such as one with a
+        // BigInt under the identity transformer, must not stop the response
+        try {
+          return JSON.stringify(
+            transformTRPCResponse(config, { error: serializableFallback }),
+          );
+        } catch {
+          return JSON.stringify({ error: serializableFallback });
+        }
+      }
+    },
+    status,
+  };
+}
+
+/**
  * Answers with an error response when handling a request throws.
  * @internal
  */
@@ -53,32 +135,11 @@ export function internal_exceptionHandler<
 >(opts: NodeHTTPRequestHandlerOptions<TRouter, TRequest, TResponse>) {
   return (cause: unknown) => {
     const { res, req } = opts;
-    const error = getTRPCErrorFromUnknown(cause);
-
-    const config = opts.router._def._config;
-    const shape = run(() => {
-      try {
-        return getErrorShape({
-          config,
-          error,
-          type: 'unknown',
-          path: undefined,
-          input: undefined,
-          ctx: undefined,
-        });
-      } catch {
-        // a throwing `errorFormatter` must not stop the response
-        return fallbackErrorShape;
-      }
-    });
-
-    opts.onError?.({
+    const { body, status } = internal_exceptionResponse({
+      router: opts.router,
       req,
-      error,
-      type: 'unknown',
-      path: undefined,
-      input: undefined,
-      ctx: undefined,
+      onError: opts.onError,
+      cause,
     });
 
     if (res.headersSent) {
@@ -87,12 +148,9 @@ export function internal_exceptionHandler<
       return;
     }
 
-    const transformed = transformTRPCResponse(opts.router._def._config, {
-      error: shape,
-    });
-
-    res.statusCode = getHTTPStatusCode({ error: shape }, [error]);
-    res.end(JSON.stringify(transformed));
+    res.statusCode = status;
+    res.setHeader('content-type', 'application/json');
+    res.end(body());
   };
 }
 

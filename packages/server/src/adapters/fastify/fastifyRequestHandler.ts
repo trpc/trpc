@@ -20,6 +20,7 @@ import {
 import type { NodeHTTPRequest } from '../node-http';
 import {
   incomingMessageToRequest,
+  internal_exceptionResponse,
   type NodeHTTPCreateContextOption,
 } from '../node-http';
 import { mergeVary } from '../node-http/writeResponse';
@@ -73,9 +74,25 @@ export async function fastifyRequestHandler<
   if ('body' in opts.req) {
     incomingMessage.body = opts.req.body;
   }
-  const req = incomingMessageToRequest(incomingMessage, opts.res.raw, {
-    maxBodySize: opts.maxBodySize ?? null,
-  });
+  let req: Request;
+  try {
+    req = incomingMessageToRequest(incomingMessage, opts.res.raw, {
+      maxBodySize: opts.maxBodySize ?? null,
+    });
+  } catch (cause) {
+    // a malformed `Host` header fails before `resolveResponse` can answer
+    const { body, status } = internal_exceptionResponse({
+      router: opts.router,
+      req: opts.req,
+      onError: opts.onError,
+      cause,
+    });
+    await opts.res
+      .status(status)
+      .header('content-type', 'application/json')
+      .send(body());
+    return;
+  }
 
   const res = await resolveResponse({
     ...opts,
