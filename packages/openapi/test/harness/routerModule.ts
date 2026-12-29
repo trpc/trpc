@@ -123,7 +123,12 @@ function statementText(statement: Node, specDir: string): string {
   if (!specifier.startsWith('.')) {
     return text;
   }
-  const target = path.relative(routersDir, path.resolve(specDir, specifier));
+  // An import specifier uses `/`. On Windows `path.relative` gives `\`, which
+  // the string literal reads as escapes (`..\harness\trpc` has a tab).
+  const target = path
+    .relative(routersDir, path.resolve(specDir, specifier))
+    .split(path.sep)
+    .join('/');
   const start = statement.moduleSpecifier.getStart() - statement.pos;
   const end = statement.moduleSpecifier.end - statement.pos;
   return `${text.slice(0, start)}'${target.startsWith('.') ? target : `./${target}`}'${text.slice(end)}`;
