@@ -179,6 +179,68 @@ describe('tuples', () => {
     }>();
   });
 
+  it('skips empty tuples when selecting a union discriminator', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        procedure: baseProcedure.query(
+          (): { args: []; kind: 'a' } | { args: []; kind: 'b'; n: number } => ({
+            args: [],
+            kind: 'a',
+          }),
+        ),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": {
+          "output": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "args": {
+                    "type": "array",
+                    "const": [],
+                    "items": false,
+                    "minItems": 0,
+                    "maxItems": 0,
+                  },
+                  "kind": { "type": "string", "const": "a" },
+                },
+                "required": ["args", "kind"],
+                "additionalProperties": false,
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "args": {
+                    "type": "array",
+                    "const": [],
+                    "items": false,
+                    "minItems": 0,
+                    "maxItems": 0,
+                  },
+                  "kind": { "type": "string", "const": "b" },
+                  "n": { "type": "number" },
+                },
+                "required": ["args", "kind", "n"],
+                "additionalProperties": false,
+              },
+            ],
+            "discriminator": { "propertyName": "kind" },
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: void;
+        output: { args: []; kind: 'a' } | { args: []; kind: 'b'; n: number };
+      };
+    }>();
+  });
+
   it('infers a fixed [string, number] tuple output', async () => {
     const doc = await generateOpenApiDoc(
       t.router({
