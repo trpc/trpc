@@ -286,6 +286,27 @@ test('v1 request info', async () => {
   `);
 });
 
+test('v1 request info keeps repeated query parameters', async () => {
+  const event = mockAPIGatewayProxyEventV1({
+    headers: {},
+    method: 'GET',
+    path: 'request.info',
+    queryStringParameters: { tag: 'blue', lang: 'en' },
+    resource: '/request/info',
+  });
+  event.multiValueQueryStringParameters = {
+    tag: ['red', 'blue'],
+    label: ['a+b', 'a&b'],
+  };
+
+  const result = await handler(event, mockAPIGatewayContext());
+  expect(result.statusCode).toBe(200);
+  const { searchParams } = new URL(JSON.parse(result.body).result.data.url);
+  expect(searchParams.getAll('tag')).toEqual(['red', 'blue']);
+  expect(searchParams.getAll('label')).toEqual(['a+b', 'a&b']);
+  expect(searchParams.getAll('lang')).toEqual(['en']);
+});
+
 test('test v1 with leading prefix', async () => {
   const { body, ...result } = await handler(
     mockAPIGatewayProxyEventV1({

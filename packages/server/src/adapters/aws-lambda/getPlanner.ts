@@ -102,10 +102,18 @@ const v1Processor: Processor<APIGatewayProxyEvent> = {
 
     const searchParams = new URLSearchParams();
 
+    // API Gateway also puts one of the repeated values in queryStringParameters.
+    for (const [key, values] of Object.entries(
+      event.multiValueQueryStringParameters ?? {},
+    )) {
+      for (const value of values ?? []) {
+        searchParams.append(key, value);
+      }
+    }
     for (const [key, value] of Object.entries(
       event.queryStringParameters ?? {},
     )) {
-      if (value !== undefined) {
+      if (value !== undefined && !searchParams.has(key)) {
         searchParams.append(key, value);
       }
     }
