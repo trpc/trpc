@@ -51,6 +51,7 @@ type HeyApiSdk<TRecord> = {
 export interface HeyApiClient<
   TRouter extends AnyTRPCRouter,
 > extends AsyncDisposable {
+  client: Parameters<typeof configureTRPCHeyApiClient>[0];
   sdk: HeyApiSdk<TRouter['_def']['record']>;
 }
 
@@ -126,7 +127,7 @@ export async function createHeyApiClient<TRouter extends AnyTRPCRouter>(opts: {
   }
 
   return makeAsyncResource(
-    { sdk: new Sdk({ client }) },
+    { client, sdk: new Sdk({ client }) },
     () => new Promise<void>((resolve) => server.close(() => resolve())),
   );
 }
