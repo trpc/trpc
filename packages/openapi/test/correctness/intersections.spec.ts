@@ -13,6 +13,8 @@ type NestedRecords<TDepth extends unknown[]> = TDepth extends [
 ]
   ? Record<string, NestedRecords<TRest>> & Record<string, unknown>
   : { leaf: string };
+type SharedA = { a: string; b?: string };
+type SharedB = { a?: string; b: string; label?: string };
 interface User {
   id: string;
 }
@@ -26,20 +28,6 @@ interface Entity {
 interface TreeNode {
   id: string;
   children: (TreeNode & Timestamps)[];
-}
-
-function dataSchema(properties: object) {
-  return {
-    content: {
-      'application/json': {
-        schema: {
-          properties: {
-            result: { properties: { data: { type: 'object', properties } } },
-          },
-        },
-      },
-    },
-  };
 }
 
 describe('intersections', () => {
@@ -277,19 +265,23 @@ describe('intersections', () => {
     }>();
   });
 
-  it('keeps a value that satisfies both records when their value types share a property', async () => {
+  it('merges record value types that share a property, in either order', async () => {
     const doc = await generateOpenApiDoc(
       t.router({
-        procedure: baseProcedure.query(
+        optionalLast: baseProcedure.query(
           (): Record<string, { a: string; b?: string }> &
             Record<string, { a?: string; b: string; label?: string }> => ({}),
+        ),
+        optionalFirst: baseProcedure.query(
+          (): Record<string, { a?: string; b: string; label?: string }> &
+            Record<string, { a: string; b?: string }> => ({}),
         ),
       }),
     );
     await expect(doc).toBeValidOpenApiDoc();
     expect(doc).toMatchInlineSnapshot(`
       {
-        "GET /procedure": {
+        "GET /optionalLast": {
           "output": {
             "type": "object",
             "additionalProperties": {
@@ -299,7 +291,22 @@ describe('intersections', () => {
                 "b": { "type": "string" },
                 "label": { "type": "string" },
               },
-              "required": ["b"],
+              "required": ["a", "b"],
+              "additionalProperties": false,
+            },
+          },
+        },
+        "GET /optionalFirst": {
+          "output": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "a": { "type": "string" },
+                "b": { "type": "string" },
+                "label": { "type": "string" },
+              },
+              "required": ["b", "a"],
               "additionalProperties": false,
             },
           },
@@ -307,9 +314,138 @@ describe('intersections', () => {
       }
     `);
     await expect(doc).toGenerateHeyApiTypes<{
-      procedure: {
+      optionalLast: {
         input: void;
-        output: { [key: string]: { a?: string; b: string; label?: string } };
+        output: { [key: string]: { a: string; b: string; label?: string } };
+      };
+      optionalFirst: {
+        input: void;
+        output: { [key: string]: { a: string; b: string; label?: string } };
+      };
+    }>();
+  });
+
+  it('merges named record value types that share a property inside a union', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        nullable: baseProcedure.query(
+          (): Record<string, SharedA | null> &
+            Record<string, SharedB | null> => ({}),
+        ),
+        union: baseProcedure.query(
+          (): Record<string, SharedA | string> &
+            Record<string, SharedB | string> => ({}),
+        ),
+        withProperty: baseProcedure.query(
+          (): { id: string } & Record<string, SharedA | string> &
+            Record<string, SharedB | string> => ({ id: '1' }),
+        ),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /nullable": {
+          "output": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "a": { "type": "string" },
+                    "b": { "type": "string" },
+                    "label": { "type": "string" },
+                  },
+                  "required": ["a", "b"],
+                  "additionalProperties": false,
+                },
+                { "type": "null" },
+              ],
+            },
+          },
+        },
+        "GET /union": {
+          "output": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                { "type": "string" },
+                {
+                  "type": "object",
+                  "properties": {
+                    "a": { "type": "string" },
+                    "b": { "type": "string" },
+                    "label": { "type": "string" },
+                  },
+                  "required": ["a", "b"],
+                  "additionalProperties": false,
+                },
+              ],
+            },
+          },
+        },
+        "GET /withProperty": {
+          "output": {
+            "type": "object",
+            "properties": { "id": { "type": "string" } },
+            "required": ["id"],
+            "additionalProperties": {
+              "oneOf": [
+                { "type": "string" },
+                {
+                  "type": "object",
+                  "properties": {
+                    "a": { "type": "string" },
+                    "b": { "type": "string" },
+                    "label": { "type": "string" },
+                  },
+                  "required": ["a", "b"],
+                  "additionalProperties": false,
+                },
+              ],
+            },
+          },
+        },
+        "#/components/schemas": {
+          "SharedA": {
+            "type": "object",
+            "properties": { "a": { "type": "string" }, "b": { "type": "string" } },
+            "required": ["a"],
+            "additionalProperties": false,
+          },
+          "SharedB": {
+            "type": "object",
+            "properties": {
+              "a": { "type": "string" },
+              "b": { "type": "string" },
+              "label": { "type": "string" },
+            },
+            "required": ["b"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      nullable: {
+        input: void;
+        output: {
+          [key: string]: { a: string; b: string; label?: string } | null;
+        };
+      };
+      union: {
+        input: void;
+        output: {
+          [key: string]: { a: string; b: string; label?: string } | string;
+        };
+      };
+      withProperty: {
+        input: void;
+        output: {
+          id: string;
+          [key: string]: { a: string; b: string; label?: string } | string;
+        };
       };
     }>();
   });
@@ -342,7 +478,7 @@ describe('intersections', () => {
     });
   });
 
-  it.fails('merges a named type with an object that repeats one of its properties (known failure: an allOf of closed schemas that no value satisfies)', async () => {
+  it('merges a named type with an object that repeats one of its properties', async () => {
     const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(
@@ -354,16 +490,40 @@ describe('intersections', () => {
         ),
       }),
     );
-    expect(doc.paths?.['/procedure']?.get?.responses?.['200']).toMatchObject(
-      dataSchema({
-        id: { type: 'string' },
-        createdAt: { type: 'string' },
-        name: { type: 'string' },
-      }),
-    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": {
+          "output": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string" },
+              "createdAt": { "type": "string" },
+              "name": { "type": "string" },
+            },
+            "required": ["id", "createdAt", "name"],
+            "additionalProperties": false,
+          },
+        },
+        "#/components/schemas": {
+          "Entity": {
+            "type": "object",
+            "properties": { "id": { "type": "string" }, "createdAt": { "type": "string" } },
+            "required": ["id", "createdAt"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: {
+        input: void;
+        output: { id: string; createdAt: string; name: string };
+      };
+    }>();
   });
 
-  it.fails('merges two inline objects that share a property (known failure: an allOf of closed schemas that no value satisfies)', async () => {
+  it('merges two inline objects that share a property', async () => {
     const doc = await generateOpenApiDoc(
       t.router({
         procedure: baseProcedure.query(
@@ -375,13 +535,26 @@ describe('intersections', () => {
         ),
       }),
     );
-    expect(doc.paths?.['/procedure']?.get?.responses?.['200']).toMatchObject(
-      dataSchema({
-        id: { type: 'string' },
-        a: { type: 'string' },
-        b: { type: 'number' },
-      }),
-    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /procedure": {
+          "output": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string" },
+              "a": { "type": "string" },
+              "b": { "type": "number" },
+            },
+            "required": ["id", "a", "b"],
+            "additionalProperties": false,
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      procedure: { input: void; output: { id: string; a: string; b: number } };
+    }>();
   });
 
   it.fails('merges a recursive named type intersected with another (known failure: each child is an allOf of closed $refs)', async () => {

@@ -1259,15 +1259,9 @@ function convertIntersectionType(
   );
   const indexType = others.length > 0 ? type.getStringIndexType() : undefined;
   if (merged && constraint) {
-    const combined = indexType
+    merged.additionalProperties = indexType
       ? typeToJsonSchema(indexType, ctx, depth + 1)
       : constraint;
-    // Value types that share a property can't be merged yet, and their allOf of
-    // closed schemas would refuse every value. Keep the last constraint then,
-    // as before the combined type was converted.
-    merged.additionalProperties = combined.allOf
-      ? (others.at(-1) ?? constraint)
-      : combined;
   }
 
   return merged ?? { allOf: schemas };
@@ -1280,32 +1274,28 @@ function isInlineObjectSchema(s: SchemaObject): boolean {
 
 /**
  * Merge multiple `{ type: "object" }` schemas into one.
- * Returns null if any property names conflict across schemas.
+ * A property that several schemas declare with the same schema is kept once,
+ * and is required if any of them requires it. Returns null if a shared
+ * property has different schemas.
  */
 function mergeObjectSchemas(schemas: SchemaObject[]): SchemaObject | null {
-  // Check for property name conflicts before merging.
-  const seen = new Set<string>();
-  for (const s of schemas) {
-    if (s.properties) {
-      for (const prop of Object.keys(s.properties)) {
-        if (seen.has(prop)) {
-          return null;
-        }
-        seen.add(prop);
-      }
-    }
-  }
-
   const properties: Record<string, SchemaObject> = {};
-  const required: string[] = [];
+  const required = new Set<string>();
   let additionalProperties: SchemaObject | boolean | undefined;
 
   for (const s of schemas) {
-    if (s.properties) {
-      Object.assign(properties, s.properties);
+    for (const [prop, schema] of Object.entries(s.properties ?? {})) {
+      const existing = properties[prop];
+      if (
+        existing !== undefined &&
+        canonicalize(existing) !== canonicalize(schema)
+      ) {
+        return null;
+      }
+      properties[prop] = schema;
     }
-    if (s.required) {
-      required.push(...s.required);
+    for (const prop of s.required ?? []) {
+      required.add(prop);
     }
     // An index signature opens the merged object, whichever member has it
     if (s.additionalProperties || additionalProperties === undefined) {
@@ -1317,8 +1307,8 @@ function mergeObjectSchemas(schemas: SchemaObject[]): SchemaObject | null {
   if (Object.keys(properties).length > 0) {
     result.properties = properties;
   }
-  if (required.length > 0) {
-    result.required = required;
+  if (required.size > 0) {
+    result.required = [...required];
   }
   if (additionalProperties !== undefined) {
     result.additionalProperties = additionalProperties;
