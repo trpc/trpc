@@ -822,6 +822,14 @@ export function getWSConnectionHandler<TRouter extends AnyRouter>(
           code: 'UNPROCESSABLE_CONTENT',
           message: 'Unexpected WebSocket message format',
         });
+        callOnError({
+          error,
+          path: undefined,
+          type: 'unknown',
+          ctx,
+          req,
+          input: undefined,
+        });
         respondOrReport(() => ({
           id: null,
           error: errorShape({
@@ -918,6 +926,14 @@ export function getWSConnectionHandler<TRouter extends AnyRouter>(
           const error = new TRPCError({
             code: 'PARSE_ERROR',
             cause,
+          });
+          callOnError({
+            error,
+            path: undefined,
+            type: 'unknown',
+            ctx,
+            req,
+            input: undefined,
           });
 
           respondOrReport(() => ({

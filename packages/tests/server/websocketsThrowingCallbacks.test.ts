@@ -255,8 +255,9 @@ test('a frame error that cannot be encoded is reported, and later frames are ser
   expect(socket.responses()).toMatchObject([
     { id: 1, result: { type: 'data', data: 'hello' } },
   ]);
-  expect(onError.mock.calls.map(([opts]) => opts.error.message)).toEqual([
-    'cannot encode',
+  expect(onError.mock.calls.map(([opts]) => opts.error)).toMatchObject([
+    { code: 'PARSE_ERROR' },
+    { message: 'cannot encode' },
   ]);
 });
 
