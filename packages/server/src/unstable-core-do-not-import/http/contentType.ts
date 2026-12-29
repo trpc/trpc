@@ -5,16 +5,83 @@ import { emptyObject, isObject, isPlainObject } from '../utils';
 import { parseConnectionParamsFromString } from './parseConnectionParams';
 import type { TRPCAcceptHeader, TRPCRequestInfo } from './types';
 
+/**
+ * Split a header value on `separator`, ignoring separators inside quoted
+ * strings, where a comma or a semi-colon is part of a parameter value.
+ */
+function splitHeaderValue(value: string, separator: string): string[] {
+  const parts: string[] = [];
+  let current = '';
+  let quoted = false;
+
+  for (let i = 0; i < value.length; i++) {
+    const char = value[i];
+
+    if (char === '"') {
+      quoted = !quoted;
+    } else if (quoted && char === '\\') {
+      // a backslash escapes the next character inside a quoted string
+      current += char;
+      current += value[++i] ?? '';
+      continue;
+    } else if (!quoted && char === separator) {
+      parts.push(current);
+      current = '';
+      continue;
+    }
+
+    current += char;
+  }
+
+  if (quoted) {
+    // an unterminated quoted string would swallow the rest of the header, so
+    // fall back to splitting the value as it is
+    return value.split(separator);
+  }
+
+  parts.push(current);
+
+  return parts;
+}
+
 export function getAcceptHeader(headers: Headers): TRPCAcceptHeader | null {
-  return (
-    (headers.get('trpc-accept') as TRPCAcceptHeader | null) ??
-    (headers
-      .get('accept')
-      ?.split(',')
-      .some((t) => t.trim() === 'application/jsonl')
-      ? 'application/jsonl'
-      : null)
-  );
+  const explicit = headers.get('trpc-accept') as TRPCAcceptHeader | null;
+  if (explicit !== null) {
+    return explicit;
+  }
+
+  const accept = headers.get('accept');
+  if (accept === null) {
+    return null;
+  }
+
+  const acceptsJsonl = splitHeaderValue(accept, ',').some((entry) => {
+    // media types are case-insensitive, and an entry may carry parameters
+    // @see https://www.rfc-editor.org/rfc/rfc9110#section-8.3.1
+    const [mediaType, ...parameters] = splitHeaderValue(entry, ';');
+    if (mediaType?.trim().toLowerCase() !== 'application/jsonl') {
+      return false;
+    }
+    // a zero quality value means "not acceptable"
+    // @see https://www.rfc-editor.org/rfc/rfc9110#section-12.4.2
+    const q = parameters
+      .map((parameter) => {
+        const index = parameter.indexOf('=');
+        return index === -1
+          ? [parameter, '']
+          : [parameter.slice(0, index), parameter.slice(index + 1)];
+      })
+      .find(([key]) => key?.trim().toLowerCase() === 'q')?.[1];
+
+    // qvalue is "0" or "1", with at most three decimals
+    // @see https://www.rfc-editor.org/rfc/rfc9110#section-12.4.2
+    return (
+      q === undefined ||
+      (/^(0(\.\d{0,3})?|1(\.0{0,3})?)$/.test(q.trim()) && Number(q) > 0)
+    );
+  });
+
+  return acceptsJsonl ? 'application/jsonl' : null;
 }
 
 export function getLastEventId(opts: {
