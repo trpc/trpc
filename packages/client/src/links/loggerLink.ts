@@ -103,6 +103,21 @@ function isFormData(value: unknown): value is FormData {
   return value instanceof FormData;
 }
 
+function formDataToObject(formData: FormData) {
+  const entries = new Map<string, FormDataEntryValue | FormDataEntryValue[]>();
+  for (const [key, value] of formData.entries()) {
+    const existing = entries.get(key);
+    if (existing === undefined) {
+      entries.set(key, value);
+    } else if (Array.isArray(existing)) {
+      existing.push(value);
+    } else {
+      entries.set(key, [existing, value]);
+    }
+  }
+  return Object.fromEntries(entries);
+}
+
 const palettes = {
   css: {
     query: ['72e3ff', '3fb0d8'],
@@ -204,9 +219,7 @@ const defaultLogger =
   }): LoggerLinkFn<TRouter> =>
   (props) => {
     const rawInput = props.input;
-    const input = isFormData(rawInput)
-      ? Object.fromEntries(rawInput)
-      : rawInput;
+    const input = isFormData(rawInput) ? formDataToObject(rawInput) : rawInput;
 
     const { parts, args } = constructPartsAndArgs({
       ...props,
