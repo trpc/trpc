@@ -123,15 +123,24 @@ export function share<TValue, TError>(
 
       const subscriberObservers = observers;
       subscriberObservers.add(subscriber);
-      startIfNeeded();
-      return {
-        unsubscribe() {
-          refCount--;
-          resetIfNeeded();
+      function unsubscribe() {
+        refCount--;
+        resetIfNeeded();
+        subscriberObservers.delete(subscriber);
+      }
 
-          subscriberObservers.delete(subscriber);
-        },
-      };
+      try {
+        startIfNeeded();
+      } catch (cause) {
+        // The caller never gets a subscription to unsubscribe from.
+        try {
+          unsubscribe();
+        } catch {
+          // A replacement source's teardown must not mask the startup error.
+        }
+        throw cause;
+      }
+      return unsubscribe;
     });
   };
 }
