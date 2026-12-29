@@ -2187,7 +2187,8 @@ function walkType(opts: WalkTypeOpts): void {
   if (!defSym) {
     // No `_def` — this is a plain RouterRecord or an unrecognised type.
     // Walk its own properties so nested procedures are found.
-    if (isObjectType(type)) {
+    // A `mergeRouters()` record is an intersection of the merged records.
+    if (isObjectType(type) || type.isIntersectionType()) {
       ctx.seen.add(type);
       walkRecord(type, ctx, currentPath);
       ctx.seen.delete(type);

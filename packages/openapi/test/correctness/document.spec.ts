@@ -313,6 +313,30 @@ describe('document', () => {
     }).toEqual({ operationId: 'simpleQuery', tags: ['simpleQuery'] });
   });
 
+  it('includes the procedures of a mergeRouters() router nested under a key', async () => {
+    const a = t.router({ fromA: t.procedure.query(() => 1) });
+    const b = t.router({ fromB: t.procedure.query(() => 'b') });
+    const router = t.router({
+      plain: a,
+      merged: t.mergeRouters(a, b),
+    });
+
+    const doc = await generateOpenApiDoc(router);
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "GET /plain.fromA": { "output": { "type": "number" } },
+        "GET /merged.fromB": { "output": { "type": "string" } },
+        "GET /merged.fromA": { "output": { "type": "number" } },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      'plain.fromA': { input: void; output: number };
+      'merged.fromA': { input: void; output: number };
+      'merged.fromB': { input: void; output: string };
+    }>();
+  });
+
   it('throws naming the missing export and listing the available ones', async () => {
     await expect(
       generateOpenAPIDocument(fixturePath, { exportName: 'NonExistent' }),
