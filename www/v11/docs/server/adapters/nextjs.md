@@ -135,6 +135,10 @@ export default async function handler(
 }
 ```
 
+### Setting `req.body` yourself
+
+Next.js parses JSON bodies before it calls the API route, so `createNextApiHandler` takes the `req.body` of a JSON request as an already parsed value. If you turn off Next's body parser and set `req.body` in your own code, set it to the parsed value: raw JSON text would reach the procedure as a string, or fail with a `BAD_REQUEST` error in a batched call. If your code doesn't read the request, leave `req.body` unset and tRPC reads it.
+
 ## App Router (Route Handlers)
 
 If you're using the Next.js **App Router**, use the [fetch adapter](./fetch.md) instead, as App Router route handlers are based on the Web standard `Request` and `Response` objects. See the [App Router setup guide](/docs/client/nextjs/app-router-setup) for a complete walkthrough.

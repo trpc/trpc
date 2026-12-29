@@ -116,6 +116,7 @@ export async function nodeHTTPRequestHandler<
       run(async () => {
         const request = incomingMessageToRequest(opts.req, opts.res, {
           maxBodySize: opts.maxBodySize ?? null,
+          jsonBodyIsParsed: opts.jsonBodyIsParsed ?? false,
         });
 
         // Build tRPC dependencies

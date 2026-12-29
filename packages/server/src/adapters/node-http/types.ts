@@ -118,6 +118,12 @@ export type NodeHTTPRequestHandlerOptions<
    * commas for a batch.
    */
   path: string;
+  /**
+   * Whether a string `req.body` of a JSON request is an already parsed value,
+   * as with Next.js' body parser, and not the raw JSON text.
+   * @default false
+   */
+  jsonBodyIsParsed?: boolean;
 };
 
 /**
