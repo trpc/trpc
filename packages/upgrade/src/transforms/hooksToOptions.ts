@@ -59,7 +59,8 @@ type HookName = keyof typeof hookToOptions;
 /**
  * `utils.a.<method>(…)` → `queryClient.<queryClientMethod>(trpc.a.<arg>(…))`.
  * `options` passes all the arguments to an options factory, `filter` and
- * `key` take the input first.
+ * `key` take the input first. After the input, `filter` takes filters, then
+ * options, and `filterNoFilters` takes only options.
  */
 const utilMap = {
   fetch: { method: 'fetchQuery', kind: 'options', fn: 'queryOptions' },
@@ -81,8 +82,8 @@ const utilMap = {
   },
   invalidate: { method: 'invalidateQueries', kind: 'filter', fn: null },
   refetch: { method: 'refetchQueries', kind: 'filter', fn: null },
-  reset: { method: 'resetQueries', kind: 'filter', fn: null },
-  cancel: { method: 'cancelQueries', kind: 'filter', fn: null },
+  reset: { method: 'resetQueries', kind: 'filterNoFilters', fn: null },
+  cancel: { method: 'cancelQueries', kind: 'filterNoFilters', fn: null },
   getData: { method: 'getQueryData', kind: 'key', fn: 'queryKey' },
   setData: { method: 'setQueryData', kind: 'key', fn: 'queryKey' },
   getInfiniteData: {
@@ -841,8 +842,21 @@ export default function transform(
         ),
         [],
       );
-    } else if (util.kind === 'filter') {
-      const [input, filters, queryOptions] = args;
+    } else if (util.kind === 'filter' || util.kind === 'filterNoFilters') {
+      // A spread hides which argument holds the options
+      if (
+        util.kind === 'filterNoFilters' &&
+        args.some((arg) => j.SpreadElement.check(arg))
+      ) {
+        todo(
+          reference,
+          `\`${['utils', ...names].join('.')}\` with a spread argument has no automatic replacement, see ${docs}`,
+        );
+        return none;
+      }
+      // `cancel(input, options)` and `reset(input, options)` have no filters
+      const [input, filters, queryOptions] =
+        util.kind === 'filter' ? args : [args[0], undefined, args[1]];
       const noInput = !input || isUndefined(input);
       // An input with a `cursor` is an infinite query's
       const isInfinite =

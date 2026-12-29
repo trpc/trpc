@@ -23,3 +23,10 @@ export function Component2() {
   makeInvalidator(queryClient);
   return null;
 }
+
+// A spread hides which argument holds the options
+export function useCancel(args: [undefined, { revert: boolean }]) {
+  const queryClient = useQueryClient();
+  // TODO(@trpc/upgrade): `utils.post.list.cancel` with a spread argument has no automatic replacement, see https://trpc.io/docs/client/tanstack-react-query/migrating
+  return () => utils.post.list.cancel(...args);
+}
