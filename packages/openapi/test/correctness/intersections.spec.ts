@@ -87,6 +87,69 @@ describe('intersections', () => {
     }>();
   });
 
+  it('keeps a record open in an intersection, in either order', async () => {
+    const doc = await generateOpenApiDoc(
+      t.router({
+        recordFirst: baseProcedure
+          .input(
+            z.intersection(
+              z.record(z.string(), z.unknown()),
+              z.object({ id: z.string() }),
+            ),
+          )
+          .mutation(({ input }) => input),
+        objectFirst: baseProcedure
+          .input(
+            z.object({ id: z.string() }).and(z.record(z.string(), z.unknown())),
+          )
+          .mutation(({ input }) => input),
+      }),
+    );
+    await expect(doc).toBeValidOpenApiDoc();
+    expect(doc).toMatchInlineSnapshot(`
+      {
+        "POST /recordFirst": {
+          "input": {
+            "type": "object",
+            "properties": { "id": { "type": "string" } },
+            "required": ["id"],
+            "additionalProperties": {},
+          },
+          "output": {
+            "type": "object",
+            "properties": { "id": { "type": "string" } },
+            "required": ["id"],
+            "additionalProperties": {},
+          },
+        },
+        "POST /objectFirst": {
+          "input": {
+            "type": "object",
+            "properties": { "id": { "type": "string" } },
+            "required": ["id"],
+            "additionalProperties": {},
+          },
+          "output": {
+            "type": "object",
+            "properties": { "id": { "type": "string" } },
+            "required": ["id"],
+            "additionalProperties": {},
+          },
+        },
+      }
+    `);
+    await expect(doc).toGenerateHeyApiTypes<{
+      recordFirst: {
+        input: { id: string; [key: string]: unknown };
+        output: { id: string; [key: string]: unknown };
+      };
+      objectFirst: {
+        input: { id: string; [key: string]: unknown };
+        output: { id: string; [key: string]: unknown };
+      };
+    }>();
+  });
+
   it('uses allOf for an intersection with conflicting property types', async () => {
     const doc = await generateOpenApiDoc(
       t.router({
