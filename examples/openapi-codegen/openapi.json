@@ -1,6 +1,6 @@
 {
-  "openapi": "3.1.1",
-  "jsonSchemaDialect": "https://spec.openapis.org/oas/3.1/dialect/base",
+  "openapi": "3.2.0",
+  "jsonSchemaDialect": "https://spec.openapis.org/oas/3.2/dialect/2025-09-17",
   "info": {
     "title": "Example API",
     "version": "1.0.0"

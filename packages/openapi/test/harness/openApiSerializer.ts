@@ -3,8 +3,8 @@ import type { SnapshotSerializer } from 'vitest';
 import type { Document, OperationObject, SchemaObject } from '../../src/types';
 
 const DEFAULT_DOCUMENT_FIELDS: Partial<Document> = {
-  openapi: '3.1.1',
-  jsonSchemaDialect: 'https://spec.openapis.org/oas/3.1/dialect/base',
+  openapi: '3.2.0',
+  jsonSchemaDialect: 'https://spec.openapis.org/oas/3.2/dialect/2025-09-17',
   info: { title: 'tRPC API', version: '0.0.0' },
 };
 
