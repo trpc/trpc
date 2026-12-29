@@ -77,7 +77,7 @@
     "tailwindcss": "catalog:www",
     "twoslash": "0.3.9",
     "typescript": "catalog:",
-    "typescript6": "npm:typescript@6.0.3",
+    "typescript6": "npm:typescript@7.1.2",
     "unified": "11.0.5",
     "unist-util-visit": "5.2.0",
     "vite": "catalog:",
