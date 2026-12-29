@@ -786,6 +786,23 @@ test('chain makes unsub', async () => {
   expect(secondLinkUnsubscribeSpy).toHaveBeenCalledTimes(1);
 });
 
+test('httpBatchLink keeps question marks in endpoint query values', async () => {
+  const t = initTRPC.create();
+  const router = t.router({
+    echo: t.procedure.input(z.string()).query(({ input }) => input),
+  });
+  await using ctx = testServerAndClientResource(router, {
+    client: ({ httpUrl }) => ({
+      links: [httpBatchLink({ url: `${httpUrl}/?next=/posts?page=2&lang=en` })],
+    }),
+  });
+
+  expect(await ctx.client.echo.query('hello')).toBe('hello');
+  const url = ctx.createContextSpy.mock.calls[0]?.[0].info.url;
+  expect(url?.searchParams.get('next')).toBe('/posts?page=2');
+  expect(url?.searchParams.get('lang')).toBe('en');
+});
+
 test('init with URL object', async () => {
   const serverCall = vi.fn();
   const t = initTRPC.create();
