@@ -47,7 +47,14 @@ export async function fetchRequestHandler<TRouter extends AnyRouter>(
 
   const pathname = trimSlashes(url.pathname);
   const endpoint = trimSlashes(opts.endpoint);
-  const path = trimSlashes(pathname.slice(endpoint.length));
+  // requests outside of `endpoint` resolve to an empty path -> NOT_FOUND
+  const isInsideEndpoint =
+    endpoint === '' ||
+    pathname === endpoint ||
+    pathname.startsWith(`${endpoint}/`);
+  const path = isInsideEndpoint
+    ? trimSlashes(pathname.slice(endpoint.length))
+    : '';
 
   return await resolveResponse({
     ...opts,

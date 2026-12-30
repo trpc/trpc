@@ -256,6 +256,21 @@ test('basePath without a trailing slash', async () => {
   }
 });
 
+test('basePath does not serve requests outside of it', async () => {
+  await using $ = await startServer({
+    router,
+    basePath: '/trpc',
+  });
+  const { port, address } = $;
+  const input = encodeURIComponent(JSON.stringify({ who: 'test' }));
+
+  // same length as `trpc`, and a path without the prefix at all
+  for (const path of ['/zzzz/hello', '/hello', '/trpcx/hello']) {
+    const res = await fetch(`http://${address}:${port}${path}?input=${input}`);
+    expect(res.status).toBe(404);
+  }
+});
+
 test('bad url does not crash server', async () => {
   await using $ = await startServer({
     router,
