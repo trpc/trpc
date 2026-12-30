@@ -280,6 +280,28 @@ function useUserOptions() {
 }
 ```
 
+#### Exposing the React contexts
+
+`createTRPCContext()` also returns the React contexts it uses: `TRPCContext` holds the options proxy and `TRPCClientContext` holds the tRPC client. Pass them to a context bridge when a separate renderer, such as a React Three Fiber canvas with Drei's `Html` component, has to read the same providers:
+
+```tsx
+import { Html, useContextBridge } from '@react-three/drei';
+import { TRPCClientContext, TRPCContext } from './trpc';
+
+function Scene() {
+  const Bridge = useContextBridge(TRPCContext, TRPCClientContext);
+  return (
+    <Canvas>
+      <Bridge>
+        <Html>
+          <MyTRPCComponent />
+        </Html>
+      </Bridge>
+    </Canvas>
+  );
+}
+```
+
 ### 3b. Set up with Query/Mutation Key Prefixing enabled
 
 If you want to prefix all queries and mutations with a specific key, see [Query Key Prefixing](./usage.md#keyPrefix) for setup and usage examples.

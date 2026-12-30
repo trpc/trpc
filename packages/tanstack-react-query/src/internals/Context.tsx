@@ -83,6 +83,22 @@ export interface CreateTRPCContextResult<
    * @see https://trpc.io/docs/client/tanstack-react-query/usage#useTRPCClient
    */
   useTRPCClient: () => TClient;
+  /**
+   * The React context that holds the options proxy. Pass it to a context
+   * bridge, such as Drei's `useContextBridge`, to use tRPC options inside a
+   * separate renderer.
+   */
+  TRPCContext: React.Context<TRPCOptionsProxy<
+    TRouter,
+    TFeatureFlags,
+    TLinkContext
+  > | null>;
+  /**
+   * The React context that holds the tRPC client. Pass it to a context bridge
+   * when code in another renderer needs `useTRPCClient()` or the client
+   * directly.
+   */
+  TRPCClientContext: React.Context<TClient | null>;
 }
 
 /**
@@ -232,5 +248,11 @@ export function createTRPCContext<
     return client;
   }
 
-  return { TRPCProvider, useTRPC, useTRPCClient };
+  return {
+    TRPCProvider,
+    useTRPC,
+    useTRPCClient,
+    TRPCContext,
+    TRPCClientContext,
+  };
 }
