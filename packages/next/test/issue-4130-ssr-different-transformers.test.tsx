@@ -2,8 +2,10 @@
 
 import { testServerAndClientResource } from '@trpc/client/__tests__/testClientResource';
 import type { DehydratedState } from '@tanstack/react-query';
+import { render } from '@testing-library/react';
 import { createTRPCNext } from '@trpc/next';
 import { ssrPrepass } from '@trpc/next/ssrPrepass';
+import { createServerSideHelpers } from '@trpc/react-query/server';
 import { initTRPC } from '@trpc/server';
 import type { CombinedDataTransformer } from '@trpc/server/unstable-core-do-not-import';
 import { uneval } from 'devalue';
@@ -90,4 +92,33 @@ test('withTRPC - SSR', async () => {
 
   // @ts-ignore
   globalThis.window = window;
+});
+
+test('withTRPC - SSG with createServerSideHelpers', async () => {
+  await using ctx = setup();
+  const ssg = createServerSideHelpers({
+    router: ctx.router,
+    ctx: {},
+    transformer,
+  });
+  await ssg.foo.prefetch();
+
+  const trpc = createTRPCNext({
+    config() {
+      return ctx.trpcClientOptions;
+    },
+    ssr: false,
+    transformer,
+  });
+
+  const App: AppType = () => {
+    const query = trpc.foo.useQuery();
+    return <>{JSON.stringify(query.data ?? null)}</>;
+  };
+
+  const Wrapped = trpc.withTRPC(App);
+  const props = { pageProps: { trpcState: ssg.dehydrate() } } as any;
+
+  const utils = render(<Wrapped {...props} />);
+  expect(utils.container.textContent).toBe('"bar"');
 });
