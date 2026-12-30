@@ -92,6 +92,10 @@ You can send an initial `lastEventId` when initializing the subscription and it 
 - For SSE, this is part of the [`EventSource`-spec](https://html.spec.whatwg.org/multipage/server-sent-events.html#the-last-event-id-header) and will be propagated through `lastEventId` in your `.input()`.
 - For WebSockets, our `wsLink` will automatically send the last known ID and update it as the browser receives data.
 
+:::note
+The input field is always named `lastEventId`. tRPC injects the tracked event id into your input under that exact key, so your `.input()` schema must declare `lastEventId` if you want to read it. The name is not configurable in v11.
+:::
+
 :::tip
 If you're fetching data based on the `lastEventId`, and capturing all events is critical, make sure you set up the event listener before fetching events from your database as is done in [our full-stack SSE example](https://github.com/trpc/examples-tanstack-start-sse-chat), this can prevent newly emitted events being ignored while yield'ing the original batch based on `lastEventId`.
 :::
