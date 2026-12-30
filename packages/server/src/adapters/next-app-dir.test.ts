@@ -389,3 +389,22 @@ test('a large array index in form data is rejected without building a sparse arr
   expect(error).toMatchObject({ code: 'BAD_REQUEST' });
   expect(error.cause.issues).toHaveLength(1);
 });
+
+test('form data keeps leading-zero keys in a record input', async () => {
+  const t = initTRPC.create();
+  const proc = t.procedure
+    .experimental_caller(nextAppDirCaller({}))
+    .input(z.object({ items: z.record(z.string(), z.string()) }))
+    .mutation((opts) => opts.input.items);
+
+  const formData = new FormData();
+  formData.append('items[00]', 'first');
+  formData.append('items[0]', 'second');
+  formData.append('items[01]', 'third');
+
+  await expect(Reflect.apply(proc, undefined, [formData])).resolves.toEqual({
+    '00': 'first',
+    '0': 'second',
+    '01': 'third',
+  });
+});

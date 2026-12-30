@@ -114,6 +114,19 @@ test('array-like index in an object', () => {
   });
 });
 
+test('leading-zero keys make objects, even after an array index', () => {
+  const formData = new FormData();
+
+  formData.append('codes[00]', 'first');
+  formData.append('items[0]', 'second');
+  formData.append('items[01]', 'third');
+
+  expect(formDataToObject(formData)).toEqual({
+    codes: { '00': 'first' },
+    items: { '0': 'second', '01': 'third' },
+  });
+});
+
 describe('prototype pollution', () => {
   test('__proto__ key creates regular property', () => {
     const formData = new FormData();
