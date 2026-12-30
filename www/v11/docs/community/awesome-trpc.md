@@ -82,6 +82,7 @@ A collection of resources on tRPC.
 | Next.js + Expo + tRPC Monorepo Boilerplate                                                          | https://github.com/monsieursam/boilerplate-next-expo-trpc                                   |
 | Next.js + Express + BetterAuth + Prisma + bun + shadcn + tRPC Monorepo Boilerplate                  | https://github.com/KitsuneKode/template-nextjs-express-trpc-better-auth-monorepo            |
 | Electron AppStack - Electron starter with type-safe tRPC IPC, React, SQLite, auto update, signing   | https://electron-appstack.com                                                               |
+| Reylo task list - Type inference from a Postgres LEFT JOIN through tRPC to React                    | https://github.com/reylosql/reylo/tree/main/examples/trpc                                   |
 
 ## 🏁 Open-source projects using tRPC
 
