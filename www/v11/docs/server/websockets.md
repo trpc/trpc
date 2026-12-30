@@ -228,6 +228,10 @@ If you `yield` an event using our `tracked()`-helper and include an `id`, the cl
 
 You can send an initial `lastEventId` when initializing the subscription and it will be automatically updated as the browser receives data.
 
+:::note
+The input field is always named `lastEventId`. tRPC injects the tracked event id into your input under that exact key, so your `.input()` schema must declare `lastEventId` if you want to read it. The name is not configurable in v11.
+:::
+
 :::info
 If you're fetching data based on the `lastEventId`, and capturing all events is critical, you may want to use `ReadableStream`'s or a similar pattern as an intermediary as is done in [our full-stack SSE example](https://github.com/trpc/examples-tanstack-start-sse-chat) to prevent newly emitted events being ignored while yield'ing the original batch based on `lastEventId`.
 :::
