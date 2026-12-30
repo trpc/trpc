@@ -146,3 +146,37 @@ test('createTRPCContext takes the router type as `router`', async () => {
     </prefixed.TRPCProvider>
   ));
 });
+
+test('returns its React contexts for context bridges', async () => {
+  const { appRouter } = factory();
+  await using ctx = testServerAndClientResource(appRouter);
+  const queryClient = new QueryClient();
+  const trpcClient = createTRPCClient({
+    router: routerType<AppRouter>(),
+    links: [httpBatchLink({ url: ctx.httpUrl })],
+  });
+  const { TRPCProvider, TRPCContext, TRPCClientContext } =
+    createTRPCContext<AppRouter>();
+
+  function MyComponent() {
+    const trpc = React.useContext(TRPCContext);
+    const client = React.useContext(TRPCClientContext);
+    expectTypeOf(client).toEqualTypeOf<typeof trpcClient | null>();
+    return (
+      <div>
+        {trpc?.byId.queryOptions({ id: '1' }).queryKey && client
+          ? 'bridged'
+          : 'missing'}
+      </div>
+    );
+  }
+
+  const utils = render(
+    <QueryClientProvider client={queryClient}>
+      <TRPCProvider trpcClient={trpcClient} queryClient={queryClient}>
+        <MyComponent />
+      </TRPCProvider>
+    </QueryClientProvider>,
+  );
+  await vi.waitFor(() => expect(utils.container).toHaveTextContent('bridged'));
+});
