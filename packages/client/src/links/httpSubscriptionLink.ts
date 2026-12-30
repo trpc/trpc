@@ -22,6 +22,7 @@ import {
   resultOf,
   type UrlOptionsWithConnectionParams,
 } from './internals/urlWithConnectionParams';
+import type { RetryFnOptions } from './retryLink';
 import type { AugmentedOperationContext, Operation, TRPCLink } from './types';
 
 async function urlWithConnectionParams(
@@ -62,9 +63,30 @@ type HTTPSubscriptionLinkOptions<
       }) =>
         | EventSourceLike.InitDictOf<TEventSource>
         | Promise<EventSourceLike.InitDictOf<TEventSource>>);
+  /**
+   * Decides whether a retryable error reconnects the `EventSource`.
+   * Set it to `false` to surface the error through `onError` instead.
+   * A function receives the operation, the error and the attempt number.
+   * @default true for the built-in retryable error codes
+   */
+  retry?: boolean | ((opts: RetryFnOptions<TRoot>) => boolean);
 } & Pick<HTTPLinkBaseOptions<TRoot>, 'pathSeparator'> &
   TransformerOptions<TRoot> &
   UrlOptionsWithConnectionParams;
+
+/**
+ * The context fields `httpSubscriptionLink` reads.
+ * @public
+ */
+export type HTTPSubscriptionLinkContext<
+  TInferrable extends InferrableClientTypes,
+> = Omit<AugmentedOperationContext, 'retry'> & {
+  /**
+   * Decides whether a retryable error reconnects the `EventSource` for this
+   * call. A call's `retry` replaces the link's `retry`.
+   */
+  retry?: boolean | ((opts: RetryFnOptions<TInferrable>) => boolean);
+};
 
 /**
  * A terminating link that runs subscriptions over Server-Sent Events.
@@ -82,7 +104,7 @@ export function httpSubscriptionLink<
 ): TRPCLink<
   TInferrable,
   // its callbacks may read the fields added to `OperationContext`
-  { context: AugmentedOperationContext }
+  { context: HTTPSubscriptionLinkContext<inferClientTypes<TInferrable>> }
 > {
   const transformer = getTransformer(opts.transformer);
   const pathSeparator = resolvePathSeparator(opts.pathSeparator);
@@ -98,6 +120,7 @@ export function httpSubscriptionLink<
         }
 
         let lastEventId: string | undefined = undefined;
+        let retryAttempts = 0;
         const ac = new AbortController();
         const signal = raceAbortSignals(op.signal, ac.signal);
         const eventSourceStream = sseStreamConsumer<{
@@ -187,9 +210,16 @@ export function httpSubscriptionLink<
               }
               case 'serialized-error': {
                 const error = TRPCClientError.from({ error: chunk.error });
+                const retry = op.context['retry'] ?? opts.retry;
+                retryAttempts++;
 
-                if (retryableRpcCodes.includes(chunk.error.code)) {
-                  //
+                const shouldRetry =
+                  typeof retry === 'function'
+                    ? retry({ op, error, attempts: retryAttempts })
+                    : retryableRpcCodes.includes(chunk.error.code) &&
+                      (retry ?? true);
+
+                if (shouldRetry) {
                   connectionState.next({
                     type: 'state',
                     state: 'connecting',
@@ -197,8 +227,7 @@ export function httpSubscriptionLink<
                   });
                   break;
                 }
-                //
-                // non-retryable error, cancel the subscription
+                // cancel the subscription and surface the error to `onError`
                 throw error;
               }
               case 'connecting': {

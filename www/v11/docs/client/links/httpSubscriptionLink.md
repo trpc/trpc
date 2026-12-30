@@ -306,6 +306,38 @@ const trpc = createTRPCClient({
 });
 ```
 
+## Retrying after an error {#retry}
+
+`httpSubscriptionLink` reconnects automatically when the server sends one of the retryable error codes (`INTERNAL_SERVER_ERROR`, `BAD_GATEWAY`, `SERVICE_UNAVAILABLE`, `GATEWAY_TIMEOUT`). A `retryLink` never sees these errors because the link handles them before they reach it.
+
+Set `retry` to `false` to close the subscription and receive the error through `onError` instead. You can set it on the link, or per call through `context`:
+
+```ts
+httpSubscriptionLink({
+  url: '/api/trpc',
+  retry: false,
+});
+
+// Per call, for example with useSubscription:
+trpc.post.onAdd.useSubscription(input, {
+  trpc: { context: { retry: false } },
+});
+```
+
+Pass a function to decide per error. It receives the operation, the error and the attempt number:
+
+```ts
+httpSubscriptionLink({
+  url: '/api/trpc',
+  retry: ({ error, attempts }) => {
+    if (error.data?.code === 'INTERNAL_SERVER_ERROR') {
+      return false;
+    }
+    return attempts < 3;
+  },
+});
+```
+
 ## Timeout Configuration {#timeout}
 
 The `httpSubscriptionLink` supports configuring a timeout for inactivity through the `reconnectAfterInactivityMs` option. If no messages (including ping messages) are received within the specified timeout period, the connection will be marked as "connecting" and automatically attempt to reconnect.
@@ -437,6 +469,13 @@ type HTTPSubscriptionLinkOptions<
       }) =>
         | EventSourceLike.InitDictOf<TEventSource>
         | Promise<EventSourceLike.InitDictOf<TEventSource>>);
+  /**
+   * Whether a retryable error reconnects the EventSource.
+   * `false` surfaces the error through `onError` instead.
+   */
+  retry?:
+    | boolean
+    | ((opts: { op: Operation; error: Error; attempts: number }) => boolean);
 };
 ```
 
