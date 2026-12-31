@@ -354,6 +354,7 @@ describe('renderMarkdown', () => {
         'npm install -D @trpc12/trpc zod',
         'yarn add -D @trpc12/trpc zod',
         'bun add -d @trpc12/trpc zod',
+        'vlt install -D @trpc12/trpc zod',
       ]) {
         const [manager = '', ...rest] = command.split(' ');
         expect(rendered.html).toContain(`data-tab-select="${manager}"`);

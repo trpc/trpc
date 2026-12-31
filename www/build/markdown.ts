@@ -300,7 +300,7 @@ function remarkHeadingIds() {
   };
 }
 
-const packageManagers = ['pnpm', 'npm', 'yarn', 'bun'] as const;
+const packageManagers = ['pnpm', 'npm', 'yarn', 'bun', 'vlt'] as const;
 
 function installCommand(
   manager: (typeof packageManagers)[number],
@@ -308,7 +308,7 @@ function installCommand(
   dev: boolean,
 ) {
   const flag = dev ? (manager === 'bun' ? ' -d' : ' -D') : '';
-  const verb = manager === 'npm' ? 'install' : 'add';
+  const verb = manager === 'npm' || manager === 'vlt' ? 'install' : 'add';
   return `${manager} ${verb}${flag} ${packages}`;
 }
 
