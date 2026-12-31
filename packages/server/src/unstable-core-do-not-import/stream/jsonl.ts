@@ -54,7 +54,9 @@ type ChunkDefinitionKey =
   // at array path
   | number
   // at key path
-  | string;
+  | string
+  // nested under plain objects or arrays, by the path to it
+  | readonly (string | number)[];
 
 type ChunkIndex = number & { __chunkIndex: true };
 type ChunkValueType =
@@ -318,6 +320,96 @@ async function* createBatchStreamProducer(
     }
     return null;
   }
+  /**
+   * Copies plain objects and arrays that hold a promise or async iterable,
+   * at any depth, leaving a placeholder where each one was. A value with
+   * none under it is returned as it is, so serialization sees it unchanged,
+   * unless reading it ran a getter: then the copy keeps the value that was
+   * read, so serialization does not run the getter again.
+   */
+  function encodeNested(opts: {
+    value: unknown;
+    path: (string | number)[];
+    keyPath: (string | number)[];
+    pending: PendingChunk[];
+    asyncValues: ChunkDefinition[];
+    seen: Set<object>;
+    asyncFree: WeakSet<object>;
+    getterReads: { count: number };
+  }): unknown {
+    const reg = encodeAsync(opts.value, opts.path, opts.pending);
+    if (reg) {
+      opts.asyncValues.push([
+        opts.keyPath.length === 1
+          ? (opts.keyPath[0] ?? opts.keyPath)
+          : opts.keyPath,
+        ...reg,
+      ]);
+      return placeholder;
+    }
+
+    if (!Array.isArray(opts.value) && !isPlainObject(opts.value)) {
+      return opts.value;
+    }
+    if (
+      opts.keyPath.length > 0 &&
+      typeof (opts.value as { toJSON?: unknown }).toJSON === 'function'
+    ) {
+      // `toJSON` replaces this value when it is serialized, so a path to a
+      // promise under it may not exist on the client
+      return opts.value;
+    }
+    if (opts.asyncFree.has(opts.value) || opts.seen.has(opts.value)) {
+      // a shared value with nothing async under it needs no second walk,
+      // and a cycle serializes as it did before, or fails trying
+      return opts.value;
+    }
+    opts.seen.add(opts.value);
+    const asyncCount = opts.asyncValues.length;
+    const getterCount = opts.getterReads.count;
+    let copy: unknown;
+    if (Array.isArray(opts.value)) {
+      const newArr: unknown[] = Array.from({ length: opts.value.length });
+      for (let index = 0; index < opts.value.length; index++) {
+        if (index in opts.value) {
+          if (Object.getOwnPropertyDescriptor(opts.value, index)?.get) {
+            opts.getterReads.count++;
+          }
+          newArr[index] = encodeNested({
+            ...opts,
+            value: opts.value[index],
+            path: [...opts.path, index],
+            keyPath: [...opts.keyPath, index],
+          });
+        }
+      }
+      copy = newArr;
+    } else {
+      const newObj: Record<string, unknown> = emptyObject();
+      for (const [key, item] of Object.entries(opts.value)) {
+        if (Object.getOwnPropertyDescriptor(opts.value, key)?.get) {
+          opts.getterReads.count++;
+        }
+        newObj[key] = encodeNested({
+          ...opts,
+          value: item,
+          path: [...opts.path, key],
+          keyPath: [...opts.keyPath, key],
+        });
+      }
+      copy = newObj;
+    }
+    opts.seen.delete(opts.value);
+    if (
+      opts.asyncValues.length === asyncCount &&
+      opts.getterReads.count === getterCount
+    ) {
+      opts.asyncFree.add(opts.value);
+      return opts.value;
+    }
+    return copy;
+  }
+
   function encode(
     value: unknown,
     path: (string | number)[],
@@ -331,22 +423,22 @@ async function* createBatchStreamProducer(
       return [[placeholder], [null, ...reg]];
     }
 
-    if (!isPlainObject(value)) {
+    if (!Array.isArray(value) && !isPlainObject(value)) {
       return [[value]];
     }
 
-    const newObj: Record<string, unknown> = emptyObject();
     const asyncValues: ChunkDefinition[] = [];
-    for (const [key, item] of Object.entries(value)) {
-      const transformed = encodeAsync(item, [...path, key], pending);
-      if (!transformed) {
-        newObj[key] = item;
-        continue;
-      }
-      newObj[key] = placeholder;
-      asyncValues.push([key, ...transformed]);
-    }
-    return [[newObj], ...asyncValues];
+    const encoded = encodeNested({
+      value,
+      path,
+      keyPath: [],
+      pending,
+      asyncValues,
+      seen: new Set(),
+      asyncFree: new WeakSet(),
+      getterReads: { count: 0 },
+    });
+    return [[encoded], ...asyncValues];
   }
 
   yield line((children) => {
@@ -758,7 +850,18 @@ export async function jsonlStreamConsumer<THead>(opts: {
         return decoded;
       }
 
-      (data as any)[key] = decoded;
+      if (typeof key === 'object') {
+        let target = data as any;
+        for (const segment of key.slice(0, -1)) {
+          target = target[segment];
+        }
+        const lastSegment = key[key.length - 1];
+        if (lastSegment !== undefined) {
+          target[lastSegment] = decoded;
+        }
+      } else {
+        (data as any)[key] = decoded;
+      }
     }
     return data;
   }
