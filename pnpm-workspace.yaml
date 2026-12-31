@@ -98,7 +98,7 @@ catalog:
   vitest: ^5.0.5
   '@vitest/coverage-istanbul': ^5.0.5
   '@vitest/ui': ^5.0.5
-  vite: ^8.3.3
+  vite: ^8.3.7
   jsdom: ^31.0.0
   turbo: ^2.11.10
   undici: ^8.12.2

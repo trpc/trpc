@@ -46,7 +46,7 @@
     "oxc-transform-react": "~0.156.0",
     "tailwindcss": "catalog:www",
     "typescript": "^5.9.2",
-    "vite": "^8.3.3"
+    "vite": "^8.3.7"
   },
   "dependenciesMeta": {
     "@shared/ui": {
