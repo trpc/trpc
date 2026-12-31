@@ -421,8 +421,8 @@ catalogs:
       specifier: 5.9.3
       version: 5.9.3
     ws:
-      specifier: 8.22.2
-      version: 8.22.2
+      specifier: 8.23.0
+      version: 8.23.0
     yup:
       specifier: 1.7.1
       version: 1.7.1
@@ -3162,7 +3162,7 @@ importers:
         version: 2.2.9
       astro:
         specifier: 7.4.7
-        version: 7.4.7(@types/node@24.19.2)(@vercel/functions@3.11.0(ws@8.22.2))(db0@0.3.4(drizzle-orm@0.45.2(@cloudflare/workers-types@4.20250505.0)(@opentelemetry/api@1.10.0)(@prisma/client@6.8.1(prisma@6.8.1(typescript@7.1.2))(typescript@7.1.2))(@types/better-sqlite3@7.6.2)(bun-types@1.1.32)(postgres@3.4.4)(prisma@6.8.1(typescript@7.1.2))))(esbuild@0.28.2)(ioredis@5.11.1(supports-color@10.0.0))(jiti@2.7.0)(terser@5.34.0)(tsx@4.23.15)(yaml@2.9.1)
+        version: 7.4.7(@types/node@24.19.2)(@vercel/functions@3.11.0(ws@8.23.0))(db0@0.3.4(drizzle-orm@0.45.2(@cloudflare/workers-types@4.20250505.0)(@opentelemetry/api@1.10.0)(@prisma/client@6.8.1(prisma@6.8.1(typescript@7.1.2))(typescript@7.1.2))(@types/better-sqlite3@7.6.2)(bun-types@1.1.32)(postgres@3.4.4)(prisma@6.8.1(typescript@7.1.2))))(esbuild@0.28.2)(ioredis@5.11.1(supports-color@10.0.0))(jiti@2.7.0)(terser@5.34.0)(tsx@4.23.15)(yaml@2.9.1)
       cors:
         specifier: catalog:www
         version: 2.8.6
@@ -3219,7 +3219,7 @@ importers:
         version: 1.5.0(typescript@7.1.2)
       ws:
         specifier: catalog:www
-        version: 8.22.2
+        version: 8.23.0
       yup:
         specifier: catalog:www
         version: 1.7.1
@@ -14966,18 +14966,6 @@ packages:
       utf-8-validate:
         optional: true
 
-  ws@8.22.2:
-    resolution: {integrity: sha512-/rEZ2ejown2N5gxVTHUu9bVVC7ttu0/Tgzf5hbTOixR3Fs7mbbXgn2DbdbcKgJOmpQMtrIUWivtYuVMnp/W/yA==}
-    engines: {node: '>=10.0.0'}
-    peerDependencies:
-      bufferutil: ^4.0.1
-      utf-8-validate: '>=5.0.2'
-    peerDependenciesMeta:
-      bufferutil:
-        optional: true
-      utf-8-validate:
-        optional: true
-
   ws@8.23.0:
     resolution: {integrity: sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ==}
     engines: {node: '>=10.0.0'}
@@ -21308,13 +21296,6 @@ snapshots:
     dependencies:
       execa: 5.1.1
 
-  '@vercel/functions@3.11.0(ws@8.22.2)':
-    dependencies:
-      '@vercel/oidc': 4.0.7
-    optionalDependencies:
-      ws: 8.22.2
-    optional: true
-
   '@vercel/functions@3.11.0(ws@8.23.0)':
     dependencies:
       '@vercel/oidc': 4.0.7
@@ -21955,7 +21936,7 @@ snapshots:
       '@babel/types': 8.1.0
       ast-kit: 3.0.1
 
-  astro@7.4.7(@types/node@24.19.2)(@vercel/functions@3.11.0(ws@8.22.2))(db0@0.3.4(drizzle-orm@0.45.2(@cloudflare/workers-types@4.20250505.0)(@opentelemetry/api@1.10.0)(@prisma/client@6.8.1(prisma@6.8.1(typescript@7.1.2))(typescript@7.1.2))(@types/better-sqlite3@7.6.2)(bun-types@1.1.32)(postgres@3.4.4)(prisma@6.8.1(typescript@7.1.2))))(esbuild@0.28.2)(ioredis@5.11.1(supports-color@10.0.0))(jiti@2.7.0)(terser@5.34.0)(tsx@4.23.15)(yaml@2.9.1):
+  astro@7.4.7(@types/node@24.19.2)(@vercel/functions@3.11.0(ws@8.23.0))(db0@0.3.4(drizzle-orm@0.45.2(@cloudflare/workers-types@4.20250505.0)(@opentelemetry/api@1.10.0)(@prisma/client@6.8.1(prisma@6.8.1(typescript@7.1.2))(typescript@7.1.2))(@types/better-sqlite3@7.6.2)(bun-types@1.1.32)(postgres@3.4.4)(prisma@6.8.1(typescript@7.1.2))))(esbuild@0.28.2)(ioredis@5.11.1(supports-color@10.0.0))(jiti@2.7.0)(terser@5.34.0)(tsx@4.23.15)(yaml@2.9.1):
     dependencies:
       '@astrojs/compiler-rs': 0.5.2
       '@astrojs/internal-helpers': 0.13.1
@@ -22002,7 +21983,7 @@ snapshots:
       tinyps: 0.5.1
       ultrahtml: 1.7.0
       unifont: 1.0.3
-      unstorage: 1.17.6(@vercel/functions@3.11.0(ws@8.22.2))(db0@0.3.4(drizzle-orm@0.45.2(@cloudflare/workers-types@4.20250505.0)(@opentelemetry/api@1.10.0)(@prisma/client@6.8.1(prisma@6.8.1(typescript@7.1.2))(typescript@7.1.2))(@types/better-sqlite3@7.6.2)(bun-types@1.1.32)(postgres@3.4.4)(prisma@6.8.1(typescript@7.1.2))))(ioredis@5.11.1(supports-color@10.0.0))
+      unstorage: 1.17.6(@vercel/functions@3.11.0(ws@8.23.0))(db0@0.3.4(drizzle-orm@0.45.2(@cloudflare/workers-types@4.20250505.0)(@opentelemetry/api@1.10.0)(@prisma/client@6.8.1(prisma@6.8.1(typescript@7.1.2))(typescript@7.1.2))(@types/better-sqlite3@7.6.2)(bun-types@1.1.32)(postgres@3.4.4)(prisma@6.8.1(typescript@7.1.2))))(ioredis@5.11.1(supports-color@10.0.0))
       verkit: 0.5.0
       vite: 8.3.6(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.34.0)(tsx@4.23.15)(yaml@2.9.1)
       vitefu: 1.1.3(vite@8.3.6(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.34.0)(tsx@4.23.15)(yaml@2.9.1))
@@ -28066,7 +28047,7 @@ snapshots:
       db0: 0.3.4(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261109.1)(@opentelemetry/api@1.10.0)(@prisma/client@6.8.1(prisma@6.8.1(typescript@7.1.2))(typescript@7.1.2))(@types/better-sqlite3@7.6.2)(bun-types@1.1.32)(postgres@4.1.0)(prisma@6.8.1(typescript@7.1.2)))
       ioredis: 5.11.1(supports-color@10.2.2)
 
-  unstorage@1.17.6(@vercel/functions@3.11.0(ws@8.22.2))(db0@0.3.4(drizzle-orm@0.45.2(@cloudflare/workers-types@4.20250505.0)(@opentelemetry/api@1.10.0)(@prisma/client@6.8.1(prisma@6.8.1(typescript@7.1.2))(typescript@7.1.2))(@types/better-sqlite3@7.6.2)(bun-types@1.1.32)(postgres@3.4.4)(prisma@6.8.1(typescript@7.1.2))))(ioredis@5.11.1(supports-color@10.0.0)):
+  unstorage@1.17.6(@vercel/functions@3.11.0(ws@8.23.0))(db0@0.3.4(drizzle-orm@0.45.2(@cloudflare/workers-types@4.20250505.0)(@opentelemetry/api@1.10.0)(@prisma/client@6.8.1(prisma@6.8.1(typescript@7.1.2))(typescript@7.1.2))(@types/better-sqlite3@7.6.2)(bun-types@1.1.32)(postgres@3.4.4)(prisma@6.8.1(typescript@7.1.2))))(ioredis@5.11.1(supports-color@10.0.0)):
     dependencies:
       anymatch: 3.1.3
       chokidar: 5.0.0
@@ -28077,7 +28058,7 @@ snapshots:
       ofetch: 1.5.1
       ufo: 1.6.4
     optionalDependencies:
-      '@vercel/functions': 3.11.0(ws@8.22.2)
+      '@vercel/functions': 3.11.0(ws@8.23.0)
       db0: 0.3.4(drizzle-orm@0.45.2(@cloudflare/workers-types@4.20250505.0)(@opentelemetry/api@1.10.0)(@prisma/client@6.8.1(prisma@6.8.1(typescript@7.1.2))(typescript@7.1.2))(@types/better-sqlite3@7.6.2)(bun-types@1.1.32)(postgres@3.4.4)(prisma@6.8.1(typescript@7.1.2)))
       ioredis: 5.11.1(supports-color@10.0.0)
 
@@ -28943,8 +28924,6 @@ snapshots:
       signal-exit: 4.1.0
 
   ws@8.21.0: {}
-
-  ws@8.22.2: {}
 
   ws@8.23.0: {}
 
