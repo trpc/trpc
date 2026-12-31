@@ -182,9 +182,19 @@ export const ssrPrepass: TRPCPrepassHelper = (opts) => {
           ),
       }) ?? {};
 
-    for (const [key, value] of Object.entries(meta.headers ?? {})) {
-      if (typeof value === 'string') {
-        ctx.res?.setHeader(key, value);
+    if (meta.headers instanceof Headers) {
+      for (const [key, value] of meta.headers) {
+        // each cookie is its own entry, and `setHeader` would keep only the last
+        ctx.res?.setHeader(
+          key,
+          key === 'set-cookie' ? meta.headers.getSetCookie() : value,
+        );
+      }
+    } else {
+      for (const [key, value] of Object.entries(meta.headers ?? {})) {
+        if (value !== undefined) {
+          ctx.res?.setHeader(key, value);
+        }
       }
     }
     if (meta.status && ctx.res) {

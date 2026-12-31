@@ -1,10 +1,16 @@
 /* oxlint-disable typescript/ban-ts-comment */
 
+import { IncomingMessage, ServerResponse } from 'node:http';
+import { Socket } from 'node:net';
 import { createAppRouter } from './__testHelpers';
 import type { DehydratedState } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
 import { withTRPC } from '@trpc/next';
 import { ssrPrepass } from '@trpc/next/ssrPrepass';
+import {
+  makeResource,
+  type ResponseMeta,
+} from '@trpc/server/unstable-core-do-not-import';
 import type { AppType, NextPageContext } from 'next/dist/shared/lib/utils';
 import React from 'react';
 import { expect, vitest } from 'vitest';
@@ -802,6 +808,57 @@ describe('withTRPC()', () => {
           expect(utils.container).toHaveTextContent('first post');
           expect(utils.container).toHaveTextContent('second post');
         });
+      });
+    });
+  });
+
+  describe('responseMeta headers', () => {
+    async function getResponseHeaders(headers: ResponseMeta['headers']) {
+      await using ctx = createAppRouter();
+      vi.stubGlobal('window', undefined);
+      using _window = makeResource({}, () => {
+        vi.unstubAllGlobals();
+      });
+
+      const App: AppType = () => null;
+      const Wrapped = withTRPC({
+        config: () => ctx.trpcClientOptions,
+        ssr: true,
+        ssrPrepass,
+        responseMeta: () => ({ headers }),
+      })(App);
+
+      const res = new ServerResponse(new IncomingMessage(new Socket()));
+      await Wrapped.getInitialProps!({
+        AppTree: Wrapped,
+        Component: <div />,
+        ctx: { res },
+      } as any);
+
+      return { ...res.getHeaders() };
+    }
+
+    test('sets headers from a `Headers` instance', async () => {
+      const headers = new Headers({ 'cache-control': 's-maxage=60' });
+      headers.append('set-cookie', 'a=1');
+      headers.append('set-cookie', 'b=2');
+
+      expect(await getResponseHeaders(headers)).toEqual({
+        'cache-control': 's-maxage=60',
+        'set-cookie': ['a=1', 'b=2'],
+      });
+    });
+
+    test('sets headers from an object', async () => {
+      expect(
+        await getResponseHeaders({
+          'cache-control': 's-maxage=60',
+          'set-cookie': ['a=1', 'b=2'],
+          'x-unset': undefined,
+        }),
+      ).toEqual({
+        'cache-control': 's-maxage=60',
+        'set-cookie': ['a=1', 'b=2'],
       });
     });
   });
