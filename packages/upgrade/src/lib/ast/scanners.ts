@@ -3,17 +3,20 @@ import { dirname, join } from 'node:path';
 import * as p from '@clack/prompts';
 import {
   isCallExpression,
+  isElementAccessExpression,
   isIdentifier,
   isImportDeclaration,
   isImportSpecifier,
   isInterfaceDeclaration,
   isNamedImports,
+  isPropertyAccessExpression,
   isStringLiteral,
   isTypeAliasDeclaration,
   isTypeReferenceNode,
   isVariableDeclaration,
   isVariableStatement,
   type CallExpression,
+  type Node,
   type SourceFile,
 } from 'typescript/ast';
 import { API, type Program } from 'typescript/sync';
@@ -70,7 +73,101 @@ export function scanProject(cwd: string) {
     fileNames,
     references: findTRPCImportReferences(program, sourceFiles),
     routerType: findRouterType(program, sourceFiles),
+    infiniteQueryUse: findInfiniteQueryUse(sourceFiles),
   };
+}
+
+/**
+ * The procedures, such as `post.list`, that the project uses as an infinite
+ * query, and whether it uses them as a plain query too. `utils.a.invalidate(input)`
+ * matched both kinds, and a file can't tell which ones the other files use.
+ */
+export type InfiniteQueryUse = Record<string, 'both' | 'infinite'>;
+
+const INFINITE_METHODS = new Set([
+  'useInfiniteQuery',
+  'useSuspenseInfiniteQuery',
+  'usePrefetchInfiniteQuery',
+  'fetchInfinite',
+  'prefetchInfinite',
+  'getInfiniteData',
+  'setInfiniteData',
+]);
+const PLAIN_METHODS = new Set([
+  'useQuery',
+  'useSuspenseQuery',
+  'usePrefetchQuery',
+  'fetch',
+  'prefetch',
+  'ensureData',
+  'getData',
+  'setData',
+  'queryOptions',
+]);
+
+function findInfiniteQueryUse(sourceFiles: SourceFile[]): InfiniteQueryUse {
+  const infinite = new Set<string>();
+  const plain = new Set<string>();
+
+  const visit = (node: Node, inUseQueries: boolean) => {
+    let isUseQueries = inUseQueries;
+    if (isCallExpression(node)) {
+      const names = accessedNames(node.expression);
+      const path = names.slice(0, -1).join('.');
+      const method = names.at(-1) ?? '';
+      if (INFINITE_METHODS.has(method)) {
+        infinite.add(path);
+      } else if (PLAIN_METHODS.has(method)) {
+        plain.add(path);
+      }
+      if (inUseQueries) {
+        // `trpc.useQueries((t) => [t.post.list(input)])`, and a procedure can
+        // have the name of a method
+        plain.add(names.join('.'));
+      }
+      const [procedure, , type] = node.arguments;
+      if (
+        isIdentifier(node.expression) &&
+        node.expression.text === 'getQueryKey' &&
+        procedure &&
+        type &&
+        isStringLiteral(type) &&
+        type.text === 'query'
+      ) {
+        // `useQuery({ queryKey: getQueryKey(trpc.post.list, input, 'query') })`
+        plain.add(accessedNames(procedure).join('.'));
+      }
+      isUseQueries ||=
+        method === 'useQueries' || method === 'useSuspenseQueries';
+    }
+    node.forEachChild((child) => {
+      visit(child, isUseQueries);
+    });
+  };
+  for (const sourceFile of sourceFiles) {
+    visit(sourceFile, false);
+  }
+
+  // `const post = trpc.post; post.list.useQuery()` is a plain use of `list`
+  const isPlain = (path: string) =>
+    [...plain].some((name) => `.${path}`.endsWith(`.${name}`));
+  return Object.fromEntries(
+    [...infinite].map((path) => [path, isPlain(path) ? 'both' : 'infinite']),
+  );
+}
+
+/** `['a', 'b']` for `x.a.b` or `x['a'].b` */
+function accessedNames(node: Node): string[] {
+  if (isPropertyAccessExpression(node)) {
+    return [...accessedNames(node.expression), node.name.text];
+  }
+  if (
+    isElementAccessExpression(node) &&
+    isStringLiteral(node.argumentExpression)
+  ) {
+    return [...accessedNames(node.expression), node.argumentExpression.text];
+  }
+  return [];
 }
 
 /**

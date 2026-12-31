@@ -87,3 +87,69 @@ export const api = createReact<AppRouter>();
     extension: '',
   });
 });
+
+it('finds the procedures used as infinite queries, in any file', () => {
+  using fixture = tempDirResource('trpc-upgrade-scan-');
+  const root = fixture.dir;
+  writeProject(root, {
+    'router.ts': router,
+    'trpc.ts': `import { createTRPCReact } from '@trpc/react-query';
+import type { AppRouter } from './router';
+export const trpc = createTRPCReact<AppRouter>();
+`,
+    'list.ts': `import { trpc } from './trpc';
+export const useList = () => trpc.post.list.useInfiniteQuery({});
+export const useFeed = () => trpc['post'].feed.useSuspenseInfiniteQuery({});
+export const useTags = () => trpc.useUtils().tag.all.getInfiniteData({});
+`,
+    'other.ts': `import { trpc } from './trpc';
+export const useFeedOnce = () => trpc.post.feed.useQuery({});
+export const useTagList = () => trpc.useQueries((t) => [t.tag.all({})]);
+export const useById = () => trpc.post.byId.useQuery({});
+`,
+  });
+  expect(scanProject(root).infiniteQueryUse).toEqual({
+    'post.list': 'infinite',
+    'post.feed': 'both',
+    'tag.all': 'both',
+  });
+});
+
+it('finds the plain queries that have no hook or utils call of their own', () => {
+  using fixture = tempDirResource('trpc-upgrade-scan-');
+  const root = fixture.dir;
+  writeProject(root, {
+    'router.ts': router,
+    'trpc.ts': `import { createTRPCReact } from '@trpc/react-query';
+import type { AppRouter } from './router';
+export const trpc = createTRPCReact<AppRouter>();
+`,
+    'list.ts': `import { trpc } from './trpc';
+export const useLists = () => [
+  trpc.post.key.useInfiniteQuery({}),
+  trpc.post.infiniteKey.useInfiniteQuery({}),
+  trpc.post.fetch.useInfiniteQuery({}),
+  trpc.post.options.useInfiniteQuery({}),
+  trpc.post.alias.useInfiniteQuery({}),
+];
+`,
+    'other.ts': `import { useQuery } from '@tanstack/react-query';
+import { getQueryKey } from '@trpc/react-query';
+import { trpc } from './trpc';
+export const useKey = () =>
+  useQuery({ queryKey: getQueryKey(trpc.post.key, {}, 'query') });
+export const useInfiniteKey = () => getQueryKey(trpc.post.infiniteKey, {}, 'infinite');
+export const useFetch = () => trpc.useQueries((t) => [t.post.fetch({})]);
+export const useOptions = () => useQuery(trpc.useUtils().post.options.queryOptions({}));
+const post = trpc.post;
+export const useAlias = () => post.alias.useQuery({});
+`,
+  });
+  expect(scanProject(root).infiniteQueryUse).toEqual({
+    'post.key': 'both',
+    'post.infiniteKey': 'infinite',
+    'post.fetch': 'both',
+    'post.options': 'both',
+    'post.alias': 'both',
+  });
+});

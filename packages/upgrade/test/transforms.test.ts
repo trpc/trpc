@@ -33,6 +33,9 @@ const fixtureOptions: Record<string, Record<string, unknown>> = {
   'importAliasTwoModules.tsx': { trpcImportName: 'api' },
   'importAliasAmbiguous.tsx': { trpcImportName: 'api' },
   'importAliasWithPlain.tsx': { trpcImportName: 'api' },
+  'infiniteFilter.tsx': {
+    infiniteQueryUse: { 'post.list': 'infinite', 'post.search': 'both' },
+  },
   'providerRouterType.tsx': {
     routerType: {
       name: 'AppRouter',
