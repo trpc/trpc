@@ -62,7 +62,7 @@ export function toHandle(options: EntryQueryOptions, type: HandleType) {
     queryKey: options.queryKey,
     ...(input !== undefined && { input }),
   };
-  if (type === 'infinite' && options.initialPageParam != null) {
+  if (type === 'infinite' && options.initialPageParam !== undefined) {
     handle['initialCursor'] = options.initialPageParam;
   }
   return handle;

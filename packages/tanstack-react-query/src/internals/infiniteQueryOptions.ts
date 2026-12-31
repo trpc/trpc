@@ -321,7 +321,10 @@ export function trpcInfiniteQueryOptions<
       ...(opts ?? ({} as AnyTRPCInfiniteQueryOptionsIn<TFeatureFlags>)),
       queryKey,
       queryFn: inputIsSkipToken ? skipToken : queryFn,
-      initialPageParam: opts?.initialCursor ?? (input as any)?.cursor,
+      initialPageParam:
+        opts?.initialCursor !== undefined
+          ? opts.initialCursor
+          : (input as any)?.cursor,
     }),
     { trpc: createTRPCOptionsResult({ path }) },
   );

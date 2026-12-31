@@ -582,4 +582,58 @@ describe('infiniteQueryOptions', () => {
       expect(utils.container).toHaveTextContent(`[ "2" ]`);
     });
   });
+
+  test('explicit initialCursor: null is preserved and sent to server', async () => {
+    const receivedCursors: Array<string | null | undefined> = [];
+    const t = initTRPC.create({});
+
+    const appRouter = t.router({
+      post: t.router({
+        list: t.procedure
+          .input(
+            z.object({
+              cursor: z.string().nullish(),
+              limit: z.number(),
+            }),
+          )
+          .query(({ input }) => {
+            receivedCursors.push(input.cursor);
+            return {
+              items: [input.cursor ?? 'first'],
+              next: input.cursor === null ? 'second' : undefined,
+            };
+          }),
+      }),
+    });
+
+    await using ctx = testReactResource(appRouter);
+    const { queryClient, optionsProxyClient } = ctx;
+
+    const queryOptions = optionsProxyClient.post.list.infiniteQueryOptions(
+      { limit: 10 },
+      {
+        initialCursor: null,
+        getNextPageParam(lastPage) {
+          return lastPage.next;
+        },
+      },
+    );
+    expect(queryOptions.initialPageParam).toBeNull();
+
+    const overrideOptions = optionsProxyClient.post.list.infiniteQueryOptions(
+      { cursor: 'second', limit: 10 },
+      {
+        initialCursor: null,
+        getNextPageParam(lastPage) {
+          return lastPage.next;
+        },
+      },
+    );
+    expect(overrideOptions.initialPageParam).toBeNull();
+
+    const data = await queryClient.fetchInfiniteQuery(queryOptions);
+    expect(data.pageParams).toEqual([null]);
+    expect(data.pages).toEqual([{ items: ['first'], next: 'second' }]);
+    expect(receivedCursors).toEqual([null]);
+  });
 });
