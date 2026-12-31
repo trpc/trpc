@@ -274,6 +274,16 @@ export function Numbers() {
 }
 ```
 
+### Cancellation {#cancellation}
+
+Without `trpc: { abortOnUnmount: true }`, tRPC does not forward [React Query's signal](https://tanstack.com/query/v5/docs/framework/react/guides/query-cancellation). Unmount and a query-key change do not abort the request. `queryClient.cancelQueries()` still cancels the query and drops the result still in flight, but the request keeps running. A `queryOptions` call gets a private signal in that case, not React Query's. The flag forwards React Query's signal, so the request aborts too.
+
+Unmount and a query-key change abort that request only when no other observer is still using the query. `cancelQueries()` cancels the query even if observers remain. `cancelQueries(undefined, { revert: false })` keeps the current data. Otherwise `cancelQueries()` restores the data from before the fetch, unless `setQueryData` wrote the cache during the fetch. That write stays.
+
+`cancelQueries()`, `refetch()`, `refetchQueries()`, and `invalidateQueries()` stop a stream from writing further chunks even when the flag is off. Unmount and a query-key change do not. Chunks already written stay. See [Streaming responses](#streaming).
+
+With [`httpBatchLink`](/docs/client/links/httpBatchLink), the request stops only when every call's signal aborts. A call whose signal never aborts keeps it running. With [`httpBatchStreamLink`](/docs/client/links/httpBatchStreamLink), a finished call aborts its own link signal, so it does not hold the request open. Cancelling a stream that is still going can then stop the request. Cancelling one query drops its result and leaves the request running for the rest of the batch.
+
 ### `infiniteQueryOptions` - querying infinite data {#infiniteQueryOptions}
 
 Available for all query procedures that take a cursor input. Provides a type-safe wrapper around [Tanstack's `infiniteQueryOptions` function](https://tanstack.com/query/latest/docs/framework/react/reference/infiniteQueryOptions). The first argument is the input for the procedure, and the second argument accepts any native Tanstack React Query options.
