@@ -264,5 +264,53 @@ describe.each(['userid-123', undefined])(
 
       expect(calls).toEqual(['defaultOnSuccess']);
     });
+
+    test('void local onSuccess does not fall through to default onSuccess', async () => {
+      await using ctx = testContext(keyPrefix);
+      const { useTRPC, queryClient } = ctx;
+
+      const calls: string[] = [];
+      const expectedKey = keyPrefix
+        ? ([[keyPrefix], ['post', 'create']] as const)
+        : ([['post', 'create']] as const);
+
+      queryClient.setMutationDefaults(expectedKey, {
+        onSuccess() {
+          calls.push('defaultOnSuccess');
+        },
+      });
+
+      function MyComponent() {
+        const trpc = useTRPC();
+
+        const mutation = useMutation(
+          trpc.post.create.mutationOptions({
+            onSuccess() {
+              calls.push('localOnSuccess');
+            },
+          }),
+        );
+
+        React.useEffect(() => {
+          mutation.mutate({
+            text: 'hello',
+          });
+          // oxlint-disable-next-line react/exhaustive-deps
+        }, []);
+
+        if (!mutation.data) {
+          return <>...</>;
+        }
+
+        return <pre>{JSON.stringify(mutation.data ?? 'n/a', null, 4)}</pre>;
+      }
+
+      const utils = ctx.renderApp(<MyComponent />);
+      await vi.waitFor(() => {
+        expect(utils.container).toHaveTextContent(`__mutationResult`);
+      });
+
+      expect(calls).toEqual(['localOnSuccess']);
+    });
   },
 );
