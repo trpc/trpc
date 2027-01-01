@@ -7,6 +7,7 @@ import {
 } from '@tanstack/react-query';
 import { createServerSideHelpers } from '@trpc/react-query/server';
 import { initTRPC } from '@trpc/server';
+import { makeResource } from '@trpc/server/unstable-core-do-not-import';
 import { z } from 'zod';
 
 function setup() {
@@ -181,7 +182,10 @@ test('prefetch and dehydrate', async () => {
 
 test('skipToken keeps server helper queries idle until input is available', async () => {
   await using ctx = setup();
-  const ssg = createServerSideHelpers({ client: ctx.opts.client });
+  const ssg = createServerSideHelpers({
+    client: ctx.opts.client,
+    queryClientConfig: { defaultOptions: { queries: { retry: false } } },
+  });
   const post = new QueryObserver(
     ssg.queryClient,
     ssg.post.byId.queryOptions(skipToken),
@@ -193,6 +197,32 @@ test('skipToken keeps server helper queries idle until input is available', asyn
     }),
   );
 
+  using _post = makeResource({}, post.subscribe(vi.fn()));
+  using _posts = makeResource({}, posts.subscribe(vi.fn()));
+
   expect(post.getCurrentResult().isEnabled).toBe(false);
   expect(posts.getCurrentResult().isEnabled).toBe(false);
+  await Promise.all([post.refetch(), posts.refetch()]);
+  expect(ctx.spyLink).not.toHaveBeenCalled();
+
+  post.setOptions(ssg.post.byId.queryOptions({ id: '1' }));
+  posts.setOptions(
+    ssg.post.paginated.infiniteQueryOptions(
+      {},
+      {
+        getNextPageParam: (page) => page.nextCursor,
+      },
+    ),
+  );
+
+  await vi.waitFor(() => {
+    expect(post.getCurrentResult().data).toBe('__result');
+    expect(posts.getCurrentResult().data?.pages).toEqual([
+      { cursor: 0, nextCursor: 1 },
+    ]);
+  });
+  expect(ctx.spyLink.mock.calls.map(([op]) => op.path).sort()).toEqual([
+    'post.byId',
+    'post.paginated',
+  ]);
 });
