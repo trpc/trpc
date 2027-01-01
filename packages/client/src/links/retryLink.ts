@@ -77,7 +77,7 @@ export function retryLink<TInferrable extends InferrableClientTypes>(
     return (callOpts) => {
       // initialized for request
       return observable((observer) => {
-        let next$: Unsubscribable;
+        let next$: Unsubscribable | undefined;
         let currentAttempt = 0;
         let disposed = false;
         let callNextTimeout: ReturnType<typeof setTimeout> | undefined =
@@ -166,7 +166,7 @@ export function retryLink<TInferrable extends InferrableClientTypes>(
         }
         return () => {
           disposed = true;
-          next$.unsubscribe();
+          next$?.unsubscribe();
           clearTimeout(callNextTimeout);
         };
       });
