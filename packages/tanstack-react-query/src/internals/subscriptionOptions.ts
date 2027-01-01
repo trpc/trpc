@@ -196,7 +196,10 @@ export const trpcSubscriptionOptions = <
   opts?: AnyTRPCSubscriptionOptionsIn;
 }): AnyTRPCSubscriptionOptionsOut<TFeatureFlags> => {
   const { subscribe, path, queryKey, input, opts = {} } = args;
-  const enabled = 'enabled' in opts ? !!opts.enabled : input !== skipToken;
+  // `skipToken` always disables, and `enabled: undefined` means the default
+  // (enabled), matching `queryOptions`.
+  const enabled =
+    input !== skipToken && (!('enabled' in opts) || opts.enabled !== false);
 
   const _subscribe: ReturnType<
     TRPCSubscriptionOptions<any, TFeatureFlags>
