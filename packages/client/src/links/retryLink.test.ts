@@ -220,6 +220,29 @@ test.each(['retry', 'retryDelayMs'] as const)(
   },
 );
 
+test('synchronous completion during initial subscribe cleans up without throwing', () => {
+  const cleanup = vi.fn();
+  const onData = vi.fn();
+  const client = createTRPCUntypedClient({
+    links: [
+      retryLink({ retry: () => false }),
+      () => () =>
+        observable((observer) => {
+          observer.next({ result: { data: 'sync' } });
+          observer.complete();
+          return cleanup;
+        }),
+    ],
+  });
+  expect(() =>
+    client.subscription('messages', undefined, {
+      onData,
+    }),
+  ).not.toThrow();
+  expect(onData).toHaveBeenCalledExactlyOnceWith('sync');
+  expect(cleanup).toHaveBeenCalledTimes(1);
+});
+
 function factory() {
   const flakyCalls = vi.fn();
   const t = initTRPC.create();
