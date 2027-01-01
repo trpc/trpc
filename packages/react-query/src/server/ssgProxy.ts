@@ -4,7 +4,7 @@ import type {
   QueryClient,
   QueryFunctionContext,
 } from '@tanstack/react-query';
-import { dehydrate } from '@tanstack/react-query';
+import { dehydrate, skipToken } from '@tanstack/react-query';
 import type { TRPCClient } from '@trpc/client';
 import { getUntypedClient, TRPCUntypedClient } from '@trpc/client';
 import type { CoercedTransformerParameters } from '@trpc/client/unstable-internals';
@@ -208,14 +208,18 @@ export function createServerSideHelpers<TRouter extends AnyRouter>(
     const helperMap: Record<keyof AnyDecoratedProcedure, () => unknown> = {
       queryOptions: () => {
         const args1 = args[1] as Maybe<any>;
-        return { ...args1, queryKey, queryFn };
+        return {
+          ...args1,
+          queryKey,
+          queryFn: input === skipToken ? skipToken : queryFn,
+        };
       },
       infiniteQueryOptions: () => {
         const args1 = args[1] as Maybe<any>;
         return {
           ...args1,
           queryKey,
-          queryFn: infiniteQueryFn,
+          queryFn: input === skipToken ? skipToken : infiniteQueryFn,
           initialPageParam: args1?.initialCursor ?? null,
         };
       },

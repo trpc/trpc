@@ -1,5 +1,10 @@
 import { getServerAndReactClient } from './__reactHelpers';
 import type { InfiniteData } from '@tanstack/react-query';
+import {
+  InfiniteQueryObserver,
+  QueryObserver,
+  skipToken,
+} from '@tanstack/react-query';
 import { createServerSideHelpers } from '@trpc/react-query/server';
 import { initTRPC } from '@trpc/server';
 import { z } from 'zod';
@@ -172,4 +177,22 @@ test('prefetch and dehydrate', async () => {
 
   const data = JSON.stringify(ssg.dehydrate());
   expect(data).toContain('__result');
+});
+
+test('skipToken keeps server helper queries idle until input is available', async () => {
+  await using ctx = setup();
+  const ssg = createServerSideHelpers({ client: ctx.opts.client });
+  const post = new QueryObserver(
+    ssg.queryClient,
+    ssg.post.byId.queryOptions(skipToken),
+  );
+  const posts = new InfiniteQueryObserver(
+    ssg.queryClient,
+    ssg.post.paginated.infiniteQueryOptions(skipToken, {
+      getNextPageParam: (page) => page.nextCursor,
+    }),
+  );
+
+  expect(post.getCurrentResult().isEnabled).toBe(false);
+  expect(posts.getCurrentResult().isEnabled).toBe(false);
 });
