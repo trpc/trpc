@@ -1,3 +1,4 @@
+import { testServerAndClientResource } from '@trpc/client/__tests__/testClientResource';
 import type { InfiniteData } from '@tanstack/react-query';
 import { QueryClient } from '@tanstack/react-query';
 import { createServerSideHelpers } from '@trpc/react-query/server';
@@ -198,4 +199,38 @@ test('infinite helpers without initialCursor on an optional cursor', async () =>
   const [query] = prefetchSsg.dehydrate().queries;
   expect(query?.state.status).toBe('success');
   expect(query?.state.data).toStrictEqual(expected);
+});
+
+const streamRouter = t.router({
+  feed: t.procedure.query(async function* () {
+    yield 'first';
+    yield 'second';
+  }),
+});
+
+test('prefetch dehydrates the chunks of a streamed query', async () => {
+  const ssg = createServerSideHelpers({ router: streamRouter, ctx: {} });
+
+  await ssg.feed.prefetch();
+
+  expect(ssg.dehydrate().queries[0]?.state.data).toStrictEqual([
+    'first',
+    'second',
+  ]);
+});
+
+test('fetch and queryOptions return the chunks over HTTP', async () => {
+  await using ctx = testServerAndClientResource(streamRouter, {
+    clientLink: 'httpBatchStreamLink',
+  });
+  const ssg = createServerSideHelpers({ client: ctx.client });
+
+  const data = await ssg.feed.fetch();
+  expect(data).toStrictEqual(['first', 'second']);
+
+  const fromOptions = await new QueryClient().fetchQuery(
+    ssg.feed.queryOptions(),
+  );
+  expectTypeOf(data).toEqualTypeOf<typeof fromOptions>();
+  expect(fromOptions).toStrictEqual(data);
 });

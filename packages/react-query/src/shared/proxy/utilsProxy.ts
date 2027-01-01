@@ -21,6 +21,7 @@ import type {
   AnyQueryProcedure,
   AnyRootTypes,
   AnyRouter,
+  coerceAsyncIterableToArray,
   DeepPartial,
   inferProcedureInput,
   inferProcedureOutput,
@@ -184,10 +185,16 @@ export type DecorateQueryProcedure<
   fetch(
     input: inferProcedureInput<TProcedure>,
     opts?: TRPCFetchQueryOptions<
-      inferTransformedProcedureOutput<TRoot, TProcedure>,
+      coerceAsyncIterableToArray<
+        inferTransformedProcedureOutput<TRoot, TProcedure>
+      >,
       TRPCClientError<TRoot>
     >,
-  ): Promise<inferTransformedProcedureOutput<TRoot, TProcedure>>;
+  ): Promise<
+    coerceAsyncIterableToArray<
+      inferTransformedProcedureOutput<TRoot, TProcedure>
+    >
+  >;
 
   /**
    * @see https://tanstack.com/query/v5/docs/reference/QueryClient#queryclientfetchinfinitequery
@@ -212,7 +219,9 @@ export type DecorateQueryProcedure<
   prefetch(
     input: inferProcedureInput<TProcedure>,
     opts?: TRPCFetchQueryOptions<
-      inferTransformedProcedureOutput<TRoot, TProcedure>,
+      coerceAsyncIterableToArray<
+        inferTransformedProcedureOutput<TRoot, TProcedure>
+      >,
       TRPCClientError<TRoot>
     >,
   ): Promise<void>;

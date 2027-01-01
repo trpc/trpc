@@ -31,6 +31,7 @@ import {
 import { getClientArgs } from '../internals/getClientArgs';
 import type { TRPCQueryKey } from '../internals/getQueryKey';
 import { getQueryKeyInternal } from '../internals/getQueryKey';
+import { fetchQueryData } from '../internals/trpcResult';
 import type {
   CreateTRPCReactQueryClientConfig,
   DecorateQueryProcedure,
@@ -182,8 +183,12 @@ export function createServerSideHelpers<TRouter extends AnyRouter>(
     const arrayPath = [...opts.path];
     const utilName = arrayPath.pop() as keyof AnyDecoratedProcedure;
 
-    const queryFn = () =>
-      resolvedOpts.query({ path: arrayPath.join('.'), input });
+    const queryFn = (context: QueryFunctionContext) =>
+      fetchQueryData({
+        context,
+        fallback: { client: queryClient, queryKey },
+        request: () => resolvedOpts.query({ path: arrayPath.join('.'), input }),
+      });
 
     const infiniteQueryFn = ({
       pageParam,
