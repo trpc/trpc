@@ -94,6 +94,18 @@ describe('skipToken', () => {
       const forcedOff = trpc.events.subscriptionOptions(42, { enabled: false });
       expect(forcedOff.enabled).toBe(false);
 
+      // `enabled: undefined` means the default, so enabled.
+      const defaulted = trpc.events.subscriptionOptions(42, {
+        enabled: undefined,
+      });
+      expect(defaulted.enabled).toBe(true);
+
+      // `skipToken` wins over an explicit `enabled: true`.
+      const skippedForcedOn = trpc.events.subscriptionOptions(skipToken, {
+        enabled: true,
+      });
+      expect(skippedForcedOn.enabled).toBe(false);
+
       return <pre>OK</pre>;
     }
 
