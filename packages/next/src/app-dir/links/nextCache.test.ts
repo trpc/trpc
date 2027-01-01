@@ -21,7 +21,7 @@ vi.mock('next/cache', () => {
         throw new Error('revalidate: 0 can not be passed to unstable_cache()');
       }
       return async (...args: unknown[]) => {
-        const key = JSON.stringify([keyParts, args]);
+        const key = JSON.stringify([keyParts.join(','), args]);
         const result = entries.get(key) ?? JSON.stringify(await fn(...args));
         entries.set(key, result);
         return JSON.parse(result);
@@ -82,6 +82,22 @@ test('caches inputs separately when only the transformer can tell them apart', a
   expect(await client.ids.query({ ids: new Set(['b']) })).toEqual(['b']);
   expect(await client.ids.query({ ids: new Set(['a']) })).toEqual(['a']);
   expect(resolver).toHaveBeenCalledTimes(2);
+});
+
+test('caches procedures separately when their paths differ only by a comma', async () => {
+  const t = initTRPC.create();
+  const router = t.router({
+    a: t.router({ b: t.procedure.query(() => 'a.b') }),
+    'a,b': t.procedure.query(() => 'a,b'),
+  });
+  const client = createTRPCClient<typeof router>({
+    links: [
+      experimental_nextCacheLink({ router, createContext: async () => ({}) }),
+    ],
+  });
+
+  expect(await client.a.b.query()).toBe('a.b');
+  expect(await client['a,b'].query()).toBe('a,b');
 });
 
 test('does not cache with `revalidate: 0`', async () => {

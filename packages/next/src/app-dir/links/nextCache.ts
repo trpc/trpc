@@ -94,7 +94,7 @@ export function experimental_nextCacheLink<TRouter extends AnyRouter>(
 
             // `unstable_cache` throws on 0, which means "don't cache"
             if (type === 'query' && revalidate !== 0) {
-              return unstable_cache(callProc, path.split('.'), {
+              return unstable_cache(callProc, [path], {
                 revalidate,
                 tags: cacheTags,
                 // The tag is plain JSON, which drops values such as a `Set`
