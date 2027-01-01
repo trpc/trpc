@@ -29,7 +29,10 @@ export type NextCacheLinkOptions<TRouter extends AnyRouter> = {
    * context of whichever request ran it first.
    */
   createContext: () => Promise<inferRouterContext<TRouter>>;
-  /** how many seconds the cache should hold before revalidating */
+  /**
+   * how many seconds the cache should hold before revalidating, or `0` to not
+   * cache
+   */
   revalidate?: number | false;
 } & TransformerOptions<inferClientTypes<TRouter>>;
 
@@ -72,7 +75,7 @@ export function experimental_nextCacheLink<TRouter extends AnyRouter>(
           .then(async (ctx) => {
             const callProc = async (_cachebuster: string) => {
               //   // _cachebuster is not used by us but to make sure
-              //   // that calls with different tags are properly separated
+              //   // that calls with different inputs are properly separated
               //   // @link https://github.com/trpc/trpc/issues/4622
               const procedureResult = await callProcedure({
                 router: opts.router,
@@ -89,11 +92,13 @@ export function experimental_nextCacheLink<TRouter extends AnyRouter>(
               return transformer.output.serialize(procedureResult);
             };
 
-            if (type === 'query') {
+            // `unstable_cache` throws on 0, which means "don't cache"
+            if (type === 'query' && revalidate !== 0) {
               return unstable_cache(callProc, path.split('.'), {
                 revalidate,
                 tags: cacheTags,
-              })(cacheTag);
+                // The tag is plain JSON, which drops values such as a `Set`
+              })(JSON.stringify([path, transformer.input.serialize(input)]));
             }
 
             return callProc(cacheTag);
