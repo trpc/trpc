@@ -33,8 +33,10 @@ export interface NextLinkBaseOptions {
    */
   revalidate?: number | false;
   /**
-   * Send each call with `httpBatchLink` instead of `httpLink`. Each call
-   * gets its own link, so calls aren't combined into one request.
+   * Send calls with `httpBatchLink` instead of `httpLink`. Calls made at the
+   * same time with the same resolved `revalidate` are combined into one
+   * request; a call whose `context.revalidate` differs goes in a batch of its
+   * own.
    */
   batch?: boolean;
 }
@@ -60,6 +62,9 @@ export type NextLinkBatchOptions<TRoot extends AnyRootTypes> =
 // Carries a batch's cache tags from `headers` to `fetch`, which takes it out
 // before the request goes out
 const cacheTagsHeader = 'x-trpc-next-cache-tags';
+
+// Next.js keeps at most this many tags on a fetch and drops the rest
+const maxCacheTags = 128;
 
 // The per-call `revalidate` wins over the link's
 function resolveRevalidate(
@@ -118,17 +123,46 @@ export function experimental_nextHttpLink<TRouter extends AnyRouter>(
 /**
  * Batches calls that share a `revalidate`: a link made per call would have a
  * batch of its own, so every call would be sent alone. A batch's fetch gets
- * the cache tags of all its calls.
+ * the cache tags of all its calls, so calls are spread over more batches when
+ * their tags together would pass the limit Next.js keeps.
  */
 function nextHttpBatchLink<TRoot extends AnyRootTypes>(
   opts: NextLinkBatchOptions<TRoot>,
 ): TRPCLink<any, { context: OperationContext & NextLinkContext }> {
   return (runtime) => {
-    const links = new Map<number | false, OperationLink<any>>();
+    const links = new Map<number | false, OperationLink<any>[]>();
+    // The tags of each batch being filled, by `revalidate`. Cleared before the
+    // batches are sent, since `httpBatchLink` sends them in a later task.
+    let batchTags: Map<number | false, Set<string>[]> | null = null;
 
     return (ctx) => {
       const revalidate = resolveRevalidate(ctx.op.context, opts.revalidate);
-      let link = links.get(revalidate);
+      const tags = generateCacheTags(ctx.op.path, ctx.op.input);
+      if (!batchTags) {
+        batchTags = new Map();
+        setTimeout(() => {
+          batchTags = null;
+        });
+      }
+      const batches = batchTags.get(revalidate) ?? [];
+      batchTags.set(revalidate, batches);
+      let index = batches.findIndex(
+        (batch) =>
+          batch.size + tags.filter((tag) => !batch.has(tag)).length <=
+          maxCacheTags,
+      );
+      let batch = batches[index];
+      if (!batch) {
+        batch = new Set();
+        index = batches.push(batch) - 1;
+      }
+      for (const tag of tags) {
+        batch.add(tag);
+      }
+
+      const pool = links.get(revalidate) ?? [];
+      links.set(revalidate, pool);
+      let link = pool[index];
       if (!link) {
         link = httpBatchLink({
           ...(opts as any),
@@ -162,7 +196,7 @@ function nextHttpBatchLink<TRoot extends AnyRootTypes>(
             });
           },
         })(runtime);
-        links.set(revalidate, link);
+        pool[index] = link;
       }
       return link(ctx);
     };

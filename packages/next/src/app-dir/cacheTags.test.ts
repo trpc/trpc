@@ -285,6 +285,57 @@ describe('app-dir links attach hierarchical tags', () => {
     expect(sharedOpts.headers).toEqual({ 'x-trpc-source': 'test' });
   });
 
+  test('experimental_nextHttpLink with `batch: true` keeps each request within 128 cache tags', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      const count = new URL(url).pathname.split('/').pop()!.split(',').length;
+      return new Response(
+        JSON.stringify(
+          Array.from({ length: count }, () => ({ result: { data: 'ok' } })),
+        ),
+        { headers: { 'content-type': 'application/json' }, status: 200 },
+      );
+    });
+    globalThis.fetch = fetchMock as any;
+
+    const client = createTRPCUntypedClient<typeof router>({
+      links: [
+        experimental_nextHttpLink({
+          url: 'http://localhost:3000/api/trpc',
+          batch: true,
+          revalidate: 60,
+        }),
+      ],
+    });
+
+    // 3 shared tags plus one per input: 203 tags, more than one fetch keeps
+    const inputs = Array.from({ length: 200 }, (_, i) => ({ size: `s${i}` }));
+    await Promise.all(
+      inputs.map((input) => client.query('page.home.header', input)),
+    );
+
+    const tagLists = fetchMock.mock.calls.map(
+      (call: any[]) => call[1].next.tags as string[],
+    );
+    expect(tagLists.length).toBeGreaterThan(1);
+    for (const tags of tagLists) {
+      expect(tags.length).toBeLessThanOrEqual(128);
+    }
+    // every input's tag is on the request that fetched it
+    let fetched = 0;
+    for (const [url, fetchOpts] of fetchMock.mock.calls as any[]) {
+      const batchInputs = Object.values(
+        JSON.parse(new URL(url).searchParams.get('input')!),
+      );
+      fetched += batchInputs.length;
+      for (const input of batchInputs) {
+        expect(fetchOpts.next.tags).toContain(
+          generateCacheTag('page.home.header', input),
+        );
+      }
+    }
+    expect(fetched).toBe(inputs.length);
+  });
+
   test('experimental_nextCacheLink attaches hierarchical cache tags to unstable_cache', async () => {
     const unstableCacheMock = vi.fn(
       (fn: any, _keyParts?: string[], _opts?: any) => fn,
