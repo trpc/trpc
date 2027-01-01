@@ -1058,6 +1058,250 @@ describe('descriptions', () => {
       }>();
     });
 
+    it('collects descriptions from a zod object that refers to itself through a getter', async () => {
+      const getterCategorySchema: z.ZodType<LazyCategory> = z.object({
+        name: z.string().describe('Category name'),
+        get children() {
+          return z.array(getterCategorySchema);
+        },
+      });
+
+      const doc = await generateOpenApiDoc(
+        t.router({
+          procedure: baseProcedure
+            .input(getterCategorySchema)
+            .query(({ input }) => input.name),
+        }),
+      );
+      await expect(doc).toBeValidOpenApiDoc();
+      expect(doc).toMatchInlineSnapshot(`
+        {
+          "GET /procedure": {
+            "input": { "$ref": "#/components/schemas/LazyCategory" },
+            "output": { "type": "string" },
+          },
+          "#/components/schemas": {
+            "LazyCategory": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string", "description": "Category name" },
+                "children": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/LazyCategory" },
+                },
+              },
+              "required": ["name", "children"],
+              "additionalProperties": false,
+            },
+          },
+        }
+      `);
+      await expect(doc).toGenerateHeyApiTypes<{
+        procedure: {
+          input: LazyCategory;
+          output: string;
+        };
+      }>();
+    });
+
+    it('describes a recursive component whose first use has its own description', async () => {
+      const getterCategorySchema: z.ZodType<LazyCategory> = z.object({
+        name: z.string().describe('Category name'),
+        get children() {
+          return z.array(getterCategorySchema);
+        },
+      });
+
+      const doc = await generateOpenApiDoc(
+        t.router({
+          procedure: baseProcedure
+            .output(
+              z.object({
+                first: getterCategorySchema
+                  .optional()
+                  .describe('First category'),
+                second: getterCategorySchema,
+              }),
+            )
+            .query(() => ({ second: { name: 'a', children: [] } })),
+        }),
+      );
+      await expect(doc).toBeValidOpenApiDoc();
+      expect(doc).toMatchInlineSnapshot(`
+        {
+          "GET /procedure": {
+            "output": {
+              "type": "object",
+              "properties": {
+                "first": {
+                  "allOf": [{ "$ref": "#/components/schemas/LazyCategory" }],
+                  "description": "First category",
+                },
+                "second": { "$ref": "#/components/schemas/LazyCategory" },
+              },
+              "required": ["second"],
+              "additionalProperties": false,
+            },
+          },
+          "#/components/schemas": {
+            "LazyCategory": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string", "description": "Category name" },
+                "children": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/LazyCategory" },
+                },
+              },
+              "required": ["name", "children"],
+              "additionalProperties": false,
+            },
+          },
+        }
+      `);
+      await expect(doc).toGenerateHeyApiTypes<{
+        procedure: {
+          input: void;
+          output: { first?: LazyCategory; second: LazyCategory };
+        };
+      }>();
+    });
+
+    it('describes a recursive component whose first use is nullable', async () => {
+      const getterCategorySchema: z.ZodType<LazyCategory> = z.object({
+        name: z.string().describe('Category name'),
+        get children() {
+          return z.array(getterCategorySchema);
+        },
+      });
+
+      const doc = await generateOpenApiDoc(
+        t.router({
+          procedure: baseProcedure
+            .output(
+              z.object({
+                first: getterCategorySchema.nullable(),
+                second: getterCategorySchema,
+              }),
+            )
+            .query(() => ({
+              first: null,
+              second: { name: 'a', children: [] },
+            })),
+        }),
+      );
+      await expect(doc).toBeValidOpenApiDoc();
+      expect(doc).toMatchInlineSnapshot(`
+        {
+          "GET /procedure": {
+            "output": {
+              "type": "object",
+              "properties": {
+                "first": {
+                  "oneOf": [
+                    { "$ref": "#/components/schemas/LazyCategory" },
+                    { "type": "null" },
+                  ],
+                },
+                "second": { "$ref": "#/components/schemas/LazyCategory" },
+              },
+              "required": ["first", "second"],
+              "additionalProperties": false,
+            },
+          },
+          "#/components/schemas": {
+            "LazyCategory": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string", "description": "Category name" },
+                "children": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/LazyCategory" },
+                },
+              },
+              "required": ["name", "children"],
+              "additionalProperties": false,
+            },
+          },
+        }
+      `);
+      await expect(doc).toGenerateHeyApiTypes<{
+        procedure: {
+          input: void;
+          output: { first: LazyCategory | null; second: LazyCategory };
+        };
+      }>();
+    });
+
+    it('describes a recursive component whose first use is a nullable array', async () => {
+      const getterCategorySchema: z.ZodType<LazyCategory> = z.object({
+        name: z.string().describe('Category name'),
+        get children() {
+          return z.array(getterCategorySchema);
+        },
+      });
+
+      const doc = await generateOpenApiDoc(
+        t.router({
+          procedure: baseProcedure
+            .output(
+              z.object({
+                first: z.array(getterCategorySchema).nullable(),
+                second: getterCategorySchema,
+              }),
+            )
+            .query(() => ({
+              first: null,
+              second: { name: 'a', children: [] },
+            })),
+        }),
+      );
+      await expect(doc).toBeValidOpenApiDoc();
+      expect(doc).toMatchInlineSnapshot(`
+        {
+          "GET /procedure": {
+            "output": {
+              "type": "object",
+              "properties": {
+                "first": {
+                  "oneOf": [
+                    {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/LazyCategory" },
+                    },
+                    { "type": "null" },
+                  ],
+                },
+                "second": { "$ref": "#/components/schemas/LazyCategory" },
+              },
+              "required": ["first", "second"],
+              "additionalProperties": false,
+            },
+          },
+          "#/components/schemas": {
+            "LazyCategory": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string", "description": "Category name" },
+                "children": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/LazyCategory" },
+                },
+              },
+              "required": ["name", "children"],
+              "additionalProperties": false,
+            },
+          },
+        }
+      `);
+      await expect(doc).toGenerateHeyApiTypes<{
+        procedure: {
+          input: void;
+          output: { first: LazyCategory[] | null; second: LazyCategory };
+        };
+      }>();
+    });
+
     it('merges chained zod inputs and keeps both sets of descriptions', async () => {
       const doc = await generateOpenApiDoc(
         t.router({
@@ -1090,6 +1334,50 @@ describe('descriptions', () => {
           output: string;
         };
       }>();
+    });
+    it('describes an object every time it is used', async () => {
+      const address = z.object({ street: z.string().describe('Street') });
+
+      const doc = await generateOpenApiDoc(
+        t.router({
+          procedure: baseProcedure
+            .output(z.object({ first: address, second: address }))
+            .query(() => ({ first: { street: 'a' }, second: { street: 'b' } })),
+        }),
+      );
+      await expect(doc).toBeValidOpenApiDoc();
+      const json = JSON.stringify(doc);
+      expect(json.split('"description":"Street"')).toHaveLength(3);
+    });
+
+    describe('a recursive component whose first use is readonly', () => {
+      interface Cat {
+        name: string;
+        children: Cat[];
+      }
+      const cat: z.ZodType<Cat> = z.object({
+        name: z.string().describe('Category name'),
+        children: z.array(z.lazy(() => cat)),
+      });
+      const leaf = { name: 'a', children: [] };
+      const router = t.router({
+        procedure: baseProcedure
+          .output(z.object({ first: cat.readonly(), second: cat }))
+          .query(() => ({ first: leaf, second: leaf })),
+      });
+
+      it('generates a valid document', async () => {
+        const doc = await generateOpenApiDoc(router);
+        await expect(doc).toBeValidOpenApiDoc();
+        expect(doc.components?.schemas).toHaveProperty('Cat');
+      });
+
+      it.fails('keeps the description (known failure: later uses are skipped)', async () => {
+        const doc = await generateOpenApiDoc(router);
+        expect(doc.components?.schemas?.['Cat']).toMatchObject({
+          properties: { name: { description: 'Category name' } },
+        });
+      });
     });
   });
 
