@@ -1273,3 +1273,55 @@ test('a line spread over many chunks is not rescanned for every chunk', async ()
     .reduce((sum, str) => sum + str.length, 0);
   expect(scanned).toBeLessThanOrEqual(totalLength * 2);
 });
+
+test('calls onReceived instead of aborting when every chunk was fully read', async () => {
+  const abortController = new AbortController();
+  const onReceived = vi.fn();
+  const data = {
+    0: Promise.resolve(1),
+    1: run(async function* () {
+      yield 2;
+      yield 3;
+    }),
+  };
+  const [head] = await jsonlStreamConsumer<typeof data>({
+    from: jsonlStreamProducer({ data }),
+    abortController,
+    onReceived,
+  });
+
+  expect(await head[0]).toBe(1);
+  const items: number[] = [];
+  for await (const item of head[1]) {
+    items.push(item);
+  }
+  expect(items).toEqual([2, 3]);
+
+  await vi.waitFor(() => expect(onReceived).toHaveBeenCalledOnce());
+  expect(abortController.signal.aborted).toBe(false);
+});
+
+test('aborts when an iterable is stopped early even if onReceived is set', async () => {
+  const abortController = new AbortController();
+  const onReceived = vi.fn();
+  const data = {
+    0: run(async function* () {
+      yield 1;
+      yield 2;
+      yield 3;
+    }),
+  };
+  const [head] = await jsonlStreamConsumer<typeof data>({
+    from: jsonlStreamProducer({ data }),
+    abortController,
+    onReceived,
+  });
+
+  for await (const item of head[0]) {
+    expect(item).toBe(1);
+    break;
+  }
+
+  await vi.waitFor(() => expect(abortController.signal.aborted).toBe(true));
+  expect(onReceived).not.toHaveBeenCalled();
+});

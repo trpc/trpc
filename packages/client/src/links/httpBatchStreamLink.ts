@@ -1,7 +1,11 @@
 import type { AnyRouter, ProcedureType } from '@trpc/server';
 import { observable } from '@trpc/server/observable';
 import type { TRPCErrorShape, TRPCResponse } from '@trpc/server/rpc';
-import type { AnyClientTypes } from '@trpc/server/unstable-core-do-not-import';
+import type {
+  AnyClientTypes,
+  NodeJSReadableStreamEsque,
+  WebReadableStreamEsque,
+} from '@trpc/server/unstable-core-do-not-import';
 import { jsonlStreamConsumer } from '@trpc/server/unstable-core-do-not-import';
 import type { BatchLoader } from '../internals/dataLoader';
 import { dataLoader } from '../internals/dataLoader';
@@ -44,6 +48,41 @@ type BatchStreamOperation = Operation & {
   /** Aborts the op's signal once its response has nothing left to stream */
   settle: () => void;
 };
+
+type StreamBody = NodeJSReadableStreamEsque | WebReadableStreamEsque;
+
+/**
+ * Invokes `onEnd` when `stream` finishes, errors, or is cancelled, so a
+ * fallback abort can be cleared once the response body is done.
+ */
+function watchBodyEnd(stream: StreamBody, onEnd: () => void): StreamBody {
+  if (!('getReader' in stream)) {
+    stream.on('end', onEnd);
+    stream.on('error', onEnd);
+    return stream;
+  }
+  const reader = stream.getReader();
+  return new ReadableStream({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read();
+        if (done) {
+          onEnd();
+          controller.close();
+          return;
+        }
+        controller.enqueue(value);
+      } catch (cause) {
+        onEnd();
+        controller.error(cause);
+      }
+    },
+    cancel(reason) {
+      onEnd();
+      return reader.cancel(reason);
+    },
+  });
+}
 
 /**
  * A terminating link that batches calls like `httpBatchLink`, but streams each
@@ -96,15 +135,14 @@ export function httpBatchStreamLink<TRouter extends AnyRouter>(
             ...batchOps.map((op) => op.signal),
           );
           const abortController = new AbortController();
-          abortController.signal.addEventListener(
-            'abort',
-            () => {
-              for (const op of batchOps) {
-                op.releaseSignal();
-              }
-            },
-            { once: true },
-          );
+          const releaseSignals = () => {
+            for (const op of batchOps) {
+              op.releaseSignal();
+            }
+          };
+          abortController.signal.addEventListener('abort', releaseSignals, {
+            once: true,
+          });
 
           const responsePromise = fetchHTTPResponse({
             ...resolvedOpts,
@@ -153,16 +191,40 @@ export function httpBatchStreamLink<TRouter extends AnyRouter>(
             );
           }
 
+          let bodyEnded = false;
+          let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
+          const onBodyEnded = () => {
+            bodyEnded = true;
+            if (fallbackTimer !== undefined) {
+              clearTimeout(fallbackTimer);
+              fallbackTimer = undefined;
+            }
+          };
+
           const [head] = await jsonlStreamConsumer<
             Record<string, Promise<any>>
           >({
             // oxlint-disable-next-line typescript/no-non-null-assertion
-            from: res.body!,
+            from: watchBodyEnd(res.body!, onBodyEnded),
             deserialize: (data) =>
               resolvedOpts.transformer.output.deserialize(data),
-            onError: () => abortController.abort(),
+            onError: () => {
+              onBodyEnded();
+              abortController.abort();
+            },
             // An op with nothing left to stream must not hold the batch open.
             onSettled: (settled) => batchOps[Number(settled.key)]?.settle(),
+            // Nothing is left to cancel, so let the response end on its own.
+            onReceived: () => {
+              releaseSignals();
+              if (bodyEnded) {
+                return;
+              }
+              fallbackTimer = setTimeout(() => {
+                abortController.abort();
+              }, 1_000);
+              (fallbackTimer as { unref?: () => void }).unref?.();
+            },
             formatError(opts) {
               const error = opts.error as TRPCErrorShape;
               return TRPCClientError.from({
