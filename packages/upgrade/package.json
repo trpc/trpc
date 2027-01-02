@@ -34,8 +34,8 @@
   ],
   "dependencies": {
     "@bomb.sh/args": "0.3.1",
-    "@clack/prompts": "1.8.1",
-    "jscodeshift": "17.4.0",
+    "@clack/prompts": "1.9.0",
+    "jscodeshift": "17.4.1",
     "typescript": "catalog:"
   },
   "devDependencies": {
