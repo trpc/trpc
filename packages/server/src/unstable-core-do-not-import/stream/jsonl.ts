@@ -389,6 +389,7 @@ class AsyncError extends Error {
 }
 export type ConsumerOnError = (opts: { error: unknown }) => void;
 export type ConsumerOnSettled = (opts: { key: string }) => void;
+export type ConsumerOnReceived = () => void;
 
 const nodeJsStreamToReaderEsque = (source: NodeJSReadableStreamEsque) => {
   return {
@@ -479,6 +480,7 @@ function createConsumerStream<THead>(
 function createStreamsManager(opts: {
   abortController: AbortController;
   onSettled: ConsumerOnSettled | null;
+  onReceived: ConsumerOnReceived | null;
 }) {
   let terminalState:
     | { type: 'closed' }
@@ -495,6 +497,8 @@ function createStreamsManager(opts: {
   /** How many chunks under each head key are still open */
   const openCounts = new Map<string, number>();
   const settledKeys = new Set<string>();
+  /** Whether a chunk was closed before its last value was read */
+  let stoppedEarly = false;
 
   /**
    * Checks if there are no pending controllers or deferred promises
@@ -532,16 +536,27 @@ function createStreamsManager(opts: {
 
         clear();
 
+        if (!streamController.received) {
+          stoppedEarly = true;
+        }
+        const receivedAll = isEmpty() && !stoppedEarly && !!opts.onReceived;
+        if (receivedAll) {
+          // Before `onSettled`, which may cancel the request
+          opts.onReceived?.();
+        }
+
         const key = headKeys.get(chunkId);
         if (key !== undefined) {
           openCounts.set(key, (openCounts.get(key) ?? 1) - 1);
           settleIfIdle(key);
         }
-        if (isEmpty()) {
+        if (isEmpty() && !receivedAll) {
           opts.abortController.abort();
         }
       },
       closed: false,
+      /** Whether the chunk's last value was read */
+      received: false,
       // A lazy iterable may acquire its reader after the source closes or errors.
       getReaderResource: () => {
         const reader = stream.getReader();
@@ -669,6 +684,11 @@ export async function jsonlStreamConsumer<THead>(opts: {
    * cancelled.
    */
   onSettled?: ConsumerOnSettled;
+  /**
+   * Called instead of aborting `abortController` when every streamed part was
+   * read to its end, so the source can end on its own.
+   */
+  onReceived?: ConsumerOnReceived;
 }) {
   const { deserialize = (v) => v } = opts;
 
@@ -687,6 +707,7 @@ export async function jsonlStreamConsumer<THead>(opts: {
   const streamManager = createStreamsManager({
     abortController: opts.abortController,
     onSettled: opts.onSettled ?? null,
+    onReceived: opts.onReceived ?? null,
   });
 
   function decodeChunkDefinition(value: ChunkDefinition, headKey: string) {
@@ -704,6 +725,7 @@ export async function jsonlStreamConsumer<THead>(opts: {
           throw new Error('Stream closed unexpectedly');
         }
 
+        controller.received = true;
         const [_chunkId, status, data] = value as PromiseChunk;
         switch (status) {
           case PROMISE_STATUS_FULFILLED:
@@ -730,6 +752,7 @@ export async function jsonlStreamConsumer<THead>(opts: {
           }
 
           const [_chunkId, status, data] = value as IterableChunk;
+          controller.received = status !== ASYNC_ITERABLE_STATUS_YIELD;
 
           switch (status) {
             case ASYNC_ITERABLE_STATUS_YIELD:
