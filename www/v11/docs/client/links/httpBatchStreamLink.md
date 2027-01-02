@@ -166,6 +166,22 @@ for await (const value of iterable) {
 }
 ```
 
+### Limitations
+
+Only the top level of the returned value is streamed. A promise or async iterable nested inside an object or an array is not awaited, and the client receives an empty object in its place:
+
+```ts
+const router = t.router({
+  nested: t.procedure.query(() => ({
+    group: { deferred: Promise.resolve(42) },
+    list: [Promise.resolve('foo')],
+  })),
+});
+// the client receives { group: { deferred: {} }, list: [{}] }
+```
+
+Keep the values you want streamed at the top level of the return value, or await the nested ones before returning. Streaming nested promises would change the wire format, and it is tracked in [#8322](https://github.com/trpc/trpc/issues/8322).
+
 ## Compatibility (client-side)
 
 ### Browsers
