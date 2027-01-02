@@ -7,6 +7,7 @@ import type {
   TRPCLink,
 } from '@trpc/client';
 import { httpBatchLink, httpLink } from '@trpc/client';
+import { observable } from '@trpc/server/observable';
 import type {
   AnyRootTypes,
   AnyRouter,
@@ -121,84 +122,122 @@ export function experimental_nextHttpLink<TRouter extends AnyRouter>(
 }
 
 /**
+ * The cache tags of the calls waiting in one of a batch link's batches. The
+ * link sends queries and mutations in separate batches, so each type has its
+ * own.
+ */
+interface PendingTags {
+  tags: Set<string>;
+  waiting: boolean;
+}
+
+interface BatchSlot {
+  link: OperationLink<any>;
+  pending: Record<'query' | 'mutation', PendingTags>;
+}
+
+/**
  * Batches calls that share a `revalidate`: a link made per call would have a
  * batch of its own, so every call would be sent alone. A batch's fetch gets
- * the cache tags of all its calls, so calls are spread over more batches when
- * their tags together would pass the limit Next.js keeps.
+ * the cache tags of all its calls, so calls are spread over more batch links
+ * when their tags together would pass the limit Next.js keeps.
  */
 function nextHttpBatchLink<TRoot extends AnyRootTypes>(
   opts: NextLinkBatchOptions<TRoot>,
 ): TRPCLink<any, { context: OperationContext & NextLinkContext }> {
   return (runtime) => {
-    const links = new Map<number | false, OperationLink<any>[]>();
-    // The tags of each batch being filled, by `revalidate`. Cleared before the
-    // batches are sent, since `httpBatchLink` sends them in a later task.
-    let batchTags: Map<number | false, Set<string>[]> | null = null;
+    // The batch links of each `revalidate`, kept only while one of them has
+    // calls waiting, so a value that stops being used isn't kept
+    const pools = new Map<number | false, BatchSlot[]>();
 
-    return (ctx) => {
-      const revalidate = resolveRevalidate(ctx.op.context, opts.revalidate);
-      const tags = generateCacheTags(ctx.op.path, ctx.op.input);
-      if (!batchTags) {
-        batchTags = new Map();
-        setTimeout(() => {
-          batchTags = null;
-        });
-      }
-      const batches = batchTags.get(revalidate) ?? [];
-      batchTags.set(revalidate, batches);
-      let index = batches.findIndex(
-        (batch) =>
-          batch.size + tags.filter((tag) => !batch.has(tag)).length <=
-          maxCacheTags,
-      );
-      let batch = batches[index];
-      if (!batch) {
-        batch = new Set();
-        index = batches.push(batch) - 1;
-      }
-      for (const tag of tags) {
-        batch.add(tag);
-      }
+    const createSlot = (revalidate: number | false): BatchSlot => ({
+      link: createBatchLink(revalidate),
+      pending: {
+        query: { tags: new Set(), waiting: false },
+        mutation: { tags: new Set(), waiting: false },
+      },
+    });
 
-      const pool = links.get(revalidate) ?? [];
-      links.set(revalidate, pool);
-      let link = pool[index];
-      if (!link) {
-        link = httpBatchLink({
-          ...(opts as any),
-          headers: async (headersOpts: { opList: Operation[] }) => {
-            const headers =
-              typeof opts.headers === 'function'
-                ? await opts.headers(headersOpts as any)
-                : opts.headers;
-            const tags = new Set(
-              headersOpts.opList.flatMap((op) =>
-                generateCacheTags(op.path, op.input),
-              ),
+    return (ctx) =>
+      observable((observer) => {
+        const { op } = ctx;
+        const revalidate = resolveRevalidate(op.context, opts.revalidate);
+        const tags = generateCacheTags(op.path, op.input);
+        const type = op.type === 'mutation' ? 'mutation' : 'query';
+
+        let pool = pools.get(revalidate);
+        if (!pool) {
+          pool = [];
+          pools.set(revalidate, pool);
+        }
+        const fits = (pending: PendingTags) =>
+          pending.tags.size +
+            tags.filter((tag) => !pending.tags.has(tag)).length <=
+          maxCacheTags;
+        let slot = pool.find((candidate) => fits(candidate.pending[type]));
+        if (!slot) {
+          slot = createSlot(revalidate);
+          pool.push(slot);
+        }
+        const pending = slot.pending[type];
+        if (!pending.waiting) {
+          pending.waiting = true;
+          // The batch link starts its send timer when this call reaches it,
+          // right after this one, so this runs just before the batch is sent
+          const waitingPool = pool;
+          setTimeout(() => {
+            pending.tags.clear();
+            pending.waiting = false;
+            const idle = waitingPool.every(
+              (candidate) =>
+                !candidate.pending.query.waiting &&
+                !candidate.pending.mutation.waiting,
             );
-            return {
-              ...(headers && Symbol.iterator in headers
-                ? Object.fromEntries(headers as Iterable<[string, string]>)
-                : headers),
-              [cacheTagsHeader]: JSON.stringify([...tags]),
-            };
-          },
-          fetch: (url: string, fetchOpts?: RequestInit) => {
-            const { [cacheTagsHeader]: tags, ...headers } =
-              (fetchOpts?.headers ?? {}) as Record<string, string>;
-            return fetch(url, {
-              ...fetchOpts,
-              headers,
-              next: {
-                revalidate,
-                tags: tags ? (JSON.parse(tags) as string[]) : [],
-              },
-            });
-          },
-        })(runtime);
-        pool[index] = link;
-      }
-      return link(ctx);
-    };
+            if (idle && pools.get(revalidate) === waitingPool) {
+              pools.delete(revalidate);
+            }
+          });
+        }
+        for (const tag of tags) {
+          pending.tags.add(tag);
+        }
+
+        return slot.link(ctx).subscribe(observer);
+      });
+
+    function createBatchLink(revalidate: number | false): OperationLink<any> {
+      return httpBatchLink({
+        ...(opts as any),
+        headers: async (headersOpts: { opList: Operation[] }) => {
+          const headers =
+            typeof opts.headers === 'function'
+              ? await opts.headers(headersOpts as any)
+              : opts.headers;
+          const tags = new Set(
+            headersOpts.opList.flatMap((op) =>
+              generateCacheTags(op.path, op.input),
+            ),
+          );
+          return {
+            ...(headers && Symbol.iterator in headers
+              ? Object.fromEntries(headers as Iterable<[string, string]>)
+              : headers),
+            [cacheTagsHeader]: JSON.stringify([...tags]),
+          };
+        },
+        fetch: (url: string, fetchOpts?: RequestInit) => {
+          const { [cacheTagsHeader]: tags, ...headers } = (fetchOpts?.headers ??
+            {}) as Record<string, string>;
+          return fetch(url, {
+            ...fetchOpts,
+            headers,
+            next: {
+              revalidate,
+              tags: tags ? (JSON.parse(tags) as string[]) : [],
+            },
+          });
+        },
+      })(runtime);
+    }
   };
 }
