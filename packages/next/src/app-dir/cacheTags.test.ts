@@ -224,6 +224,181 @@ describe('app-dir links attach hierarchical tags', () => {
     ]);
   });
 
+  test('experimental_nextHttpLink with `batch: true` sends concurrent calls in one request', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      const count = new URL(url).pathname.split('/').pop()!.split(',').length;
+      return new Response(
+        JSON.stringify(
+          Array.from({ length: count }, () => ({ result: { data: 'ok' } })),
+        ),
+        { headers: { 'content-type': 'application/json' }, status: 200 },
+      );
+    });
+    globalThis.fetch = fetchMock as any;
+
+    const client = createTRPCUntypedClient<typeof router>({
+      links: [
+        experimental_nextHttpLink({
+          url: 'http://localhost:3000/api/trpc',
+          batch: true,
+          revalidate: 60,
+          headers: () => ({ 'x-trpc-source': 'test' }),
+        }),
+      ],
+    });
+
+    await Promise.all([
+      client.query('page.home.header', { size: 'small' }),
+      client.query('page.home.header', { size: 'large' }),
+      client.query(
+        'page.home.header',
+        { size: 'fresh' },
+        { context: { revalidate: 5 } },
+      ),
+    ]);
+
+    // calls with the same `revalidate` share a request
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const [sharedOpts, ownOpts] = fetchMock.mock.calls.map(
+      (call: any[]) => call[1],
+    );
+    expect(sharedOpts.next).toEqual({
+      revalidate: 60,
+      tags: [
+        'page',
+        'page.home',
+        'page.home.header',
+        'page.home.header?input={"size":"small"}',
+        'page.home.header?input={"size":"large"}',
+      ],
+    });
+    expect(ownOpts.next).toEqual({
+      revalidate: 5,
+      tags: [
+        'page',
+        'page.home',
+        'page.home.header',
+        'page.home.header?input={"size":"fresh"}',
+      ],
+    });
+    // the user's headers are sent, and nothing else is added to them
+    expect(sharedOpts.headers).toEqual({ 'x-trpc-source': 'test' });
+  });
+
+  test('experimental_nextHttpLink with `batch: true` keeps each request within 128 cache tags', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      const count = new URL(url).pathname.split('/').pop()!.split(',').length;
+      return new Response(
+        JSON.stringify(
+          Array.from({ length: count }, () => ({ result: { data: 'ok' } })),
+        ),
+        { headers: { 'content-type': 'application/json' }, status: 200 },
+      );
+    });
+    globalThis.fetch = fetchMock as any;
+
+    const client = createTRPCUntypedClient<typeof router>({
+      links: [
+        experimental_nextHttpLink({
+          url: 'http://localhost:3000/api/trpc',
+          batch: true,
+          revalidate: 60,
+        }),
+      ],
+    });
+
+    // 3 shared tags plus one per input: 203 tags, more than one fetch keeps
+    const inputs = Array.from({ length: 200 }, (_, i) => ({ size: `s${i}` }));
+    await Promise.all(
+      inputs.map((input) => client.query('page.home.header', input)),
+    );
+
+    const tagLists = fetchMock.mock.calls.map(
+      (call: any[]) => call[1].next.tags as string[],
+    );
+    expect(tagLists.length).toBeGreaterThan(1);
+    for (const tags of tagLists) {
+      expect(tags.length).toBeLessThanOrEqual(128);
+    }
+    // every input's tag is on the request that fetched it
+    let fetched = 0;
+    for (const [url, fetchOpts] of fetchMock.mock.calls as any[]) {
+      const batchInputs = Object.values(
+        JSON.parse(new URL(url).searchParams.get('input')!),
+      );
+      fetched += batchInputs.length;
+      for (const input of batchInputs) {
+        expect(fetchOpts.next.tags).toContain(
+          generateCacheTag('page.home.header', input),
+        );
+      }
+    }
+    expect(fetched).toBe(inputs.length);
+  });
+
+  test('experimental_nextHttpLink with `batch: true` keeps a batch within 128 cache tags when calls arrive in later tasks', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      const count = new URL(url).pathname.split('/').pop()!.split(',').length;
+      return new Response(
+        JSON.stringify(
+          Array.from({ length: count }, () => ({ result: { data: 'ok' } })),
+        ),
+        { headers: { 'content-type': 'application/json' }, status: 200 },
+      );
+    });
+    globalThis.fetch = fetchMock as any;
+
+    const client = createTRPCUntypedClient<typeof router>({
+      links: [
+        experimental_nextHttpLink({
+          url: 'http://localhost:3000/api/trpc',
+          batch: true,
+          revalidate: 60,
+        }),
+      ],
+    });
+
+    const calls: Promise<unknown>[] = [];
+    // a batch of its own, whose send comes before the timer below
+    calls.push(
+      client.query(
+        'page.home.header',
+        { size: 'own' },
+        { context: { revalidate: 5 } },
+      ),
+    );
+    // runs after that batch is sent but before the next one is, and adds
+    // calls to the batch still waiting
+    const later = new Promise<void>((resolve) => {
+      setTimeout(() => {
+        for (let i = 0; i < 20; i++) {
+          calls.push(client.query('page.home.header', { size: `late${i}` }));
+        }
+        resolve();
+      });
+    });
+    for (let i = 0; i < 120; i++) {
+      calls.push(client.query('page.home.header', { size: `s${i}` }));
+    }
+    await later;
+    await Promise.all(calls);
+
+    let fetched = 0;
+    for (const [url, fetchOpts] of fetchMock.mock.calls as any[]) {
+      expect(fetchOpts.next.tags.length).toBeLessThanOrEqual(128);
+      const batchInputs = Object.values(
+        JSON.parse(new URL(url).searchParams.get('input')!),
+      );
+      fetched += batchInputs.length;
+      for (const input of batchInputs) {
+        expect(fetchOpts.next.tags).toContain(
+          generateCacheTag('page.home.header', input),
+        );
+      }
+    }
+    expect(fetched).toBe(141);
+  });
+
   test('experimental_nextCacheLink attaches hierarchical cache tags to unstable_cache', async () => {
     const unstableCacheMock = vi.fn(
       (fn: any, _keyParts?: string[], _opts?: any) => fn,
